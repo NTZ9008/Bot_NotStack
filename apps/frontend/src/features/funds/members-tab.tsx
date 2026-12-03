@@ -178,6 +178,16 @@ export function MembersTab({
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     };
 
+    // คลิกเดียวบันทึกเงินเข้าระบบ — ถามยืนยันแบบเดียวกับ "จ่ายครบหลายคน" กันกดพลาด
+    const handlePayFull = async (member: FundMemberView) => {
+        const ok = await confirm({
+            title: tr('funds.markMemberAsFullyPaid', { 0: member.displayName }),
+            description: tr('funds.aPaymentWillBeRecordedFor', { 0: formatBaht(member.remaining) }),
+            confirmText: tr('funds.markFullyPaid', { 0: formatBaht(member.remaining) }),
+        });
+        if (ok) payFull.mutate(member);
+    };
+
     const handleBulkPayFull = async () => {
         if (selectedUnpaidMembers.length === 0) return;
         const ok = await confirm({
@@ -421,7 +431,7 @@ export function MembersTab({
                                                             variant="secondary"
                                                             className="flex-1 border-success/30 bg-success/10 text-success hover:bg-success/20"
                                                             disabled={topic.closed || payFull.isPending}
-                                                            onClick={() => payFull.mutate(m)}
+                                                            onClick={() => void handlePayFull(m)}
                                                             title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(m.remaining) })}
                                                         >
                                                             {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
@@ -534,7 +544,7 @@ export function MembersTab({
                                                                     variant="secondary"
                                                                     className="border-success/30 bg-success/10 text-success hover:bg-success/20"
                                                                     disabled={topic.closed || payFull.isPending}
-                                                                    onClick={() => payFull.mutate(m)}
+                                                                    onClick={() => void handlePayFull(m)}
                                                                     title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(m.remaining) })}
                                                                 >
                                                                     {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
