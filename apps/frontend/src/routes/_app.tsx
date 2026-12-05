@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useT, trText } from '@/lib/i18n';
-import { createFileRoute, Outlet, redirect, useParams, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Link, Outlet, redirect, useParams, useRouterState } from '@tanstack/react-router';
 import { guildQuery } from '@/api/guilds';
 import { meQuery } from '@/api/auth';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { findNavItem } from '@/components/layout/nav-items';
 import { TopBar } from '@/components/layout/top-bar';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { SplashScreen } from '@/components/splash-screen';
 import { ChristmasThemePromo } from '@/components/layout/christmas-promo';
@@ -39,21 +39,42 @@ function AppLayout() {
     return (
         // --dash-top = ความสูงแถบบน (64px) + ระยะขอบบน/ล่าง 12px ; เมนูซ้ายกับเนื้อหาเริ่มใต้เส้นนี้
         <SidebarProvider className="mx-auto max-w-[1440px] [--dash-top:5.5rem]">
+            <a
+                href="#main-content"
+                className="sr-only fixed top-3 left-3 z-50 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg outline-none focus:not-sr-only focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            >
+                {t('app.skipToContent')}
+            </a>
             <BackgroundWordmark />
             <TopBar />
             <AppSidebar />
             <SidebarInset className="min-w-0 bg-transparent pt-(--dash-top)">
-                <div className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 md:px-5">
-                    <Breadcrumb aria-label={t('app.breadcrumb')} className="mb-4 min-w-0">
-                        <BreadcrumbList className="flex-nowrap">
-                            <BreadcrumbItem className="max-w-48 min-w-0">
-                                <span className="truncate">{guildId ? (guild?.name ?? '…') : 'Dashboard'}</span>
+                <div id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 outline-none md:px-5">
+                    <Breadcrumb aria-label={t('app.breadcrumb')} className="mb-3 min-w-0">
+                        <BreadcrumbList className="flex-nowrap text-xs sm:text-sm">
+                            <BreadcrumbItem className="shrink-0">
+                                <BreadcrumbLink asChild>
+                                    <Link to="/servers">Dashboard</Link>
+                                </BreadcrumbLink>
                             </BreadcrumbItem>
+                            {guildId && (
+                                <>
+                                    <BreadcrumbSeparator />
+                                    <BreadcrumbItem className="max-w-44 min-w-0">
+                                        <BreadcrumbLink asChild className="truncate">
+                                            <Link
+                                                to={guild?.access === 'manage' ? '/servers/$guildId/overview' : '/servers/$guildId/levels'}
+                                                params={{ guildId }}
+                                            >
+                                                {guild?.name ?? '…'}
+                                            </Link>
+                                        </BreadcrumbLink>
+                                    </BreadcrumbItem>
+                                </>
+                            )}
                             <BreadcrumbSeparator />
                             <BreadcrumbItem className="min-w-0">
-                                <h1 className="truncate">
-                                    <BreadcrumbPage className="font-medium">{current ? trText(current.label) : 'Dashboard'}</BreadcrumbPage>
-                                </h1>
+                                <BreadcrumbPage className="truncate font-medium">{current ? trText(current.label) : 'Dashboard'}</BreadcrumbPage>
                             </BreadcrumbItem>
                         </BreadcrumbList>
                     </Breadcrumb>

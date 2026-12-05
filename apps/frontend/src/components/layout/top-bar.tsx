@@ -5,6 +5,8 @@ import { appInfoQuery, DEFAULT_BOT } from '@/api/app';
 import { guildQuery } from '@/api/guilds';
 import { House } from '@/components/icons';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import headWhite from '@/features/landing/mascot/head-white.webp';
 import { trText, useT } from '@/lib/i18n';
 import { CommandPalette } from './command-palette';
@@ -16,6 +18,8 @@ import { LanguageSwitcher, ThemeSwitcher } from './theme-toggle';
 // 🧭 แถบบนแบบแคปซูลลอย (โทนเดียวกับแถบนำทางของหน้า landing)
 // ลิงก์ด่วนตรงกลางมีพื้นสีที่ "เลื่อน" ไปหาลิงก์ที่เปิดอยู่
 // ==========================================
+const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
+
 export function TopBar() {
     const t = useT();
     const { data: info } = useQuery(appInfoQuery);
@@ -57,7 +61,18 @@ export function TopBar() {
     return (
         <header className="fixed inset-x-0 top-0 z-30 px-3 pt-3 md:px-4">
             <div className="relative mx-auto flex h-16 max-w-[1440px] items-center gap-2 rounded-2xl bg-card/80 px-2.5 shadow-soft ring-1 ring-border backdrop-blur-xl">
-                <SidebarTrigger className="size-9 rounded-full" />
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <SidebarTrigger className="size-9 rounded-full" />
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="flex items-center gap-2">
+                        <span>{t('layout.toggleSidebar')}</span>
+                        <KbdGroup>
+                            <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+                            <Kbd>B</Kbd>
+                        </KbdGroup>
+                    </TooltipContent>
+                </Tooltip>
                 <Link
                     to="/servers"
                     className="landing-brand group flex shrink-0 items-center gap-2.5 rounded-xl pr-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -80,11 +95,11 @@ export function TopBar() {
                 <nav
                     ref={navRef}
                     aria-label={t('app.mainNav')}
-                    className="relative mx-auto hidden items-center gap-0.5 rounded-full bg-muted p-1 ring-1 ring-border 2xl:flex"
+                    className="relative mx-auto hidden items-center gap-0.5 rounded-full bg-muted p-1 ring-1 ring-border xl:flex"
                 >
                     <span
                         aria-hidden
-                        className="absolute inset-y-1 rounded-full bg-card shadow-sm ring-1 ring-border transition-[left,width,opacity] duration-500 ease-spring motion-reduce:transition-none dark:bg-primary dark:ring-0"
+                        className="absolute inset-y-1 rounded-full bg-card shadow-sm ring-1 ring-border transition-[left,width,opacity] duration-300 ease-out motion-reduce:transition-none dark:bg-primary dark:ring-0"
                         style={{ left: pill?.left ?? 0, width: pill?.width ?? 0, opacity: pill ? 1 : 0 }}
                     />
                     <a
@@ -109,7 +124,7 @@ export function TopBar() {
                     ))}
                 </nav>
 
-                <div className="ml-auto flex shrink-0 items-center gap-1.5 2xl:ml-0">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5 xl:ml-0">
                     <CommandPalette />
                     <div className="hidden items-center gap-1.5 md:flex">
                         <LanguageSwitcher short />

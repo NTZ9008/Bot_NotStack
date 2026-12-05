@@ -47,13 +47,13 @@ export function ProfileMenu() {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button className="h-10 gap-2 pr-3 pl-1">
-                    <Avatar className="size-8 ring-2 ring-white/30">
+                <Button variant="outline" className="h-10 gap-2 border-border bg-card/80 pr-3 pl-1 text-foreground hover:bg-muted">
+                    <Avatar className="size-8 ring-1 ring-border">
                         <AvatarImage src={user.avatarUrl ?? DEFAULT_AVATAR} alt="" />
                         <AvatarFallback>{user.displayName.slice(0, 1)}</AvatarFallback>
                     </Avatar>
-                    <span className="sr-only max-w-32 truncate text-sm font-semibold sm:not-sr-only">{user.displayName}</span>
-                    <ChevronDown className="size-4 opacity-80 transition-transform duration-500 ease-spring group-aria-expanded/button:rotate-180" />
+                    <span className="sr-only max-w-32 truncate text-sm font-medium sm:not-sr-only">{user.displayName}</span>
+                    <ChevronDown className="size-4 text-muted-foreground transition-transform duration-200 group-aria-expanded/button:rotate-180" />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
