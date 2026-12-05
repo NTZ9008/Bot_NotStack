@@ -61,13 +61,13 @@
     --primary-foreground: oklch(0.99 0 0);
     --secondary: oklch(0.955 0.012 272);
     --secondary-foreground: oklch(0.25 0.04 270);
-    --muted: oklch(0.96 0.01 272);
-    --muted-foreground: oklch(0.48 0.03 270);
+    --muted: oklch(0.955 0.01 272);
+    --muted-foreground: oklch(0.44 0.03 270);
     --accent: oklch(0.52 0.27 268 / 8%);
-    --accent-foreground: oklch(0.45 0.25 268);
-    --destructive: oklch(0.55 0.21 25);
-    --border: oklch(0.92 0.012 272);
-    --input: oklch(0.88 0.015 272);
+    --accent-foreground: oklch(0.43 0.25 268);
+    --destructive: oklch(0.53 0.21 25);
+    --border: oklch(0.9 0.014 272);
+    --input: oklch(0.85 0.016 272);
     --ring: oklch(0.52 0.27 268);
     --brand: oklch(0.52 0.27 268);
     --ink: oklch(0.45 0.25 268); /* สีตัวหนังสือโทนน้ำเงิน (คอนทราสต์พอบนพื้นขาว) */
@@ -114,12 +114,12 @@
     --secondary: oklch(0.25 0.06 272);
     --secondary-foreground: oklch(0.96 0.01 272);
     --muted: oklch(0.23 0.05 272);
-    --muted-foreground: oklch(0.74 0.04 272);
+    --muted-foreground: oklch(0.76 0.035 272);
     --accent: oklch(0.52 0.27 268 / 18%);
-    --accent-foreground: oklch(0.76 0.13 272);
+    --accent-foreground: oklch(0.8 0.12 272);
     --destructive: oklch(0.71 0.17 22); /* แดงอ่อนลงให้อ่านออกบนพื้นเข้ม */
-    --border: oklch(0.8 0.08 272 / 12%);
-    --input: oklch(0.8 0.08 272 / 18%);
+    --border: oklch(0.82 0.07 272 / 14%);
+    --input: oklch(0.82 0.07 272 / 20%);
     --ring: oklch(0.68 0.17 272);
     --brand: oklch(0.68 0.17 272);
     --ink: oklch(0.76 0.13 272); /* #8a9bff แบบ landing */
@@ -412,40 +412,20 @@
 }
 
 /* ==========================================
-   ✨ การเคลื่อนไหว — หน้าใหม่ค่อยๆ ลอยขึ้น (ใส่ key ตาม path ใน _app.tsx), เคารพ prefers-reduced-motion
+   ✨ การเคลื่อนไหว — เรียบ กระชับ ไม่กวนสายตาระหว่างทำงาน (Doherty Threshold: 180–260ms), เคารพ prefers-reduced-motion
    ========================================== */
 @keyframes dash-page-in {
     from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(6px);
     }
 }
 
 .dash-page-in {
-    animation: dash-page-in 600ms var(--spring-soft) backwards;
+    animation: dash-page-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-/* ลูกหลานชั้นแรกของหน้าโผล่ตามกันทีละนิด (การ์ด/แถว) */
-.dash-page-in > * {
-    animation: dash-page-in 700ms var(--spring-soft) backwards;
-}
-.dash-page-in > :nth-child(2) {
-    animation-delay: 40ms;
-}
-.dash-page-in > :nth-child(3) {
-    animation-delay: 80ms;
-}
-.dash-page-in > :nth-child(n + 4) {
-    animation-delay: 120ms;
-}
-
-/* ลายน้ำ BOT NOTSTACK หลัง dashboard — ตัวกลวงเห็นแค่เส้นขอบ เลื่อนช้าๆ (ข้อความซ้ำ 2 ชุด เลื่อนไปครึ่งหนึ่งแล้ววนต่อได้เนียน) */
-@keyframes dash-wordmark {
-    to {
-        transform: translateX(-50%);
-    }
-}
-
+/* ลายน้ำพื้นหลังแบบนิ่งและจางมาก — ไม่เลื่อนตลอดเวลา เพื่อลดความล้าสายตาและเพิ่ม figure-ground contrast */
 .dash-wordmark {
     display: flex;
     width: max-content;
@@ -455,22 +435,19 @@
     letter-spacing: -0.04em;
     white-space: nowrap;
     color: transparent;
-    -webkit-text-stroke: 2px var(--wordmark);
-    animation: dash-wordmark 120s linear infinite;
-    will-change: transform;
+    -webkit-text-stroke: 1.5px var(--wordmark);
 }
 
 .dash-wordmark-reverse {
-    animation-direction: reverse;
-    animation-duration: 150s;
+    transform: translateX(-14%);
 }
 
 :root {
-    --wordmark: oklch(0.52 0.27 268 / 9%);
+    --wordmark: oklch(0.52 0.27 268 / 3.5%);
 }
 
 .dark {
-    --wordmark: oklch(0.8 0.1 272 / 8%);
+    --wordmark: oklch(0.8 0.1 272 / 3.5%);
 }
 
 /* ไฮไลต์ที่เลื่อนตามเมาส์ (useGlide ใน components/report.tsx) — สปริงนิดๆ ตอนย้ายรายการ */

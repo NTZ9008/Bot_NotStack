@@ -345,7 +345,12 @@ function OverviewPage() {
                             }}
                         />
                         <div className="flex flex-wrap items-center gap-2">
-                            <Label className="flex h-9 items-center gap-2 rounded-full border px-3">
+                            <Label
+                                className={cn(
+                                    'flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3.5 text-sm font-medium transition-colors',
+                                    includeBots ? 'border-primary/35 bg-primary/5 text-foreground' : 'border-border bg-card text-muted-foreground',
+                                )}
+                            >
                                 {tr('common.includeBots')}
                                 <Switch checked={includeBots} onCheckedChange={setIncludeBots} />
                             </Label>
@@ -395,7 +400,7 @@ function OverviewPage() {
                 </CardContent>
             </Card>
 
-            {isLoading ? <OverviewStatsSkeleton /> : error ? <ErrorState error={error} /> : data && <Report data={data} />}
+            {isLoading ? <OverviewStatsSkeleton /> : error ? <ErrorState error={error} onRetry={refresh} /> : data && <Report data={data} />}
         </>
     );
 }

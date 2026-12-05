@@ -1,6 +1,8 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { Info } from '@/components/icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 // ==========================================
@@ -55,24 +57,41 @@ export interface Kpi {
 // การ์ดเดียวแบ่งเป็นช่อง (เส้นคั่นบางๆ) แบบแถบสรุปของ dashboard
 export function KpiStrip({ items }: { items: Kpi[] }) {
     const glide = useGlide<HTMLDivElement>();
+    const colsClass = items.length === 3 ? 'sm:grid-cols-3' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4';
     return (
         <Card className="gap-0 py-0">
             {/* gap-px บนพื้นสีเส้นขอบ = เส้นคั่นระหว่างช่อง ไม่ว่าจะกี่คอลัมน์ */}
-            <div {...glide} className="relative grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
+            <div {...glide} className={cn('relative grid gap-px bg-border', colsClass)}>
                 <GlideMark className="rounded-none" />
                 {items.map((kpi) => (
                     <div key={kpi.label} data-glide className="group/kpi bg-card p-5">
                         {/* z-[2] ให้เนื้อหาอยู่เหนือไฮไลต์ที่เลื่อนตามเมาส์ */}
-                        <div className="relative z-[2] flex h-full flex-col gap-3">
-                            <div className="flex items-center gap-2.5" title={kpi.hint}>
-                                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-transform duration-500 ease-spring group-hover/kpi:scale-105">
+                        <div className="relative z-[2] flex h-full flex-col gap-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-transform duration-200 group-hover/kpi:scale-105">
                                     <kpi.icon className="size-4.5" />
                                 </span>
-                                <p className="text-sm font-medium text-muted-foreground">{kpi.label}</p>
+                                <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">{kpi.label}</p>
+                                {kpi.hint && (
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <button
+                                                type="button"
+                                                aria-label={`${kpi.label}: ${kpi.hint}`}
+                                                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                            >
+                                                <Info className="size-3.5" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top" className="max-w-60 text-xs leading-relaxed">
+                                            {kpi.hint}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                )}
                             </div>
                             <p
                                 className={cn(
-                                    'flex items-baseline gap-1.5 text-3xl font-bold tracking-tight tabular-nums transition-transform duration-500 ease-spring group-hover/kpi:translate-x-1',
+                                    'flex items-baseline gap-1.5 text-3xl font-bold tracking-tight tabular-nums',
                                     kpi.tone === 'up' && 'text-success',
                                     kpi.tone === 'down' && 'text-destructive',
                                 )}
@@ -80,9 +99,7 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
                                 {kpi.value}
                                 {kpi.unit && <span className="text-sm font-medium text-muted-foreground">{kpi.unit}</span>}
                             </p>
-                            {/* คำอธิบายยาวไม่ต้องโชว์ — ชี้ที่หัวข้อเพื่อดู (title) / โปรแกรมอ่านหน้าจออ่านได้ */}
-                            {kpi.hint && <span className="sr-only">{kpi.hint}</span>}
-                            {kpi.foot && <div className="mt-auto border-t pt-3 text-xs text-muted-foreground">{kpi.foot}</div>}
+                            {kpi.foot && <div className="mt-auto border-t pt-2.5 text-xs text-muted-foreground">{kpi.foot}</div>}
                         </div>
                     </div>
                 ))}
@@ -210,7 +227,7 @@ export function PillTabs<T extends string>({
                     aria-pressed={value === option.value}
                     onClick={() => onChange(option.value)}
                     className={cn(
-                        'h-8 shrink-0 rounded-full px-3 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        'h-8 shrink-0 rounded-full px-3 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.98] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                         value === option.value && 'bg-card text-accent-foreground shadow-sm dark:bg-primary dark:text-white',
                     )}
                 >

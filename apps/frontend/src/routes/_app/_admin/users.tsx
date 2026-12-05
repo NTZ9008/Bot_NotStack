@@ -5,8 +5,22 @@ import { useForm } from '@tanstack/react-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { KeyRound, LockOpen, LogOut, Trash2, UserPlus } from '@/components/icons';
-import { useState } from 'react';
+import {
+    Activity,
+    Eye,
+    EyeOff,
+    KeyRound,
+    LockOpen,
+    LogOut,
+    MoreHorizontal,
+    RotateCcw,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserPlus,
+    Users,
+} from '@/components/icons';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { meQuery } from '@/api/auth';
@@ -15,26 +29,38 @@ import { useConfirm } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/page-header';
+import { KpiStrip } from '@/components/report';
+import { SearchInput } from '@/components/search-input';
 import { UsersTableSkeleton } from '@/components/skeleton/app-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { errorMessage } from '@/lib/api';
-import { DEFAULT_AVATAR, formatDateTime } from '@/lib/format';
+import { DEFAULT_AVATAR, formatDateTime, formatNumber } from '@/lib/format';
 
 export const Route = createFileRoute('/_app/_admin/users')({
     loader: ({ context }) => context.queryClient.ensureQueryData(usersQuery),
     component: UsersPage,
 });
 
+const ALL = '__all__';
+type StatusFilter = typeof ALL | 'active' | 'disabled' | 'locked';
+
 // ==========================================
-// เพิ่มผู้ใช้ (username / password) — ตรวจด้วยกฎเดียวกับ API (@notstack/shared)
+// เพิ่มผู้ใช้ (Dialog พร้อมป้ายกำกับทุกช่อง + ปุ่มดูรหัสผ่าน) — ตรวจด้วยกฎเดียวกับ API (@notstack/shared)
 // ==========================================
 const createUserFormSchema = z.object({
     username: usernameFieldSchema,
@@ -42,8 +68,10 @@ const createUserFormSchema = z.object({
     password: passwordFieldSchema,
     role: z.enum(ROLES),
 });
-function CreateUserForm() {
+
+function CreateUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const queryClient = useQueryClient();
+    const [showPassword, setShowPassword] = useState(false);
     const form = useForm({
         defaultValues: { username: '', displayName: '', password: '', role: 'USER' as UserRole },
         validators: { onSubmit: createUserFormSchema },
@@ -52,6 +80,8 @@ function CreateUserForm() {
                 await usersApi.create(value);
                 toast.success(tr('users.userAdded', { 0: value.username }));
                 formApi.reset();
+                setShowPassword(false);
+                onOpenChange(false);
                 await queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
             } catch (err) {
                 toast.error(tr('users.failedToAddUser'), { description: errorMessage(err) });
@@ -60,70 +90,101 @@ function CreateUserForm() {
     });
 
     return (
-        <form
-            className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_8rem_auto] md:items-start"
-            onSubmit={(e) => {
-                e.preventDefault();
-                void form.handleSubmit();
-            }}
-        >
-            <form.Field name="username">
-                {(field) => (
-                    <Field error={field.state.meta.errors[0]?.message}>
-                        <Input
-                            placeholder="username (a-z 0-9 _ . -)"
-                            autoComplete="off"
-                            value={field.state.value}
-                            onChange={(e) => field.handleChange(e.target.value)}
-                        />
-                    </Field>
-                )}
-            </form.Field>
-            <form.Field name="displayName">
-                {(field) => (
-                    <Input
-                        placeholder={tr('users.displayNameOptional')}
-                        autoComplete="off"
-                        value={field.state.value}
-                        onChange={(e) => field.handleChange(e.target.value)}
-                    />
-                )}
-            </form.Field>
-            <form.Field name="password">
-                {(field) => (
-                    <Field error={field.state.meta.errors[0]?.message}>
-                        <Input
-                            type="password"
-                            placeholder={tr('users.passwordAtLeast8Characters')}
-                            autoComplete="new-password"
-                            value={field.state.value}
-                            onChange={(e) => field.handleChange(e.target.value)}
-                        />
-                    </Field>
-                )}
-            </form.Field>
-            <form.Field name="role">
-                {(field) => (
-                    <Select value={field.state.value} onValueChange={(value) => field.handleChange(value as UserRole)}>
-                        <SelectTrigger className="w-full" aria-label="Role">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="USER">USER</SelectItem>
-                            <SelectItem value="OWNER">OWNER</SelectItem>
-                            <SelectItem value="ADMIN">ADMIN</SelectItem>
-                        </SelectContent>
-                    </Select>
-                )}
-            </form.Field>
-            <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? <Spinner /> : <UserPlus />} {tr('users.addUser')}
-                    </Button>
-                )}
-            </form.Subscribe>
-        </form>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{tr('users.addUserUsernamePassword')}</DialogTitle>
+                    <DialogDescription>{tr('users.serverOwnersLoggingInWithDiscord')}</DialogDescription>
+                </DialogHeader>
+                <form
+                    className="space-y-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        void form.handleSubmit();
+                    }}
+                >
+                    <form.Field name="username">
+                        {(field) => (
+                            <Field label={tr('users.usernameLabel')} htmlFor="create-username" error={field.state.meta.errors[0]?.message}>
+                                <Input
+                                    id="create-username"
+                                    placeholder="username (a-z 0-9 _ . -)"
+                                    autoComplete="off"
+                                    value={field.state.value}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                />
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="displayName">
+                        {(field) => (
+                            <Field label={tr('users.displayNameLabel')} htmlFor="create-display-name">
+                                <Input
+                                    id="create-display-name"
+                                    placeholder={tr('users.displayNameOptional')}
+                                    autoComplete="off"
+                                    value={field.state.value}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                />
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="password">
+                        {(field) => (
+                            <Field label={tr('users.passwordLabel')} htmlFor="create-password" error={field.state.meta.errors[0]?.message}>
+                                <div className="relative">
+                                    <Input
+                                        id="create-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        placeholder={tr('users.passwordAtLeast8Characters')}
+                                        autoComplete="new-password"
+                                        className="pr-10"
+                                        value={field.state.value}
+                                        onChange={(e) => field.handleChange(e.target.value)}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? tr('users.hidePassword') : tr('users.showPassword')}
+                                        className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    >
+                                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                    </button>
+                                </div>
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="role">
+                        {(field) => (
+                            <Field label={tr('users.roleLabel')} hint={tr('users.roleHint')}>
+                                <Select value={field.state.value} onValueChange={(value) => field.handleChange(value as UserRole)}>
+                                    <SelectTrigger className="w-full" aria-label={tr('users.roleLabel')}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="USER">USER</SelectItem>
+                                        <SelectItem value="OWNER">OWNER</SelectItem>
+                                        <SelectItem value="ADMIN">ADMIN</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        )}
+                    </form.Field>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            {tr('common.cancel')}
+                        </Button>
+                        <form.Subscribe selector={(state) => state.isSubmitting}>
+                            {(isSubmitting) => (
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {isSubmitting ? <Spinner /> : <UserPlus />} {tr('users.addUser')}
+                                </Button>
+                            )}
+                        </form.Subscribe>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -133,6 +194,7 @@ function CreateUserForm() {
 function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; onClose: () => void; onSave: (input: UpdateUserInput) => Promise<void> }) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [saving, setSaving] = useState(false);
     const needsUsername = Boolean(user && !user.username);
 
@@ -142,6 +204,7 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
             await onSave({ password, ...(needsUsername ? { username: username.trim() } : {}) });
             setUsername('');
             setPassword('');
+            setShowPassword(false);
             onClose();
         } finally {
             setSaving(false);
@@ -150,7 +213,7 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
 
     return (
         <Dialog open={user !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>
                         {tr('users.setPasswordFor')} {user?.displayName}
@@ -158,25 +221,43 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
                     <DialogDescription>{tr('users.theUserWillBeLoggedOut')}</DialogDescription>
                 </DialogHeader>
                 <form
-                    className="space-y-3"
+                    className="space-y-4"
                     onSubmit={(e) => {
                         e.preventDefault();
                         void submit();
                     }}
                 >
                     {needsUsername && (
-                        <Field label="username" hint={tr('users.thisAccountComesFromDiscordYou')}>
-                            <Input placeholder="username (a-z 0-9 _ . -)" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+                        <Field label="username" htmlFor="reset-username" hint={tr('users.thisAccountComesFromDiscordYou')}>
+                            <Input
+                                id="reset-username"
+                                placeholder="username (a-z 0-9 _ . -)"
+                                autoComplete="off"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                            />
                         </Field>
                     )}
-                    <Field label={tr('users.newPassword')}>
-                        <Input
-                            type="password"
-                            placeholder={tr('users.atLeast8Characters')}
-                            autoComplete="new-password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                        />
+                    <Field label={tr('users.newPassword')} htmlFor="reset-password">
+                        <div className="relative">
+                            <Input
+                                id="reset-password"
+                                type={showPassword ? 'text' : 'password'}
+                                placeholder={tr('users.atLeast8Characters')}
+                                autoComplete="new-password"
+                                className="pr-10"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                aria-label={showPassword ? tr('users.hidePassword') : tr('users.showPassword')}
+                                className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                        </div>
                     </Field>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
@@ -197,13 +278,48 @@ function UsersPage() {
     const queryClient = useQueryClient();
     const confirm = useConfirm();
     const navigate = useNavigate();
+    const [createOpen, setCreateOpen] = useState(false);
     const [passwordFor, setPasswordFor] = useState<AdminUser | null>(null);
+    const [search, setSearch] = useState('');
+    const [roleFilter, setRoleFilter] = useState<string>(ALL);
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>(ALL);
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
     const update = useMutation({
         mutationFn: ({ id, input }: { id: number; input: UpdateUserInput }) => usersApi.update(id, input),
         onSettled: refresh,
     });
+
+    const users = useMemo(() => data ?? [], [data]);
+
+    const summary = useMemo(() => {
+        const active = users.filter((u) => u.isActive).length;
+        const disabled = users.length - active;
+        const privileged = users.filter((u) => u.role === 'ADMIN' || u.role === 'OWNER').length;
+        const locked = users.filter((u) => Boolean(u.lockedUntil)).length;
+        const sessions = users.reduce((sum, u) => sum + u.activeSessions, 0);
+        return { total: users.length, active, disabled, privileged, locked, sessions };
+    }, [users]);
+
+    const filteredUsers = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return users.filter((u) => {
+            if (roleFilter !== ALL && u.role !== roleFilter) return false;
+            if (statusFilter === 'active' && !u.isActive) return false;
+            if (statusFilter === 'disabled' && u.isActive) return false;
+            if (statusFilter === 'locked' && !u.lockedUntil) return false;
+            if (!q) return true;
+            const hay = `${u.id} ${u.displayName} ${u.username ?? ''} ${u.discordUsername ?? ''} ${u.discordId ?? ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }, [users, search, roleFilter, statusFilter]);
+
+    const hasFilters = Boolean(search.trim()) || roleFilter !== ALL || statusFilter !== ALL;
+    const resetFilters = () => {
+        setSearch('');
+        setRoleFilter(ALL);
+        setStatusFilter(ALL);
+    };
 
     const run = async (task: () => Promise<unknown>, success: string, failure: string) => {
         try {
@@ -284,17 +400,18 @@ function UsersPage() {
     const columns: ColumnDef<AdminUser>[] = [
         {
             id: 'user',
+            accessorKey: 'displayName',
             header: 'User',
             cell: ({ row: { original: u } }) => (
                 <div className="flex items-center gap-3">
-                    <img src={u.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-9 rounded-full" />
+                    <img src={u.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-9 shrink-0 rounded-full ring-1 ring-border" />
                     <div className="min-w-0">
                         <p className="flex items-center gap-1.5 font-medium">
-                            {u.displayName}
+                            <span className="truncate">{u.displayName}</span>
                             {u.isSelf && <Badge variant="secondary">{tr('users.you')}</Badge>}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                            #{u.id} {tr('users.joined')} {formatDateTime(u.createdAt)}
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                            #{u.id} · {tr('users.joined')} {formatDateTime(u.createdAt)}
                         </p>
                     </div>
                 </div>
@@ -320,7 +437,7 @@ function UsersPage() {
                     <SelectTrigger
                         size="sm"
                         className="w-28"
-                        aria-label={`Role: ${u.username}`}
+                        aria-label={`Role: ${u.username ?? u.displayName}`}
                         title={u.isSelf ? tr('users.youCantChangeYourOwnRole') : undefined}
                     >
                         <SelectValue />
@@ -339,7 +456,7 @@ function UsersPage() {
             cell: ({ row: { original: u } }) => (
                 <div className="flex items-center gap-2">
                     <Switch
-                        aria-label={`${tr('common.status')}: ${u.username}`}
+                        aria-label={`${tr('common.status')}: ${u.username ?? u.displayName}`}
                         checked={u.isActive}
                         disabled={u.isSelf}
                         onCheckedChange={(checked) => void toggleActive(u, checked)}
@@ -357,20 +474,21 @@ function UsersPage() {
                 </div>
             ),
         },
-        { accessorKey: 'activeSessions', header: 'Sessions' },
+        {
+            accessorKey: 'activeSessions',
+            header: 'Sessions',
+            cell: ({ row }) => <span className="font-medium tabular-nums">{row.original.activeSessions}</span>,
+        },
         {
             accessorKey: 'lastLoginAt',
             header: tr('users.lastLogin'),
-            cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.lastLoginAt)}</span>,
+            cell: ({ row }) => <span className="text-xs text-muted-foreground tabular-nums">{formatDateTime(row.original.lastLoginAt)}</span>,
         },
         {
             id: 'actions',
             header: tr('common.actions'),
             cell: ({ row: { original: u } }) => (
-                <div className="flex flex-wrap gap-1">
-                    <Button size="xs" variant="outline" onClick={() => setPasswordFor(u)}>
-                        <KeyRound /> {tr('users.setPassword')}
-                    </Button>
+                <div className="flex items-center gap-1">
                     {u.lockedUntil && (
                         <Button
                             size="xs"
@@ -386,14 +504,42 @@ function UsersPage() {
                             <LockOpen /> {tr('users.unlock')}
                         </Button>
                     )}
-                    <Button size="xs" variant="outline" className="text-warning" onClick={() => void revokeSessions(u)}>
-                        <LogOut /> {tr('users.kickFromAllDevices')}
-                    </Button>
-                    {!u.isSelf && (
-                        <Button size="xs" variant="destructive" onClick={() => void remove(u)}>
-                            <Trash2 /> {tr('common.deleted')}
-                        </Button>
-                    )}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="icon-sm" variant="ghost" aria-label={`${tr('users.moreActions')}: ${u.displayName}`}>
+                                <MoreHorizontal className="size-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onSelect={() => setPasswordFor(u)}>
+                                <KeyRound /> {tr('users.setPassword')}
+                            </DropdownMenuItem>
+                            {u.lockedUntil && (
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        void run(
+                                            () => update.mutateAsync({ id: u.id, input: { unlock: true } }),
+                                            tr('users.accountUnlocked'),
+                                            tr('users.failedToUnlock'),
+                                        ).catch(() => {})
+                                    }
+                                >
+                                    <LockOpen /> {tr('users.unlock')}
+                                </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => void revokeSessions(u)} className="text-warning focus:text-warning">
+                                <LogOut /> {tr('users.kickFromAllDevices')}
+                            </DropdownMenuItem>
+                            {!u.isSelf && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem variant="destructive" onSelect={() => void remove(u)}>
+                                        <Trash2 /> {tr('users.deleteUser')}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             ),
         },
@@ -401,32 +547,102 @@ function UsersPage() {
 
     return (
         <>
-            <PageHeader help="users" title={tr('common.users')} description={tr('users.manageDashboardUsersSetRolesDisable')} />
+            <PageHeader
+                help="users"
+                title={tr('common.users')}
+                description={tr('users.manageDashboardUsersSetRolesDisable')}
+                actions={
+                    <Button onClick={() => setCreateOpen(true)}>
+                        <UserPlus /> {tr('users.addUser')}
+                    </Button>
+                }
+            />
+
+            {!isLoading && !error && (
+                <KpiStrip
+                    items={[
+                        { label: tr('users.totalUsers'), value: formatNumber(summary.total), icon: Users },
+                        {
+                            label: tr('users.activeAccounts'),
+                            value: formatNumber(summary.active),
+                            icon: UserCheck,
+                            tone: summary.active > 0 ? 'up' : undefined,
+                            foot: summary.disabled > 0 ? tr('users.disabledCount', { count: formatNumber(summary.disabled) }) : undefined,
+                        },
+                        { label: tr('users.adminsAndOwners'), value: formatNumber(summary.privileged), icon: ShieldCheck },
+                        {
+                            label: tr('users.activeSessions'),
+                            value: formatNumber(summary.sessions),
+                            icon: Activity,
+                            tone: summary.locked > 0 ? 'down' : undefined,
+                            foot: summary.locked > 0 ? tr('users.lockedCount', { count: formatNumber(summary.locked) }) : undefined,
+                        },
+                    ]}
+                />
+            )}
+
             <Card>
-                <CardHeader>
-                    <CardTitle>{tr('users.addUserUsernamePassword')}</CardTitle>
-                    <CardDescription>{tr('users.serverOwnersLoggingInWithDiscord')}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <CreateUserForm />
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            placeholder={tr('users.searchPlaceholder')}
+                            className="w-full sm:w-72"
+                        />
+                        <Select value={roleFilter} onValueChange={setRoleFilter}>
+                            <SelectTrigger className="w-36" aria-label={tr('users.roleLabel')}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>{tr('users.allRoles')}</SelectItem>
+                                {ROLES.map((role) => (
+                                    <SelectItem key={role} value={role}>
+                                        {role}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+                            <SelectTrigger className="w-40" aria-label={tr('common.status')}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>{tr('users.allStatuses')}</SelectItem>
+                                <SelectItem value="active">{tr('users.statusActive')}</SelectItem>
+                                <SelectItem value="disabled">{tr('users.statusDisabled')}</SelectItem>
+                                <SelectItem value="locked">{tr('users.statusLocked')}</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                                <RotateCcw className="size-3.5" /> {tr('common.resetFilters')}
+                            </Button>
+                        )}
+                        {!isLoading && !error && (
+                            <Badge variant="secondary" className="ms-auto tabular-nums">
+                                {formatNumber(filteredUsers.length)} / {formatNumber(users.length)}
+                            </Badge>
+                        )}
+                    </div>
+
                     {isLoading ? (
                         <UsersTableSkeleton />
                     ) : error ? (
-                        <ErrorState error={error} />
+                        <ErrorState error={error} onRetry={() => void refresh()} />
                     ) : (
                         <DataTable
+                            label={tr('common.users')}
                             columns={columns}
-                            data={data ?? []}
-                            empty={tr('users.noUsersYet')}
+                            data={filteredUsers}
+                            empty={hasFilters ? tr('users.noMatchingUsers') : tr('users.noUsersYet')}
                             rowClassName={(u) => (u.isActive ? undefined : 'opacity-60')}
                         />
                     )}
                 </CardContent>
             </Card>
+
+            <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
             <SetPasswordDialog
                 user={passwordFor}
                 onClose={() => setPasswordFor(null)}

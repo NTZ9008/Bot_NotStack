@@ -2,16 +2,17 @@ import { tr, byLang, trText } from '../../lib/i18n';
 import { AUDIT_GROUP_LABELS, auditLabel, type ActivityItem, type AuditLogItem } from '@notstack/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Search } from '@/components/icons';
+import { Copy, RotateCcw, Search } from '@/components/icons';
 import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { activityMetaQuery, activityQuery, auditActionsQuery, auditLogsQuery, type ActivityFilters, type AuditFilters } from '@/api/admin';
 import { DataTable } from '@/components/data-table';
+import { SearchInput } from '@/components/search-input';
 import { AuditTableSkeleton } from '@/components/skeleton/guild-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -64,22 +65,38 @@ function ActionBadge({ tone, label, code }: { tone?: string; label: string; code
 }
 
 function DetailDialog({ title, rows, json, onClose }: { title: string | null; rows: [string, ReactNode][]; json?: unknown; onClose: () => void }) {
+    const formattedJson = json !== undefined && json !== null ? JSON.stringify(json, null, 2) : null;
+    const copyJson = () => {
+        if (!formattedJson) return;
+        void navigator.clipboard.writeText(formattedJson).then(
+            () => toast.success(tr('common.copied', { 0: 'JSON' })),
+            () => toast.error(tr('common.copyFailed')),
+        );
+    };
     return (
         <Dialog open={title !== null} onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader>
+                <DialogHeader className="pr-8">
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
                 <dl className="divide-y text-sm">
                     {rows.map(([label, value]) => (
-                        <div key={label} className="grid grid-cols-[8rem_1fr] gap-3 py-2">
+                        <div key={label} className="grid gap-1 py-2.5 sm:grid-cols-[9rem_1fr] sm:gap-3">
                             <dt className="text-muted-foreground">{label}</dt>
-                            <dd className="min-w-0 break-words">{value}</dd>
+                            <dd className="min-w-0 break-words font-medium">{value}</dd>
                         </div>
                     ))}
                 </dl>
-                {json !== undefined && json !== null && (
-                    <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{JSON.stringify(json, null, 2)}</pre>
+                {formattedJson && (
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Metadata (JSON)</span>
+                            <Button type="button" variant="outline" size="xs" onClick={copyJson}>
+                                <Copy /> {tr('common.copyJson')}
+                            </Button>
+                        </div>
+                        <pre className="max-h-72 overflow-auto rounded-xl border bg-muted/60 p-3 font-mono text-xs leading-relaxed">{formattedJson}</pre>
+                    </div>
                 )}
             </DialogContent>
         </Dialog>
@@ -91,13 +108,19 @@ function DetailDialog({ title, rows, json, onClose }: { title: string | null; ro
 // ==========================================
 // การกระทำบน Dashboard — guildId = เฉพาะการแก้ค่าของเซิร์ฟเวอร์นั้น, ไม่ระบุ = ทั้งระบบ (ADMIN)
 export function DashboardAudit({ guildId }: { guildId?: string }) {
-    const [draft, setDraft] = useState<AuditFilters>({});
+    const [q, setQ] = useState('');
     const [filters, setFilters] = useState<AuditFilters>({});
     const [detail, setDetail] = useState<AuditLogItem | null>(null);
     const { data: actions = [] } = useQuery(auditActionsQuery(guildId));
     const logs = useInfiniteQuery(auditLogsQuery(filters, guildId));
     const groups = [...new Set(actions.map((action) => action.split('.')[0]!))];
     const items = logs.data?.pages.flatMap((page) => page.items) ?? [];
+    const hasFilters = Boolean(filters.action || filters.success || filters.q || q.trim());
+
+    const resetFilters = () => {
+        setQ('');
+        setFilters({});
+    };
 
     const columns: ColumnDef<AuditLogItem>[] = [
         {
@@ -146,14 +169,17 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
         <div className="space-y-4">
             <p className="text-sm text-muted-foreground">{tr('audit.loginsAndEveryChangeMadeThrough')}</p>
             <form
-                className="flex flex-wrap gap-2"
+                className="flex flex-wrap items-center gap-2.5"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    setFilters({ ...draft, q: draft.q?.trim() || undefined });
+                    setFilters((f) => ({ ...f, q: q.trim() || undefined }));
                 }}
             >
-                <Select value={draft.action ?? ALL} onValueChange={(value) => setDraft((d) => ({ ...d, action: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-64" aria-label="Action">
+                <Select
+                    value={filters.action ?? ALL}
+                    onValueChange={(value) => setFilters((f) => ({ ...f, action: value === ALL ? undefined : value }))}
+                >
+                    <SelectTrigger className="w-full sm:w-64" aria-label="Action">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-80">
@@ -176,8 +202,11 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
                         </SelectGroup>
                     </SelectContent>
                 </Select>
-                <Select value={draft.success ?? ALL} onValueChange={(value) => setDraft((d) => ({ ...d, success: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-48" aria-label={tr('audit.result')}>
+                <Select
+                    value={filters.success ?? ALL}
+                    onValueChange={(value) => setFilters((f) => ({ ...f, success: value === ALL ? undefined : value }))}
+                >
+                    <SelectTrigger className="w-full sm:w-44" aria-label={tr('audit.result')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -186,23 +215,31 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
                         <SelectItem value="false">{tr('audit.failedDenied')}</SelectItem>
                     </SelectContent>
                 </Select>
-                <Input
-                    className="w-64"
+                <SearchInput
+                    className="w-full sm:w-64"
                     placeholder={tr('audit.searchActorTargetIp')}
-                    value={draft.q ?? ''}
-                    onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))}
+                    value={q}
+                    onChange={(value) => {
+                        setQ(value);
+                        if (!value.trim() && filters.q) setFilters((f) => ({ ...f, q: undefined }));
+                    }}
                 />
                 <Button type="submit">
                     <Search /> {tr('common.search')}
                 </Button>
+                {hasFilters && (
+                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                        <RotateCcw /> {tr('common.resetFilters')}
+                    </Button>
+                )}
             </form>
 
             {logs.isLoading ? (
                 <AuditTableSkeleton />
             ) : logs.error ? (
-                <ErrorState error={logs.error} />
+                <ErrorState error={logs.error} onRetry={() => void logs.refetch()} />
             ) : (
-                <DataTable columns={columns} data={items} empty={tr('audit.noEntriesFound')} more={logs} />
+                <DataTable label={tr('auditLogs.dashboardSettings')} columns={columns} data={items} empty={tr('audit.noEntriesFound')} more={logs} />
             )}
 
             <DetailDialog
@@ -305,18 +342,24 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
 
     const { fields = [], ...restMetadata } = detail?.metadata ?? {};
 
+    const hasFilters = Boolean(filters.eventKey || filters.q || q.trim() || filters.hours !== 168 || filters.includeBots);
+    const resetFilters = () => {
+        setQ('');
+        setFilters({ hours: 168, includeBots: false });
+    };
+
     return (
         <div className="space-y-4">
             <p className="text-sm text-muted-foreground">{metaText}</p>
             <form
-                className="flex flex-wrap items-center gap-2"
+                className="flex flex-wrap items-center gap-2.5"
                 onSubmit={(e) => {
                     e.preventDefault();
                     setFilters((f) => ({ ...f, q: q.trim() || undefined }));
                 }}
             >
                 <Select value={filters.eventKey ?? ALL} onValueChange={(value) => setFilters((f) => ({ ...f, eventKey: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-60" aria-label={tr('common.event')}>
+                    <SelectTrigger className="w-full sm:w-60" aria-label={tr('common.event')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-80">
@@ -334,7 +377,7 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                     </SelectContent>
                 </Select>
                 <Select value={String(filters.hours)} onValueChange={(value) => setFilters((f) => ({ ...f, hours: Number(value) }))}>
-                    <SelectTrigger className="w-44" aria-label={tr('relations.timeRange')}>
+                    <SelectTrigger className="w-full sm:w-44" aria-label={tr('relations.timeRange')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -345,22 +388,35 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                         ))}
                     </SelectContent>
                 </Select>
-                <Input className="w-64" placeholder={tr('audit.searchNameChannelDetailsUserId')} value={q} onChange={(e) => setQ(e.target.value)} />
-                <Label className="flex items-center gap-2 rounded-lg border px-3 py-1.5">
+                <SearchInput
+                    className="w-full sm:w-64"
+                    placeholder={tr('audit.searchNameChannelDetailsUserId')}
+                    value={q}
+                    onChange={(value) => {
+                        setQ(value);
+                        if (!value.trim() && filters.q) setFilters((f) => ({ ...f, q: undefined }));
+                    }}
+                />
+                <Label className="flex h-9 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-card px-3.5 text-sm font-medium">
                     {tr('common.includeBots')}
                     <Switch checked={filters.includeBots} onCheckedChange={(includeBots) => setFilters((f) => ({ ...f, includeBots }))} />
                 </Label>
                 <Button type="submit">
                     <Search /> {tr('common.search')}
                 </Button>
+                {hasFilters && (
+                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                        <RotateCcw /> {tr('common.resetFilters')}
+                    </Button>
+                )}
             </form>
 
             {logs.isLoading ? (
                 <AuditTableSkeleton />
             ) : logs.error ? (
-                <ErrorState error={logs.error} />
+                <ErrorState error={logs.error} onRetry={() => void logs.refetch()} />
             ) : (
-                <DataTable columns={columns} data={items} empty={tr('audit.noEventsInThisPeriod')} more={logs} />
+                <DataTable label={tr('auditLogs.discordServerEvents')} columns={columns} data={items} empty={tr('audit.noEventsInThisPeriod')} more={logs} />
             )}
 
             <DetailDialog

@@ -6,8 +6,9 @@ import { PLUGIN_CATEGORIES, type GuildPluginState, type PluginCategory, type Plu
 import { toast } from 'sonner';
 import { guildPluginsQuery, usePluginMutations } from '@/api/plugins';
 import { useConfirm } from '@/components/confirm-dialog';
-import { Blocks, CheckCircle2, PlugZap, Settings, Trash2 } from '@/components/icons';
+import { Blocks, CheckCircle2, PlugZap, RotateCcw, Settings, Trash2 } from '@/components/icons';
 import { PageHeader } from '@/components/page-header';
+import { PillTabs } from '@/components/report';
 import { SearchInput } from '@/components/search-input';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
@@ -164,7 +165,7 @@ function PluginsPage() {
     const guildId = useGuildId();
     const guild = useGuild();
     const confirm = useConfirm();
-    const { data, isLoading, error } = useQuery(guildPluginsQuery(guildId));
+    const { data, isLoading, error, refetch } = useQuery(guildPluginsQuery(guildId));
     const { install, uninstall } = usePluginMutations(guildId);
 
     const [search, setSearch] = useState('');
@@ -224,6 +225,13 @@ function PluginsPage() {
         }
     };
 
+    const hasFilters = Boolean(search.trim()) || category !== 'all' || status !== 'all';
+    const resetFilters = () => {
+        setSearch('');
+        setCategory('all');
+        setStatus('all');
+    };
+
     return (
         <>
             <PageHeader
@@ -231,75 +239,62 @@ function PluginsPage() {
                 title={t('common.plugins')}
                 description={t('common.installAndManageAddOnFeatures')}
                 actions={
-                    <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-medium">
+                    <Badge variant="outline" className="gap-1.5 px-3 py-1 text-xs font-medium">
                         <Blocks className="size-3.5 text-primary" />
                         {t('plugins.installedCount', { 0: installedCount, 1: totalCount })}
                     </Badge>
                 }
             />
 
-            <div className="mb-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 lg:flex-row lg:items-center lg:justify-between">
-                <SearchInput value={search} onChange={setSearch} placeholder={t('plugins.searchPlaceholder')} className="w-full lg:w-64" />
+            <Card>
+                <CardContent className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <SearchInput value={search} onChange={setSearch} placeholder={t('plugins.searchPlaceholder')} className="w-full lg:w-64" />
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-background/60 p-1">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={category === 'all' ? 'secondary' : 'ghost'}
-                            onClick={() => setCategory('all')}
-                            className="h-7 px-2.5 text-xs"
-                        >
-                            {t('plugins.allCategories')}
-                        </Button>
-                        {PLUGIN_CATEGORIES.map((cat) => (
-                            <Button
-                                key={cat}
-                                type="button"
-                                size="sm"
-                                variant={category === cat ? 'secondary' : 'ghost'}
-                                onClick={() => setCategory(cat)}
-                                className="h-7 px-2.5 text-xs"
-                            >
-                                {pluginCategoryLabel(cat)}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <PillTabs
+                            label={t('plugins.allCategories')}
+                            value={category}
+                            onChange={setCategory}
+                            options={[
+                                { value: 'all', label: t('plugins.allCategories') },
+                                ...PLUGIN_CATEGORIES.map((cat) => ({ value: cat, label: pluginCategoryLabel(cat) })),
+                            ]}
+                        />
+                        <PillTabs
+                            label={t('plugins.allStatuses')}
+                            value={status}
+                            onChange={setStatus}
+                            options={[
+                                { value: 'all', label: t('plugins.allStatuses') },
+                                { value: 'installed', label: t('plugins.filterInstalled') },
+                                { value: 'not-installed', label: t('plugins.filterNotInstalled') },
+                            ]}
+                        />
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                                <RotateCcw /> {t('common.resetFilters')}
                             </Button>
-                        ))}
+                        )}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border/70 bg-background/60 p-1">
-                        {(['all', 'installed', 'not-installed'] as const).map((nextStatus) => {
-                            const label =
-                                nextStatus === 'all'
-                                    ? t('plugins.allStatuses')
-                                    : nextStatus === 'installed'
-                                      ? t('plugins.filterInstalled')
-                                      : t('plugins.filterNotInstalled');
-                            return (
-                                <Button
-                                    key={nextStatus}
-                                    type="button"
-                                    size="sm"
-                                    variant={status === nextStatus ? 'secondary' : 'ghost'}
-                                    onClick={() => setStatus(nextStatus)}
-                                    className="h-7 px-2.5 text-xs"
-                                >
-                                    {label}
-                                </Button>
-                            );
-                        })}
-                    </div>
-                </div>
-            </div>
+                </CardContent>
+            </Card>
 
             {isLoading ? (
                 <PluginGridSkeleton />
             ) : error ? (
-                <ErrorState error={error} />
+                <ErrorState error={error} onRetry={() => void refetch()} />
             ) : filtered.length === 0 ? (
-                <EmptyState>
-                    <p className="text-sm font-medium text-foreground">{t('plugins.emptyTitle')}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{t('plugins.emptyDescription')}</p>
-                </EmptyState>
+                <EmptyState
+                    title={t('plugins.emptyTitle')}
+                    description={t('plugins.emptyDescription')}
+                    action={
+                        hasFilters ? (
+                            <Button type="button" variant="outline" size="sm" onClick={resetFilters}>
+                                <RotateCcw /> {t('common.resetFilters')}
+                            </Button>
+                        ) : undefined
+                    }
+                />
             ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                     {filtered.map((plugin) => (

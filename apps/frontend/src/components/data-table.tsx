@@ -1,6 +1,6 @@
 import { tr } from '../lib/i18n';
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ArrowUpDown } from '@/components/icons';
+import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from '@/components/icons';
 import { useId, useState, type ReactNode } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -55,7 +55,7 @@ export function DataTable<TData>({
 
     return (
         <div className="space-y-3">
-            <div className={cn('overflow-hidden rounded-lg border', className)}>
+            <div className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}>
                 <Table
                     containerProps={
                         label
@@ -73,7 +73,7 @@ export function DataTable<TData>({
                             {label}
                         </caption>
                     )}
-                    <TableHeader className="bg-muted/40">
+                    <TableHeader className="bg-muted/50">
                         {table.getHeaderGroups().map((headerGroup) => (
                             <TableRow key={headerGroup.id} className="hover:bg-transparent">
                                 {headerGroup.headers.map((header) => {
@@ -84,21 +84,21 @@ export function DataTable<TData>({
                                             scope="col"
                                             // only the sorted column carries aria-sort; never "none"
                                             aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
-                                            className="text-xs tracking-wide text-muted-foreground uppercase"
+                                            className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
                                         >
                                             {header.isPlaceholder ? null : header.column.getCanSort() ? (
                                                 <button
                                                     type="button"
-                                                    className="inline-flex items-center gap-1 hover:text-foreground"
+                                                    className="inline-flex items-center gap-1 rounded-md px-1 -mx-1 py-0.5 transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                                     onClick={header.column.getToggleSortingHandler()}
                                                 >
                                                     {flexRender(header.column.columnDef.header, header.getContext())}
                                                     {sorted === 'asc' ? (
-                                                        <ArrowUp className="size-3" />
+                                                        <ArrowUp className="size-3.5 text-primary" />
                                                     ) : sorted === 'desc' ? (
-                                                        <ArrowDown className="size-3" />
+                                                        <ArrowDown className="size-3.5 text-primary" />
                                                     ) : (
-                                                        <ArrowUpDown className="size-3 opacity-40" />
+                                                        <ArrowUpDown className="size-3 opacity-45" />
                                                     )}
                                                 </button>
                                             ) : (
@@ -121,8 +121,17 @@ export function DataTable<TData>({
                             ))
                         ) : (
                             <TableRow className="hover:bg-transparent">
-                                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                                    {empty}
+                                <TableCell colSpan={columns.length} className="h-32 text-center text-muted-foreground">
+                                    {typeof empty === 'string' ? (
+                                        <div className="flex flex-col items-center justify-center gap-2 py-4">
+                                            <span className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
+                                                <Inbox className="size-5" aria-hidden />
+                                            </span>
+                                            <p className="text-sm text-muted-foreground">{empty}</p>
+                                        </div>
+                                    ) : (
+                                        empty
+                                    )}
                                 </TableCell>
                             </TableRow>
                         )}
