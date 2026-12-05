@@ -30,6 +30,56 @@ import { STATUS_LABEL, onFundError, percent, useFundRefresh } from './utils';
 type MemberFilter = 'all' | 'owing' | 'partial' | 'unpaid' | 'paid';
 type MemberSort = 'default' | 'remaining_desc' | 'paid_desc' | 'name_asc';
 
+function MemberRowActions({
+    member,
+    closed,
+    payFullPending,
+    isPayingThis,
+    stretch,
+    onPay,
+    onPayFull,
+    onRemove,
+}: Readonly<{
+    member: FundMemberView;
+    closed: boolean;
+    payFullPending: boolean;
+    isPayingThis: boolean;
+    stretch?: boolean;
+    onPay: (member: FundMemberView) => void;
+    onPayFull: (member: FundMemberView) => Promise<void> | void;
+    onRemove: (member: FundMemberView) => Promise<void> | void;
+}>) {
+    return (
+        <div className={stretch ? 'flex items-center justify-end gap-1.5 pt-0.5' : 'flex justify-end gap-1'}>
+            <Button size="xs" variant="outline" className={stretch ? 'flex-1' : undefined} disabled={closed} onClick={() => onPay(member)}>
+                <Banknote /> {tr('funds.receive')}
+            </Button>
+            {member.remaining > 0 && (
+                <Button
+                    size="xs"
+                    variant="secondary"
+                    className={cn(stretch && 'flex-1', 'border-success/30 bg-success/10 text-success hover:bg-success/20')}
+                    disabled={closed || payFullPending}
+                    onClick={() => void onPayFull(member)}
+                    title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(member.remaining) })}
+                >
+                    {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
+                </Button>
+            )}
+            <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={tr('funds.remove')}
+                title={tr('funds.removeFromTopic')}
+                disabled={closed}
+                onClick={() => void onRemove(member)}
+            >
+                <Trash2 className="text-destructive" />
+            </Button>
+        </div>
+    );
+}
+
 export function MembersTab({
     topic,
     onPay,
@@ -421,33 +471,16 @@ export function MembersTab({
                                             </div>
 
                                             {!topic.closed && (
-                                                <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                                                    <Button size="xs" variant="outline" className="flex-1" disabled={topic.closed} onClick={() => onPay(m)}>
-                                                        <Banknote /> {tr('funds.receive')}
-                                                    </Button>
-                                                    {m.remaining > 0 && (
-                                                        <Button
-                                                            size="xs"
-                                                            variant="secondary"
-                                                            className="flex-1 border-success/30 bg-success/10 text-success hover:bg-success/20"
-                                                            disabled={topic.closed || payFull.isPending}
-                                                            onClick={() => void handlePayFull(m)}
-                                                            title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(m.remaining) })}
-                                                        >
-                                                            {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
-                                                        </Button>
-                                                    )}
-                                                    <Button
-                                                        size="icon-xs"
-                                                        variant="ghost"
-                                                        aria-label={tr('funds.remove')}
-                                                        title={tr('funds.removeFromTopic')}
-                                                        disabled={topic.closed}
-                                                        onClick={() => void remove(m)}
-                                                    >
-                                                        <Trash2 className="text-destructive" />
-                                                    </Button>
-                                                </div>
+                                                <MemberRowActions
+                                                    member={m}
+                                                    closed={topic.closed}
+                                                    payFullPending={payFull.isPending}
+                                                    isPayingThis={isPayingThis}
+                                                    stretch
+                                                    onPay={onPay}
+                                                    onPayFull={handlePayFull}
+                                                    onRemove={remove}
+                                                />
                                             )}
                                         </div>
                                     );
@@ -534,33 +567,15 @@ export function MembersTab({
                                                         </Badge>
                                                     </td>
                                                     <td className="px-3 py-2.5">
-                                                        <div className="flex justify-end gap-1">
-                                                            <Button size="xs" variant="outline" disabled={topic.closed} onClick={() => onPay(m)}>
-                                                                <Banknote /> {tr('funds.receive')}
-                                                            </Button>
-                                                            {m.remaining > 0 && (
-                                                                <Button
-                                                                    size="xs"
-                                                                    variant="secondary"
-                                                                    className="border-success/30 bg-success/10 text-success hover:bg-success/20"
-                                                                    disabled={topic.closed || payFull.isPending}
-                                                                    onClick={() => void handlePayFull(m)}
-                                                                    title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(m.remaining) })}
-                                                                >
-                                                                    {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
-                                                                </Button>
-                                                            )}
-                                                            <Button
-                                                                size="icon-xs"
-                                                                variant="ghost"
-                                                                aria-label={tr('funds.remove')}
-                                                                title={tr('funds.removeFromTopic')}
-                                                                disabled={topic.closed}
-                                                                onClick={() => void remove(m)}
-                                                            >
-                                                                <Trash2 className="text-destructive" />
-                                                            </Button>
-                                                        </div>
+                                                        <MemberRowActions
+                                                            member={m}
+                                                            closed={topic.closed}
+                                                            payFullPending={payFull.isPending}
+                                                            isPayingThis={isPayingThis}
+                                                            onPay={onPay}
+                                                            onPayFull={handlePayFull}
+                                                            onRemove={remove}
+                                                        />
                                                     </td>
                                                 </tr>
                                             );
