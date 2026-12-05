@@ -7,6 +7,8 @@ import { Bot, CheckCircle2, Eye, EyeOff, ExternalLink, RefreshCw, ShieldAlert, T
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { aiSettingsQuery, testAiKey, updateAiSettings } from '@/api/ai';
+import { useConfirm } from '@/components/confirm-dialog';
+import { Field } from '@/components/field';
 import { FeatureSwitch, SaveBar } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -51,6 +53,9 @@ function AiSettingsPage() {
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const canEnable = Boolean(data?.hasKey || data?.hasFallbackHomeKey);
     const savedDailyLimit = data?.dailyLimit;
+    const confirm = useConfirm();
+    // ตรงกับที่ backend ตรวจ (จำนวนเต็ม 1–100000) — บอกผู้ใช้ก่อนกดบันทึก
+    const limitInvalid = !/^\d+$/.test(dailyLimit.trim()) || Number(dailyLimit) < 1 || Number(dailyLimit) > 100000;
     const dirty = Boolean(apiKey.trim()) || (savedDailyLimit !== undefined && Number(dailyLimit) !== savedDailyLimit);
     useUnsavedChangesGuard(dirty, { title: tr('common.discardChanges'), destructive: true });
 
@@ -182,7 +187,19 @@ function AiSettingsPage() {
                                     {tr('ai.testKey')}
                                 </Button>
                                 {data?.hasKey && (
-                                    <Button variant="destructive" disabled={removeKey.isPending} onClick={() => removeKey.mutate()}>
+                                    <Button
+                                        variant="destructive"
+                                        disabled={removeKey.isPending}
+                                        onClick={async () => {
+                                            const ok = await confirm({
+                                                title: tr('ai.removeKeyConfirm'),
+                                                description: tr('ai.removeKeyConfirmDescription'),
+                                                confirmText: tr('ai.removeKey'),
+                                                destructive: true,
+                                            });
+                                            if (ok) removeKey.mutate();
+                                        }}
+                                    >
                                         {removeKey.isPending ? <Spinner /> : <Trash2 />}
                                         {tr('ai.removeKey')}
                                     </Button>
@@ -191,17 +208,24 @@ function AiSettingsPage() {
                                     <span className={testResult.ok ? 'text-sm text-success' : 'text-sm text-destructive'}>{testResult.message}</span>
                                 )}
                             </div>
-                            <div className="grid max-w-sm gap-2">
-                                <Label htmlFor="daily-limit">{tr('ai.serverDailyRequestLimit')}</Label>
+                            <Field
+                                className="max-w-sm"
+                                label={tr('ai.serverDailyRequestLimit')}
+                                htmlFor="daily-limit"
+                                error={limitInvalid ? tr('ai.dailyLimitRange') : undefined}
+                            >
                                 <Input
                                     id="daily-limit"
                                     type="number"
+                                    inputMode="numeric"
                                     min="1"
                                     max="100000"
+                                    step="1"
+                                    aria-invalid={limitInvalid}
                                     value={dailyLimit}
                                     onChange={(event) => setDailyLimit(event.target.value)}
                                 />
-                            </div>
+                            </Field>
                             <div className="rounded-lg border bg-muted/20 p-4 text-sm">
                                 <p className="mb-1 font-medium">{tr('ai.getAFreeApiKeyFrom')}</p>
                                 <p className="text-muted-foreground">{tr('ai.createAnApiKeyInYour')}</p>
@@ -303,6 +327,7 @@ function AiSettingsPage() {
             <SaveBar
                 dirty={dirty}
                 saving={save.isPending}
+                invalid={limitInvalid}
                 saveLabel={tr('ai.saveSettings')}
                 onSave={() => save.mutate()}
                 onReset={() => {
