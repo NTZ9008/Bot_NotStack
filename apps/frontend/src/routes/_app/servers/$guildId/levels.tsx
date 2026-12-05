@@ -8,16 +8,17 @@ import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
 import { xpHistoryQuery, xpSettingsQuery } from '@/api/levels';
 import { levelUpQuery, myRankCardQuery, rankMetaQuery, rankThemeQuery } from '@/api/rank-card';
 import { welcomeAssetsQuery, welcomeCardsQuery, welcomeMetaQuery } from '@/api/welcome';
-import { ArrowLeft, ArrowRight, Check, Search, Settings, X } from '@/components/icons';
+import { ArrowLeft, ArrowRight, Check, Settings } from '@/components/icons';
 import { PageHeader } from '@/components/page-header';
 import { PAGE_SIZE, Pagination } from '@/components/pagination';
 import { RankBadge } from '@/components/rank-badge';
+import { SearchInput } from '@/components/search-input';
 import { LeaderboardTableSkeleton } from '@/components/skeleton/levels';
 import { ErrorState } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LevelUpPanel } from '@/features/levels/level-up-settings';
 import { MemberXpSheet, ResetServerPanel, XpHistoryPanel, type XpMember } from '@/features/levels/members';
@@ -60,32 +61,18 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
     return (
         <Card>
             <CardContent className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative w-full max-w-xs">
-                        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                            type="search"
-                            aria-label={tr('levels.searchMembersByNameOrDiscord')}
-                            className="pr-9 pl-9"
-                            placeholder={tr('levels.startOfANameOrDiscord')}
-                            value={search}
-                            onChange={(e) => find(e.target.value)}
-                        />
-                        {search && (
-                            <button
-                                type="button"
-                                onClick={() => find('')}
-                                aria-label={tr('common.clearSearch')}
-                                className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-                            >
-                                <X className="size-4" />
-                            </button>
-                        )}
-                    </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <SearchInput
+                        value={search}
+                        onChange={find}
+                        ariaLabel={tr('levels.searchMembersByNameOrDiscord')}
+                        placeholder={tr('levels.startOfANameOrDiscord')}
+                        className="w-full max-w-xs"
+                    />
                     {user.discordId && (
                         <Button
                             type="button"
-                            variant="outline"
+                            variant={search === user.discordId ? 'secondary' : 'outline'}
                             aria-pressed={search === user.discordId}
                             onClick={() => find(search === user.discordId ? '' : user.discordId!)}
                         >
@@ -102,30 +89,38 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                 {query.isLoading ? (
                     <LeaderboardTableSkeleton />
                 ) : query.error ? (
-                    <ErrorState error={query.error} />
+                    <ErrorState error={query.error} onRetry={() => void query.refetch()} />
                 ) : (
                     <>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead>
-                                    <tr className="border-b text-muted-foreground">
-                                        <th className="p-3">{tr('common.rank')}</th>
-                                        <th className="p-3">{tr('common.members')}</th>
-                                        <th className="p-3">{tr('levels.level')}</th>
-                                        <th className="p-3">{tr('levels.totalXpNextLevel')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+                        <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+                            <Table>
+                                <TableHeader className="bg-muted/50">
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableHead className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                            {tr('common.rank')}
+                                        </TableHead>
+                                        <TableHead className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                            {tr('common.members')}
+                                        </TableHead>
+                                        <TableHead className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                            {tr('levels.level')}
+                                        </TableHead>
+                                        <TableHead className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                            {tr('levels.totalXpNextLevel')}
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
                                     {query.data?.items.map((row) => {
                                         const previous = xpAtLevel(row.level, query.data.settings),
                                             next = xpForNextLevel(row.level, query.data.settings);
                                         const percent = Math.max(0, Math.min(100, ((row.xp - previous) / (next - previous)) * 100));
                                         return (
-                                            <tr key={row.userId} className={cn('border-b', row.userId === user.discordId && 'bg-primary/10')}>
-                                                <td className="p-3">
+                                            <TableRow key={row.userId} className={cn(row.userId === user.discordId && 'bg-primary/8')}>
+                                                <TableCell>
                                                     <RankBadge rank={row.rank} />
-                                                </td>
-                                                <td className="p-3">
+                                                </TableCell>
+                                                <TableCell>
                                                     <div className="flex items-center justify-between gap-2">
                                                         <div className="min-w-0">
                                                             <p className="font-medium">{row.username}</p>
@@ -135,7 +130,7 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                                                             <Button
                                                                 type="button"
                                                                 variant="outline"
-                                                                size="sm"
+                                                                size="xs"
                                                                 aria-label={tr('levels.manageXpOf', { name: row.username })}
                                                                 onClick={() => onManage({ userId: row.userId, username: row.username })}
                                                             >
@@ -143,11 +138,11 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                                                             </Button>
                                                         )}
                                                     </div>
-                                                </td>
-                                                <td className="p-3">
+                                                </TableCell>
+                                                <TableCell>
                                                     <LevelChip level={row.level} />
-                                                </td>
-                                                <td className="min-w-48 p-3">
+                                                </TableCell>
+                                                <TableCell className="min-w-48">
                                                     <p className="tabular-nums">
                                                         {row.xp.toLocaleString()} / {next.toLocaleString()} XP
                                                     </p>
@@ -157,19 +152,19 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                                                         percent={percent}
                                                         label={tr('levels.levelProgressOf', { 0: row.username })}
                                                     />
-                                                </td>
-                                            </tr>
+                                                </TableCell>
+                                            </TableRow>
                                         );
                                     })}
                                     {!query.data?.items.length && (
-                                        <tr>
-                                            <td colSpan={4} className="p-10 text-center text-muted-foreground">
+                                        <TableRow className="hover:bg-transparent">
+                                            <TableCell colSpan={4} className="h-28 text-center text-muted-foreground">
                                                 {tr('levels.noXpDataMatchesYourSearch')}
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     )}
-                                </tbody>
-                            </table>
+                                </TableBody>
+                            </Table>
                         </div>
                         <Pagination
                             page={page}

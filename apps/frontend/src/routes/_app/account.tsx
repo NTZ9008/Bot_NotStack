@@ -6,8 +6,8 @@ import { DISCORD_LINK_ERRORS, passwordFieldSchema } from '@notstack/shared';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { KeyRound, LogOut, Unlink } from '@/components/icons';
-import { useEffect } from 'react';
+import { Eye, EyeOff, KeyRound, LogOut, Unlink } from '@/components/icons';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { authApi, meQuery } from '@/api/auth';
@@ -39,6 +39,7 @@ const passwordFormSchema = byLang(() =>
 
 function PasswordForm() {
     const queryClient = useQueryClient();
+    const [showPasswords, setShowPasswords] = useState(false);
     const form = useForm({
         defaultValues: { currentPassword: '', newPassword: '', confirm: '' },
         validators: { onSubmit: passwordFormSchema() },
@@ -46,6 +47,7 @@ function PasswordForm() {
             try {
                 await authApi.changePassword({ currentPassword: value.currentPassword, newPassword: value.newPassword });
                 formApi.reset();
+                setShowPasswords(false);
                 await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
                 toast.success(tr('account.passwordChanged'), { description: tr('account.otherDevicesHaveBeenLoggedOut') });
             } catch (err) {
@@ -55,14 +57,14 @@ function PasswordForm() {
     });
 
     const fields = [
-        { name: 'currentPassword', placeholder: tr('account.currentPassword'), autoComplete: 'current-password' },
-        { name: 'newPassword', placeholder: tr('account.newPasswordAtLeast8Characters'), autoComplete: 'new-password' },
-        { name: 'confirm', placeholder: tr('account.confirmNewPassword'), autoComplete: 'new-password' },
+        { name: 'currentPassword', id: 'acct-current-pwd', label: tr('account.currentPassword'), placeholder: tr('account.currentPassword'), autoComplete: 'current-password' },
+        { name: 'newPassword', id: 'acct-new-pwd', label: tr('account.newPasswordAtLeast8Characters'), placeholder: tr('users.atLeast8Characters'), autoComplete: 'new-password' },
+        { name: 'confirm', id: 'acct-confirm-pwd', label: tr('account.confirmNewPassword'), placeholder: tr('account.confirmNewPassword'), autoComplete: 'new-password' },
     ] as const;
 
     return (
         <form
-            className="space-y-3"
+            className="space-y-4"
             onSubmit={(e) => {
                 e.preventDefault();
                 void form.handleSubmit();
@@ -71,9 +73,10 @@ function PasswordForm() {
             {fields.map((config) => (
                 <form.Field key={config.name} name={config.name}>
                     {(field) => (
-                        <Field error={field.state.meta.errors[0]?.message}>
+                        <Field label={config.label} htmlFor={config.id} error={field.state.meta.errors[0]?.message}>
                             <Input
-                                type="password"
+                                id={config.id}
+                                type={showPasswords ? 'text' : 'password'}
                                 placeholder={config.placeholder}
                                 autoComplete={config.autoComplete}
                                 value={field.state.value}
@@ -84,13 +87,18 @@ function PasswordForm() {
                     )}
                 </form.Field>
             ))}
-            <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? <Spinner /> : <KeyRound />} {tr('account.changePassword')}
-                    </Button>
-                )}
-            </form.Subscribe>
+            <div className="flex flex-wrap items-center gap-2">
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                    {(isSubmitting) => (
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting ? <Spinner /> : <KeyRound />} {tr('account.changePassword')}
+                        </Button>
+                    )}
+                </form.Subscribe>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowPasswords((v) => !v)}>
+                    {showPasswords ? <EyeOff /> : <Eye />} {showPasswords ? tr('common.hidePassword') : tr('common.showPassword')}
+                </Button>
+            </div>
             <p className="text-xs text-muted-foreground">{tr('account.otherDevicesStillLoggedInWill')}</p>
         </form>
     );
@@ -215,9 +223,9 @@ function AccountPage() {
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="ring-destructive/30">
                     <CardHeader>
-                        <CardTitle>Sessions</CardTitle>
+                        <CardTitle className="text-destructive">Sessions</CardTitle>
                         <CardDescription>{tr('account.forgotToLogOutOnAnother')}</CardDescription>
                     </CardHeader>
                     <CardContent>

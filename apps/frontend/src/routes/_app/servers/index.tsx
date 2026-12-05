@@ -4,16 +4,18 @@ import { Pagination, usePagedItems } from '@/components/pagination';
 import type { GuildSummary } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { AlertTriangle, ArrowRight, Bot, Headphones, LayoutGrid, MessageSquare, Plus, RefreshCw, ShieldCheck, Trophy, Users } from '@/components/icons';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, Bot, Headphones, LayoutGrid, MessageSquare, Plus, RefreshCw, RotateCcw, ShieldCheck, Trophy, Users } from '@/components/icons';
 import { activityStatsQuery } from '@/api/admin';
-import { KpiStrip, Sparkline, spotlight } from '@/components/report';
+import { KpiStrip, PillTabs, Sparkline, spotlight } from '@/components/report';
 import { guildsQuery } from '@/api/guilds';
 import { DiscordIcon } from '@/components/discord-icon';
 import { LiveGlobe } from '@/features/live/live-globe';
 import { GuildIcon } from '@/components/guild-icon';
 import { PageHeader } from '@/components/page-header';
+import { SearchInput } from '@/components/search-input';
 import { GuildListSkeleton } from '@/components/skeleton/app-pages';
-import { ErrorState } from '@/components/states';
+import { EmptyState, ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -108,11 +110,27 @@ function GuildCard({ guild }: { guild: GuildSummary }) {
 // ==========================================
 // 🏰 เลือกเซิร์ฟเวอร์ — เซิร์ฟเวอร์ที่บอทอยู่และผู้ใช้เข้าถึงได้ + ปุ่มเชิญบอทเข้าเซิร์ฟเวอร์ของตัวเอง
 // ==========================================
+type AccessFilter = 'all' | 'manage' | 'view';
+
 function ServersPage() {
     const { denied } = Route.useSearch();
     const { discordEnabled } = useAuth();
     const { data, isLoading, error, refetch, isFetching } = useQuery(guildsQuery);
-    const guildPage = usePagedItems(data?.guilds ?? [], { pageSize: 10 });
+    const [search, setSearch] = useState('');
+    const [accessFilter, setAccessFilter] = useState<AccessFilter>('all');
+
+    const allGuilds = useMemo(() => data?.guilds ?? [], [data?.guilds]);
+    const filteredGuilds = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return allGuilds.filter((guild) => {
+            if (accessFilter !== 'all' && guild.access !== accessFilter) return false;
+            if (q && !guild.name.toLowerCase().includes(q) && !guild.id.includes(q)) return false;
+            return true;
+        });
+    }, [allGuilds, search, accessFilter]);
+
+    const hasFilters = Boolean(search.trim()) || accessFilter !== 'all';
+    const guildPage = usePagedItems(filteredGuilds, { pageSize: 10, resetKey: `${search}:${accessFilter}` });
 
     return (
         <>
@@ -188,11 +206,63 @@ function ServersPage() {
                 />
             )}
 
-            <h2 className="pt-1 text-lg font-semibold">{tr('report.yourServers')}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <h2 className="text-lg font-semibold">{tr('report.yourServers')}</h2>
+                {allGuilds.length > 2 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            placeholder={tr('servers.searchPlaceholder')}
+                            className="w-full sm:w-56"
+                        />
+                        <PillTabs
+                            label={tr('servers.accessFilter')}
+                            value={accessFilter}
+                            onChange={setAccessFilter}
+                            options={[
+                                { value: 'all', label: tr('servers.filterAll') },
+                                { value: 'manage', label: tr('common.canManage') },
+                                { value: 'view', label: tr('common.viewRankingsOnly') },
+                            ]}
+                        />
+                        {hasFilters && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setSearch('');
+                                    setAccessFilter('all');
+                                }}
+                            >
+                                <RotateCcw /> {tr('common.resetFilters')}
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
             {isLoading ? (
                 <GuildListSkeleton />
             ) : error ? (
-                <ErrorState error={error} />
+                <ErrorState error={error} onRetry={() => void refetch()} />
+            ) : filteredGuilds.length === 0 && hasFilters ? (
+                <EmptyState
+                    title={tr('servers.noMatchingServers')}
+                    action={
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setSearch('');
+                                setAccessFilter('all');
+                            }}
+                        >
+                            <RotateCcw /> {tr('common.resetFilters')}
+                        </Button>
+                    }
+                />
             ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                     {guildPage.pageItems.map((guild) => (
