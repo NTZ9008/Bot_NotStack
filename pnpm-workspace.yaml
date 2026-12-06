@@ -10,16 +10,16 @@ onlyBuiltDependencies:
 
 overrides:
   deepmerge-ts: 8.0.2
-  mysql2: 3.24.4
-  source-map-js: 1.2.2
-  'ip-address@<=10.7.3': 10.7.4
+  mysql2: 3.24.6
+  source-map-js: 1.2.4
+  'ip-address@<=10.7.3': 10.7.6
   'body-parser@>=2.0.0 <2.4.0': 2.4.0
   'undici@>=6.5.0 <6.29.1': 6.29.1
   'multer@>=2.0.0 <2.5.0': 2.5.0
   'fast-uri@>=3.0.0 <3.1.9': 3.1.9
-  'qs@>=6.7.0 <6.16.1': 6.16.2
-  'seroval@<1.6.11': 1.6.12
-  'seroval-plugins@<1.6.11': 1.6.12
+  'qs@>=6.7.0 <6.16.1': 6.17.1
+  'seroval@<1.6.11': 1.8.2
+  'seroval-plugins@<1.6.11': 1.8.0
   minimatch: ^11.0.8
   'cross-spawn@>=7.0.0 <7.1.0': 7.1.2
   'ws@>=8.0.0 <8.23.0': 8.23.1
