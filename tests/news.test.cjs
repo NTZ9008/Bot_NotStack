@@ -10,8 +10,12 @@ const {
     NEWS_LIMITS,
     NEWS_PRESETS,
     isHttpUrl,
+    newsListQuerySchema,
     newsSchema,
     newsTemplateSchema,
+    normalizeNewsMentionType,
+    normalizeNewsStatus,
+    normalizeNewsType,
     saveNewsPostSchema,
     updateNewsPostSchema,
 } = req('@notstack/shared');
@@ -192,10 +196,12 @@ function createFakeDiscord({ ready = true, channels = {} } = {}) {
             channel.crosspostedIds.push(id);
         },
         async edit(payload) {
+            if (channel.failEdit) throw new Error('Edit failed');
             editedPayloads.push({ id, payload });
             return this;
         },
         async delete() {
+            if (channel.failDelete) throw new Error('Delete failed');
             deletedMessageIds.push(id);
             channel.messagesMap.delete(id);
         },
@@ -210,6 +216,8 @@ function createFakeDiscord({ ready = true, channels = {} } = {}) {
             failSend: opts.failSend ?? false,
             failPin: opts.failPin ?? false,
             failCrosspost: opts.failCrosspost ?? false,
+            failEdit: opts.failEdit ?? false,
+            failDelete: opts.failDelete ?? false,
             pinnedIds: [],
             crosspostedIds: [],
             messagesMap: new Map(),
@@ -254,12 +262,22 @@ function createFakeConfig(map = {}) {
     };
 }
 
-test('shared news schemas validate presets, URLs, role mentions, and schedule constraints', () => {
+test('shared news schemas and normalizers validate presets, URLs, mentions, and queries', () => {
     assert.equal(isHttpUrl('https://example.com/banner.png'), true);
     assert.equal(isHttpUrl('http://example.com/a.jpg'), true);
     assert.equal(isHttpUrl('javascript:alert(1)'), false);
     assert.equal(isHttpUrl('data:image/png;base64,abc'), false);
     assert.equal(isHttpUrl('https://example.com/has space.png'), false);
+    assert.equal(isHttpUrl('not a url'), false);
+    assert.equal(isHttpUrl(123), false);
+    assert.equal(isHttpUrl(''), false);
+
+    assert.equal(normalizeNewsType('update'), 'update');
+    assert.equal(normalizeNewsType('unknown'), 'general');
+    assert.equal(normalizeNewsStatus('SCHEDULED'), 'SCHEDULED');
+    assert.equal(normalizeNewsStatus('BAD'), 'SENT');
+    assert.equal(normalizeNewsMentionType('everyone'), 'everyone');
+    assert.equal(normalizeNewsMentionType('other'), 'none');
 
     const parsed = newsSchema.parse({
         type: 'update',
@@ -275,13 +293,19 @@ test('shared news schemas validate presets, URLs, role mentions, and schedule co
     assert.equal(parsed.mentionRoleId, ROLE_A);
 
     assert.equal(newsSchema.safeParse({ title: 'Hi', content: 'Body', mentionType: 'role' }).success, false);
+    assert.equal(newsSchema.safeParse({ title: 'Hi', content: 'Body', channelId: 'bad-id' }).success, false);
     assert.equal(saveNewsPostSchema.safeParse({ title: 'Hi', content: 'Body', status: 'SCHEDULED' }).success, false);
     assert.equal(saveNewsPostSchema.safeParse({ title: 'Hi', content: 'Body', status: 'DRAFT' }).success, true);
     assert.equal(updateNewsPostSchema.safeParse({}).success, false);
     assert.equal(newsTemplateSchema.safeParse({ name: 'Weekly Update', type: 'event' }).success, true);
+
+    const listQuery = newsListQuerySchema.parse({ status: 'SENT', page: '2', pageSize: '10', q: 'hello' });
+    assert.equal(listQuery.status, 'SENT');
+    assert.equal(listQuery.page, 2);
+    assert.equal(listQuery.pageSize, 10);
 });
 
-test('buildNewsDiscordPayload builds safe allowedMentions and embed fields', () => {
+test('buildNewsDiscordPayload builds safe allowedMentions for role, here, everyone, and none', () => {
     assert.equal(resolveNewsColor('maintenance', 'invalid'), NEWS_PRESETS.maintenance.color);
     assert.equal(resolveNewsColor('general', '#123456'), '#123456');
 
@@ -304,22 +328,27 @@ test('buildNewsDiscordPayload builds safe allowedMentions and embed fields', () 
     assert.equal(embedJson.thumbnail.url, 'https://example.com/thumb.png');
     assert.equal(embedJson.footer.text, NEWS_DEFAULT_FOOTER);
 
-    const noMentionPayload = buildNewsDiscordPayload({
-        type: 'general',
-        mentionType: 'none',
-        title: 'Quiet Notice',
-        content: 'No ping here',
-    });
+    const herePayload = buildNewsDiscordPayload({ type: 'general', mentionType: 'here', title: 'Here', content: 'Ping here' });
+    assert.equal(herePayload.content, '@here');
+    assert.deepEqual(herePayload.allowedMentions, { parse: ['everyone'] });
+
+    const everyonePayload = buildNewsDiscordPayload({ type: 'urgent', mentionType: 'everyone', title: 'All', content: 'Ping all' });
+    assert.equal(everyonePayload.content, '@everyone');
+    assert.deepEqual(everyonePayload.allowedMentions, { parse: ['everyone'] });
+
+    const noMentionPayload = buildNewsDiscordPayload({ type: 'general', mentionType: 'none', title: 'Quiet Notice', content: 'No ping here' });
     assert.equal(noMentionPayload.content, '');
     assert.deepEqual(noMentionPayload.allowedMentions, { parse: [] });
 });
 
-test('NewsService sends with channel override, default fallback, pin, and crosspost warnings', async () => {
+test('NewsService sends with channel override, default fallback, pin, crosspost warnings, and error handling', async () => {
     const prisma = createNewsPrisma();
     const discord = createFakeDiscord({
         channels: {
             [CHANNEL_A]: { type: ChannelType.GuildAnnouncement },
             [CHANNEL_B]: { type: ChannelType.GuildText, failPin: true },
+            '66666666666666666': { type: ChannelType.GuildAnnouncement, failCrosspost: true },
+            '77777777777777777': { type: ChannelType.GuildText, sendable: false },
         },
     });
     const config = createFakeConfig({ [`${GUILD_A}:NEWS_CHANNEL_ID`]: CHANNEL_A });
@@ -362,29 +391,53 @@ test('NewsService sends with channel override, default fallback, pin, and crossp
     assert.match(res2.warning, /ปักหมุด/);
     assert.match(res2.warning, /Announcement/);
 
-    // 3) No channel configured and none provided -> throws 400
+    // 3) Crosspost failure on Announcement channel produces non-fatal warning
+    const res3 = await service.send(
+        GUILD_A,
+        newsSchema.parse({
+            type: 'update',
+            channelId: '66666666666666666',
+            title: 'Crosspost Fail',
+            content: 'Still sent',
+            crosspost: true,
+        }),
+    );
+    assert.match(res3.warning, /Publish/);
+
+    // 4) Non-sendable channel throws 404
+    await assert.rejects(
+        () => service.send(GUILD_A, newsSchema.parse({ channelId: '77777777777777777', title: 'Bad Ch', content: 'Body' })),
+        /หาห้องดิสคอร์ดปลายทางไม่พบ/,
+    );
+
+    // 5) No channel configured and none provided -> throws 400
     await assert.rejects(() => service.send(GUILD_B, newsSchema.parse({ title: 'No Ch', content: 'Body' })), /ห้องปลายทาง/);
 });
 
-test('NewsService supports drafts, scheduling, live Discord edit, sendExisting, and delete with Discord cleanup', async () => {
+test('NewsService supports drafts, scheduling, rescheduling, live Discord edit, sendExisting, and delete edge cases', async () => {
     const prisma = createNewsPrisma();
-    const discord = createFakeDiscord({ channels: { [CHANNEL_A]: {} } });
+    const discord = createFakeDiscord({
+        channels: {
+            [CHANNEL_A]: {},
+            [CHANNEL_B]: { failEdit: true, failDelete: true },
+            '77777777777777777': { editable: false },
+        },
+    });
     const config = createFakeConfig({ [`${GUILD_A}:NEWS_CHANNEL_ID`]: CHANNEL_A });
     const service = new NewsService(discord, config, prisma);
 
-    // Past schedule rejected
+    // Past & invalid schedule rejected
     await assert.rejects(
-        () =>
-            service.createDraftOrSchedule(
-                GUILD_A,
-                saveNewsPostSchema.parse({
-                    status: 'SCHEDULED',
-                    scheduledAt: '2020-01-01T10:00',
-                    title: 'Old',
-                    content: 'Past',
-                }),
-            ),
+        () => service.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'SCHEDULED', scheduledAt: '2020-01-01T10:00', title: 'Old', content: 'Past' })),
         /อนาคต/,
+    );
+    await assert.rejects(
+        () => service.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'SCHEDULED', scheduledAt: 'not-a-date', title: 'Bad', content: 'Date' })),
+        /รูปแบบวันและเวลาไม่ถูกต้อง/,
+    );
+    await assert.rejects(
+        () => service.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'DRAFT', channelId: '99999999999999999', title: 'Bad Ch', content: 'WIP' })),
+        /ไม่พบห้องปลายทาง/,
     );
 
     // Create draft & schedule
@@ -395,8 +448,8 @@ test('NewsService supports drafts, scheduling, live Discord edit, sendExisting, 
     );
     assert.equal(draft.status, 'DRAFT');
 
-    const future = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const futureBangkok = `${future.getUTCFullYear() + 1}-01-15T09:30`;
+    const futureYear = new Date().getUTCFullYear() + 1;
+    const futureBangkok = `${futureYear}-01-15T09:30`;
     const scheduled = await service.createDraftOrSchedule(
         GUILD_A,
         saveNewsPostSchema.parse({
@@ -408,7 +461,24 @@ test('NewsService supports drafts, scheduling, live Discord edit, sendExisting, 
         'Admin',
     );
     assert.equal(scheduled.status, 'SCHEDULED');
-    assert.ok(scheduled.scheduledAt);
+
+    // Update draft -> SCHEDULED without time fails, with valid future time succeeds, then back to DRAFT
+    await assert.rejects(() => service.updatePost(GUILD_A, draft.id, { status: 'SCHEDULED' }), /อนาคต/);
+    const promoted = await service.updatePost(GUILD_A, draft.id, {
+        status: 'SCHEDULED',
+        scheduledAt: `${futureYear}-02-01T12:00`,
+        channelId: CHANNEL_B,
+        mentionType: 'role',
+        mentionRoleId: ROLE_A,
+        pinMessage: true,
+        crosspost: false,
+    });
+    assert.equal(promoted.status, 'SCHEDULED');
+    assert.equal(promoted.channelId, CHANNEL_B);
+
+    const backToDraft = await service.updatePost(GUILD_A, draft.id, { status: 'DRAFT', channelId: CHANNEL_A, mentionType: 'none' });
+    assert.equal(backToDraft.status, 'DRAFT');
+    assert.equal(backToDraft.scheduledAt, null);
 
     // List with filters & summary
     const listAll = await service.list(GUILD_A, { status: 'ALL', page: 1, pageSize: 20 });
@@ -417,65 +487,100 @@ test('NewsService supports drafts, scheduling, live Discord edit, sendExisting, 
     assert.equal(listAll.summary.scheduled, 1);
     assert.equal(listAll.defaultChannelId, CHANNEL_A);
 
-    const listSearch = await service.list(GUILD_A, { status: 'ALL', q: 'patch', page: 1, pageSize: 20 });
-    assert.equal(listSearch.total, 1);
-    assert.equal(listSearch.items[0].id, scheduled.id);
+    const listScheduled = await service.list(GUILD_A, { status: 'SCHEDULED', q: 'patch', page: 1, pageSize: 20 });
+    assert.equal(listScheduled.total, 1);
+    assert.equal(listScheduled.items[0].id, scheduled.id);
 
     // Publish draft via sendExisting
     const sent = await service.sendExisting(GUILD_A, draft.id);
     assert.equal(sent.post.status, 'SENT');
     assert.ok(sent.post.messageId);
-
-    // Cannot re-send already SENT post
     await assert.rejects(() => service.sendExisting(GUILD_A, draft.id), /ถูกส่งเข้า Discord ไปแล้ว/);
 
     // Live-edit SENT post on Discord
     const edited = await service.updatePost(GUILD_A, draft.id, {
         title: 'Updated Live Title',
         content: 'Edited content!',
+        footer: 'Custom Footer',
+        authorName: 'Staff',
+        imageUrl: 'https://example.com/new.png',
+        thumbnailUrl: 'https://example.com/new-thumb.png',
     });
     assert.equal(edited.title, 'Updated Live Title');
     assert.equal(discord.editedPayloads.length, 1);
-    assert.equal(discord.editedPayloads[0].id, sent.post.messageId);
 
-    // Delete SENT post AND delete Discord message
+    // Edge cases for live-edit SENT post (missing messageId, deleted msg, uneditable msg, edit throws)
+    const noMsgRow = await prisma.newsPost.create({
+        data: { guildId: GUILD_A, status: 'SENT', channelId: CHANNEL_A, messageId: null, title: 'No Msg', content: 'x' },
+    });
+    await assert.rejects(() => service.updatePost(GUILD_A, noMsgRow.id, { title: 'Edit' }), /ไม่พบรหัสข้อความ/);
+
+    const missingMsgRow = await prisma.newsPost.create({
+        data: { guildId: GUILD_A, status: 'SENT', channelId: CHANNEL_A, messageId: '999999', title: 'Gone', content: 'x' },
+    });
+    await assert.rejects(() => service.updatePost(GUILD_A, missingMsgRow.id, { title: 'Edit' }), /อาจถูกลบไปแล้ว/);
+
+    const uneditableSent = await service.send(GUILD_A, newsSchema.parse({ channelId: '77777777777777777', title: 'Locked', content: 'x' }));
+    await assert.rejects(() => service.updatePost(GUILD_A, uneditableSent.post.id, { title: 'Edit' }), /ไม่สามารถแก้ไขข้อความนี้ได้/);
+
+    const failEditSent = await service.send(GUILD_A, newsSchema.parse({ channelId: CHANNEL_B, title: 'FailEdit', content: 'x' }));
+    await assert.rejects(() => service.updatePost(GUILD_A, failEditSent.post.id, { title: 'Edit' }), /แก้ไขข้อความบน Discord ไม่สำเร็จ/);
+
+    // Delete SENT post when Discord delete fails (still deletes DB row gracefully)
+    const delFail = await service.removePost(GUILD_A, failEditSent.post.id, true);
+    assert.equal(delFail.discordDeleted, false);
+
+    // Delete SENT post AND delete Discord message successfully
     const removed = await service.removePost(GUILD_A, draft.id, true);
     assert.equal(removed.discordDeleted, true);
     assert.deepEqual(discord.deletedMessageIds, [sent.post.messageId]);
+
+    // Missing post throws 404
+    await assert.rejects(() => service.removePost(GUILD_B, scheduled.id), /ไม่พบประกาศข่าวนี้/);
 });
 
-test('ScheduledNewsTask executes due scheduled posts atomically and marks failures cleanly', async () => {
+test('NewsService enforces max scheduled post limit', async () => {
+    const prisma = createNewsPrisma();
+    const discord = createFakeDiscord({ channels: { [CHANNEL_A]: {} } });
+    const service = new NewsService(discord, createFakeConfig({ [`${GUILD_A}:NEWS_CHANNEL_ID`]: CHANNEL_A }), prisma);
+    const futureBangkok = `${new Date().getUTCFullYear() + 1}-05-01T10:00`;
+
+    for (let i = 0; i < NEWS_LIMITS.maxScheduledPerGuild; i++) {
+        await prisma.newsPost.create({
+            data: { guildId: GUILD_A, status: 'SCHEDULED', channelId: CHANNEL_A, title: `S${i}`, content: 'body', scheduledAt: new Date(Date.now() + 86400_000) },
+        });
+    }
+    await assert.rejects(
+        () => service.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'SCHEDULED', scheduledAt: futureBangkok, title: 'Over', content: 'body' })),
+        /สูงสุด/,
+    );
+});
+
+test('ScheduledNewsTask skips when offline and executes due scheduled posts atomically', async () => {
     const prisma = createNewsPrisma();
     const discord = createFakeDiscord({
+        ready: false,
         channels: {
             [CHANNEL_A]: {},
             [CHANNEL_B]: { failSend: true },
         },
     });
-    const config = createFakeConfig();
-    const service = new NewsService(discord, config, prisma);
+    const service = new NewsService(discord, createFakeConfig(), prisma);
     const task = new ScheduledNewsTask(prisma, service, discord);
+
+    // Offline Discord -> skips tick
+    await task.tick();
+
+    discord.ready = true;
+    // Empty queue -> no-op
+    await task.tick();
 
     const pastTime = new Date(Date.now() - 5000);
     const okRow = await prisma.newsPost.create({
-        data: {
-            guildId: GUILD_A,
-            status: 'SCHEDULED',
-            channelId: CHANNEL_A,
-            title: 'Auto Post',
-            content: 'Hello on time',
-            scheduledAt: pastTime,
-        },
+        data: { guildId: GUILD_A, status: 'SCHEDULED', channelId: CHANNEL_A, title: 'Auto Post', content: 'Hello on time', scheduledAt: pastTime },
     });
     const failRow = await prisma.newsPost.create({
-        data: {
-            guildId: GUILD_A,
-            status: 'SCHEDULED',
-            channelId: CHANNEL_B,
-            title: 'Broken Post',
-            content: 'Will fail',
-            scheduledAt: pastTime,
-        },
+        data: { guildId: GUILD_A, status: 'SCHEDULED', channelId: CHANNEL_B, title: 'Broken Post', content: 'Will fail', scheduledAt: pastTime },
     });
 
     await task.tick();
@@ -491,38 +596,26 @@ test('ScheduledNewsTask executes due scheduled posts atomically and marks failur
     assert.equal(await service.executeScheduledPost(okRow), false);
 });
 
-test('NewsService templates CRUD enforces guild isolation and max template limit', async () => {
+test('NewsService templates CRUD enforces guild isolation, 404 on update, and max limit', async () => {
     const prisma = createNewsPrisma();
     const discord = createFakeDiscord();
     const service = new NewsService(discord, createFakeConfig(), prisma);
 
     const created = await service.saveTemplate(
         GUILD_A,
-        newsTemplateSchema.parse({
-            name: 'Patch Notes',
-            type: 'update',
-            title: 'v1.0',
-            content: '- Feature A',
-        }),
+        newsTemplateSchema.parse({ name: 'Patch Notes', type: 'update', title: 'v1.0', content: '- Feature A' }),
     );
     assert.equal(created.name, 'Patch Notes');
 
     const updated = await service.saveTemplate(
         GUILD_A,
-        newsTemplateSchema.parse({
-            id: created.id,
-            name: 'Patch Notes v2',
-            type: 'update',
-            title: 'v2.0',
-            content: '- Feature B',
-        }),
+        newsTemplateSchema.parse({ id: created.id, name: 'Patch Notes v2', type: 'update', title: 'v2.0', content: '- Feature B' }),
     );
     assert.equal(updated.name, 'Patch Notes v2');
 
-    // Cross-guild delete rejected
+    await assert.rejects(() => service.saveTemplate(GUILD_A, newsTemplateSchema.parse({ id: 9999, name: 'Missing' })), /ไม่พบเทมเพลตนี้/);
     await assert.rejects(() => service.removeTemplate(GUILD_B, created.id), /ไม่พบเทมเพลตนี้/);
 
-    // Enforce max limit
     for (let i = 1; i < NEWS_LIMITS.maxTemplatesPerGuild; i++) {
         await service.saveTemplate(GUILD_A, newsTemplateSchema.parse({ name: `Tpl ${i}` }));
     }
@@ -533,28 +626,49 @@ test('NewsService templates CRUD enforces guild isolation and max template limit
     assert.equal(list.templates.length, NEWS_LIMITS.maxTemplatesPerGuild - 1);
 });
 
-test('NewsController delegates endpoints and records audit targetId', async () => {
+test('NewsController delegates all endpoints and records audit targetId', async () => {
     const prisma = createNewsPrisma();
     const discord = createFakeDiscord({ channels: { [CHANNEL_A]: {} } });
     const config = createFakeConfig({ [`${GUILD_A}:NEWS_CHANNEL_ID`]: CHANNEL_A });
     const service = new NewsService(discord, config, prisma);
     const controller = new NewsController(service);
 
-    const audit = {};
-    const sent = await controller.send(
-        GUILD_A,
-        newsSchema.parse({ title: 'Controller Test', content: 'Body' }),
-        { displayName: 'Tester' },
-        audit,
-    );
+    const sendAudit = {};
+    const sent = await controller.send(GUILD_A, newsSchema.parse({ title: 'Controller Test', content: 'Body' }), { displayName: 'Tester' }, sendAudit);
     assert.equal(sent.success, true);
-    assert.equal(audit.targetId, sent.post.id);
+    assert.equal(sendAudit.targetId, sent.post.id);
+
+    const draftAudit = {};
+    const draft = await controller.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'DRAFT', title: 'D', content: 'C' }), undefined, draftAudit);
+    assert.equal(draftAudit.targetId, draft.id);
+
+    const updateAudit = {};
+    const updated = await controller.update(GUILD_A, String(draft.id), { title: 'D2' }, updateAudit);
+    assert.equal(updated.title, 'D2');
+    assert.equal(updateAudit.targetId, draft.id);
+
+    const pubAudit = {};
+    const published = await controller.sendExisting(GUILD_A, String(draft.id), pubAudit);
+    assert.equal(published.post.status, 'SENT');
+    assert.equal(pubAudit.targetId, draft.id);
+
+    const list = await controller.list(GUILD_A, { status: 'ALL', page: 1, pageSize: 20 });
+    assert.equal(list.total, 2);
+
+    const delAudit = {};
+    const del = await controller.remove(GUILD_A, String(draft.id), { deleteDiscordMessage: true }, delAudit);
+    assert.equal(del.success, true);
+    assert.equal(delAudit.targetId, draft.id);
 
     const tplAudit = {};
     const tpl = await controller.saveTemplate(GUILD_A, newsTemplateSchema.parse({ name: 'Quick Tpl' }), tplAudit);
     assert.equal(tplAudit.targetId, tpl.id);
+    assert.equal((await controller.listTemplates(GUILD_A)).templates.length, 1);
 
-    const list = await controller.listTemplates(GUILD_A);
-    assert.equal(list.templates.length, 1);
+    const delTplAudit = {};
+    const delTpl = await controller.removeTemplate(GUILD_A, String(tpl.id), delTplAudit);
+    assert.equal(delTpl.success, true);
+    assert.equal(delTplAudit.targetId, tpl.id);
+
     assert.ok(NewsModule);
 });

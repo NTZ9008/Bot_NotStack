@@ -16,6 +16,21 @@ import { renderDiscordMarkdown } from '@/lib/discord-markdown';
 import { tr } from '@/lib/i18n';
 import type { NewsFormState } from './news-types';
 
+const HTML_META_RE = /[<>"']/g;
+
+function toSafePreviewImageUrl(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed || !isHttpUrl(trimmed)) return null;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+        const sanitized = encodeURI(parsed.href).replace(HTML_META_RE, (ch) => encodeURIComponent(ch));
+        return sanitized.startsWith('https://') || sanitized.startsWith('http://') ? sanitized : null;
+    } catch {
+        return null;
+    }
+}
+
 export function NewsPreview({
     form,
     channels,
@@ -33,10 +48,10 @@ export function NewsPreview({
 
     const preset = NEWS_PRESETS[form.type];
     const borderColor = HEX_COLOR_RE.test(form.color) ? form.color : preset.color;
-    const imageUrl = form.imageUrl.trim();
-    const thumbnailUrl = form.thumbnailUrl.trim();
-    const imageOk = isHttpUrl(imageUrl) && !failedUrls[imageUrl];
-    const thumbnailOk = isHttpUrl(thumbnailUrl) && !failedUrls[thumbnailUrl];
+    const safeImageUrl = toSafePreviewImageUrl(form.imageUrl);
+    const safeThumbnailUrl = toSafePreviewImageUrl(form.thumbnailUrl);
+    const showImage = Boolean(safeImageUrl && !failedUrls[safeImageUrl]);
+    const showThumbnail = Boolean(safeThumbnailUrl && !failedUrls[safeThumbnailUrl]);
     const targetChannelId = form.channelId || defaultChannelId;
     const targetChannelName = channelLabel(channels, targetChannelId);
     const role = form.mentionRoleId ? roles.find((r) => r.id === form.mentionRoleId) : null;
@@ -109,20 +124,20 @@ export function NewsPreview({
                                         <p className="text-sm italic text-[#949ba4]">{tr('news.noContentYet')}</p>
                                     )}
                                 </div>
-                                {thumbnailOk && (
+                                {showThumbnail && safeThumbnailUrl && (
                                     <img
-                                        src={thumbnailUrl}
+                                        src={safeThumbnailUrl}
                                         alt=""
-                                        onError={() => markFailed(thumbnailUrl)}
+                                        onError={() => markFailed(safeThumbnailUrl)}
                                         className="size-16 shrink-0 rounded object-cover"
                                     />
                                 )}
                             </div>
-                            {imageOk && (
+                            {showImage && safeImageUrl && (
                                 <img
-                                    src={imageUrl}
+                                    src={safeImageUrl}
                                     alt=""
-                                    onError={() => markFailed(imageUrl)}
+                                    onError={() => markFailed(safeImageUrl)}
                                     className="mt-3 max-h-72 rounded"
                                 />
                             )}
