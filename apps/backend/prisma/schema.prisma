@@ -787,3 +787,63 @@ model Ticket {
   @@index([channelId])
   @@map("tickets")
 }
+
+// ==========================================
+// 📰 NEWS / ANNOUNCEMENTS — ประวัติประกาศ, ฉบับร่าง, ตั้งเวลาส่งล่วงหน้า และเทมเพลตแยกตามเซิร์ฟเวอร์
+// ==========================================
+model NewsPost {
+  id            Int       @id @default(autoincrement())
+  guildId       String    @map("guild_id")
+  // DRAFT | SCHEDULED | SENT | FAILED
+  status        String    @default("SENT")
+  // general | urgent | update | event | maintenance
+  type          String    @default("general")
+  channelId     String    @map("channel_id")
+  messageId     String?   @map("message_id")
+  // none | role | here | everyone
+  mentionType   String    @default("none") @map("mention_type")
+  mentionRoleId String?   @map("mention_role_id")
+  title         String
+  content       String    @db.Text
+  color         String    @default("#3b82f6")
+  footer        String    @default("")
+  authorName    String    @default("") @map("author_name")
+  imageUrl      String    @default("") @map("image_url")
+  thumbnailUrl  String    @default("") @map("thumbnail_url")
+  pinMessage    Boolean   @default(false) @map("pin_message")
+  crosspost     Boolean   @default(false)
+  scheduledAt   DateTime? @map("scheduled_at") @db.Timestamptz(3)
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz(3)
+  lastError     String?   @map("last_error")
+  createdBy     String    @default("") @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([guildId, status, createdAt])
+  @@index([status, scheduledAt])
+  @@map("news_posts")
+}
+
+model NewsTemplate {
+  id            Int      @id @default(autoincrement())
+  guildId       String   @map("guild_id")
+  name          String
+  type          String   @default("general")
+  channelId     String   @default("") @map("channel_id")
+  mentionType   String   @default("none") @map("mention_type")
+  mentionRoleId String?  @map("mention_role_id")
+  title         String   @default("")
+  content       String   @default("") @db.Text
+  color         String   @default("#3b82f6")
+  footer        String   @default("")
+  authorName    String   @default("") @map("author_name")
+  imageUrl      String   @default("") @map("image_url")
+  thumbnailUrl  String   @default("") @map("thumbnail_url")
+  pinMessage    Boolean  @default(false) @map("pin_message")
+  crosspost     Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([guildId])
+  @@map("news_templates")
+}
