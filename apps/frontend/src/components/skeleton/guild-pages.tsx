@@ -153,35 +153,101 @@ export function NewsPageSkeleton() {
     return (
         <SkeletonStack label={tr('common.loadingAnnouncements')}>
             <PageHeaderSkeleton />
-            <div className="grid gap-6 xl:grid-cols-2">
+            <TabsBone count={3} />
+            <div className="grid items-start gap-6 xl:grid-cols-2">
                 <Card>
                     <CardContent className="space-y-4">
-                        <Line size="sm" className="w-72 max-w-full" />
+                        <Bone className="h-12 w-full rounded-xl" />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldBone hint />
+                            <FieldBone />
+                        </div>
                         <FieldBone />
                         <FieldBone hint />
                         <FieldBone hint>
                             <div>
                                 <Bone className="h-9 w-full rounded-t-lg rounded-b-none" />
-                                <Bone className="mt-px h-[15.5rem] w-full rounded-t-none rounded-b-lg" />
+                                <Bone className="mt-px h-[14.5rem] w-full rounded-t-none rounded-b-lg" />
                             </div>
                         </FieldBone>
                         <Bone className="h-11 w-full rounded-lg" />
-                        <ButtonBone className="w-full" />
+                        <Bone className="h-14 w-full rounded-xl" />
+                        <div className="flex gap-2">
+                            <ButtonBone className="flex-1" />
+                            <ButtonBone className="w-36" />
+                        </div>
                     </CardContent>
                 </Card>
-                <div className="space-y-2">
-                    <Line size="sm" className="w-44" />
-                    <DiscordPreviewSkeleton>
-                        <div className="dark max-w-lg space-y-2 rounded border-l-4 border-white/10 bg-[#2b2d31] p-3">
-                            <Bone className="h-4 w-1/2 bg-white/10" />
-                            <Bone className="h-3 w-full bg-white/10" />
-                            <Bone className="h-3 w-5/6 bg-white/10" />
-                            <Bone className="h-3 w-2/3 bg-white/10" />
-                        </div>
-                    </DiscordPreviewSkeleton>
-                </div>
+                <Card>
+                    <CardHeader className="border-b">
+                        <Line size="sm" className="w-44" />
+                    </CardHeader>
+                    <CardContent>
+                        <DiscordPreviewSkeleton>
+                            <div className="dark max-w-lg space-y-2 rounded border-l-4 border-white/10 bg-[#2b2d31] p-3">
+                                <Bone className="h-4 w-1/2 bg-white/10" />
+                                <Bone className="h-3 w-full bg-white/10" />
+                                <Bone className="h-3 w-5/6 bg-white/10" />
+                                <Bone className="h-3 w-2/3 bg-white/10" />
+                            </div>
+                        </DiscordPreviewSkeleton>
+                    </CardContent>
+                </Card>
             </div>
         </SkeletonStack>
+    );
+}
+
+export function NewsHistoryListSkeleton() {
+    return (
+        <div className="space-y-3" aria-busy="true">
+            {Array.from({ length: 3 }, (_, i) => (
+                <Card key={i} className="overflow-hidden py-0">
+                    <div className="flex">
+                        <div className="w-1.5 shrink-0 bg-muted" />
+                        <CardContent className="flex-1 space-y-2.5 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <BadgeBone className="w-16" />
+                                    <BadgeBone className="w-28" />
+                                    <BadgeBone className="w-20" />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <ButtonBone className="h-8 w-20" />
+                                    <ButtonBone className="h-8 w-24" />
+                                </div>
+                            </div>
+                            <Line size="sm" className="w-2/3" />
+                            <Line size="xs" className="w-full" />
+                            <Line size="xs" className="w-40" />
+                        </CardContent>
+                    </div>
+                </Card>
+            ))}
+        </div>
+    );
+}
+
+export function NewsTemplatesSkeleton() {
+    return (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            {Array.from({ length: 3 }, (_, i) => (
+                <Card key={i} className="flex flex-col overflow-hidden pt-0">
+                    <div className="h-1.5 w-full bg-muted" />
+                    <CardHeader className="pb-2">
+                        <div className="flex items-center justify-between gap-2">
+                            <Line size="sm" className="w-32" />
+                            <BadgeBone className="w-24" />
+                        </div>
+                    </CardHeader>
+                    <CardContent className="flex-1 space-y-2">
+                        <Line size="sm" className="w-3/4" />
+                        <Line size="xs" className="w-full" />
+                        <Line size="xs" className="w-2/3" />
+                    </CardContent>
+                </Card>
+            ))}
+        </div>
     );
 }
 
