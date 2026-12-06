@@ -1,16 +1,18 @@
+import { tr, byLang, trText } from '../../lib/i18n';
 import { AUDIT_GROUP_LABELS, auditLabel, type ActivityItem, type AuditLogItem } from '@notstack/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Loader2, Search } from 'lucide-react';
+import { Copy, RotateCcw, Search } from '@/components/icons';
 import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { activityMetaQuery, activityQuery, auditActionsQuery, auditLogsQuery, type ActivityFilters, type AuditFilters } from '@/api/admin';
 import { DataTable } from '@/components/data-table';
+import { SearchInput } from '@/components/search-input';
 import { AuditTableSkeleton } from '@/components/skeleton/guild-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -25,27 +27,32 @@ const ALL = '__all__';
 
 // สีของป้าย action ตามหมวด
 const GROUP_TONE: Record<string, string> = {
-    auth: 'bg-indigo-500/15 text-indigo-300',
-    user: 'bg-emerald-500/15 text-emerald-300',
-    config: 'bg-amber-500/15 text-amber-300',
-    news: 'bg-rose-500/15 text-rose-300',
-    room_access: 'bg-sky-500/15 text-sky-300',
-    voice_guard: 'bg-cyan-500/15 text-cyan-300',
-    log_settings: 'bg-violet-500/15 text-violet-300',
-    pr_bot: 'bg-fuchsia-500/15 text-fuchsia-300',
-    welcome: 'bg-pink-500/15 text-pink-300',
-    weather: 'bg-orange-500/15 text-orange-300',
-    jira: 'bg-blue-500/15 text-blue-300',
+    auth: 'bg-highlight/15 text-highlight',
+    user: 'bg-success/15 text-success',
+    config: 'bg-warning/15 text-warning',
+    news: 'bg-destructive/15 text-destructive',
+    room_access: 'bg-info/15 text-info',
+    voice_guard: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+    log_settings: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+    pr_bot: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
+    plugin: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+    uptime: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    reminder: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
+    reaction_roles: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+    tickets: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+    welcome: 'bg-pink-500/15 text-pink-700 dark:text-pink-300',
+    weather: 'bg-orange-500/15 text-orange-800 dark:text-orange-300',
+    jira: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
 };
 
 // สีของป้ายชนิดเหตุการณ์ อิงจากหมวดของ Log Manager
 const ACTIVITY_TONE: Record<string, string> = {
-    สมาชิก: 'bg-emerald-500/15 text-emerald-300',
-    ข้อความ: 'bg-indigo-500/15 text-indigo-300',
-    'ช่อง & เธรด': 'bg-amber-500/15 text-amber-300',
-    'บทบาท & เซิร์ฟเวอร์': 'bg-amber-500/15 text-amber-300',
-    ห้องเสียง: 'bg-sky-500/15 text-sky-300',
-    'ความปลอดภัย & AutoMod': 'bg-rose-500/15 text-rose-300',
+    สมาชิก: 'bg-success/15 text-success',
+    ข้อความ: 'bg-highlight/15 text-highlight',
+    'ช่อง & เธรด': 'bg-warning/15 text-warning',
+    'บทบาท & เซิร์ฟเวอร์': 'bg-warning/15 text-warning',
+    ห้องเสียง: 'bg-info/15 text-info',
+    'ความปลอดภัย & AutoMod': 'bg-destructive/15 text-destructive',
 };
 
 function ActionBadge({ tone, label, code }: { tone?: string; label: string; code: string }) {
@@ -58,36 +65,41 @@ function ActionBadge({ tone, label, code }: { tone?: string; label: string; code
 }
 
 function DetailDialog({ title, rows, json, onClose }: { title: string | null; rows: [string, ReactNode][]; json?: unknown; onClose: () => void }) {
+    const formattedJson = json !== undefined && json !== null ? JSON.stringify(json, null, 2) : null;
+    const copyJson = () => {
+        if (!formattedJson) return;
+        void navigator.clipboard.writeText(formattedJson).then(
+            () => toast.success(tr('common.copied', { 0: 'JSON' })),
+            () => toast.error(tr('common.copyFailed')),
+        );
+    };
     return (
         <Dialog open={title !== null} onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader>
+                <DialogHeader className="pr-8">
                     <DialogTitle>{title}</DialogTitle>
                 </DialogHeader>
                 <dl className="divide-y text-sm">
                     {rows.map(([label, value]) => (
-                        <div key={label} className="grid grid-cols-[8rem_1fr] gap-3 py-2">
+                        <div key={label} className="grid gap-1 py-2.5 sm:grid-cols-[9rem_1fr] sm:gap-3">
                             <dt className="text-muted-foreground">{label}</dt>
-                            <dd className="min-w-0 break-words">{value}</dd>
+                            <dd className="min-w-0 break-words font-medium">{value}</dd>
                         </div>
                     ))}
                 </dl>
-                {json !== undefined && json !== null && (
-                    <pre className="overflow-x-auto rounded-lg bg-black/40 p-3 font-mono text-xs">{JSON.stringify(json, null, 2)}</pre>
+                {formattedJson && (
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Metadata (JSON)</span>
+                            <Button type="button" variant="outline" size="xs" onClick={copyJson}>
+                                <Copy /> {tr('common.copyJson')}
+                            </Button>
+                        </div>
+                        <pre className="max-h-72 overflow-auto rounded-xl border bg-muted/60 p-3 font-mono text-xs leading-relaxed">{formattedJson}</pre>
+                    </div>
                 )}
             </DialogContent>
         </Dialog>
-    );
-}
-
-function LoadMore({ hasNextPage, isFetchingNextPage, fetchNextPage }: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => void }) {
-    if (!hasNextPage) return null;
-    return (
-        <div className="flex justify-center">
-            <Button variant="outline" onClick={fetchNextPage} disabled={isFetchingNextPage}>
-                {isFetchingNextPage && <Loader2 className="animate-spin" />} โหลดเพิ่ม
-            </Button>
-        </div>
     );
 }
 
@@ -96,27 +108,41 @@ function LoadMore({ hasNextPage, isFetchingNextPage, fetchNextPage }: { hasNextP
 // ==========================================
 // การกระทำบน Dashboard — guildId = เฉพาะการแก้ค่าของเซิร์ฟเวอร์นั้น, ไม่ระบุ = ทั้งระบบ (ADMIN)
 export function DashboardAudit({ guildId }: { guildId?: string }) {
-    const [draft, setDraft] = useState<AuditFilters>({});
+    const [q, setQ] = useState('');
     const [filters, setFilters] = useState<AuditFilters>({});
     const [detail, setDetail] = useState<AuditLogItem | null>(null);
     const { data: actions = [] } = useQuery(auditActionsQuery(guildId));
     const logs = useInfiniteQuery(auditLogsQuery(filters, guildId));
     const groups = [...new Set(actions.map((action) => action.split('.')[0]!))];
     const items = logs.data?.pages.flatMap((page) => page.items) ?? [];
+    const hasFilters = Boolean(filters.action || filters.success || filters.q || q.trim());
+
+    const resetFilters = () => {
+        setQ('');
+        setFilters({});
+    };
 
     const columns: ColumnDef<AuditLogItem>[] = [
-        { accessorKey: 'createdAt', header: 'เวลา', cell: ({ row }) => <span className="text-xs whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span> },
-        { accessorKey: 'actorName', header: 'ผู้กระทำ', cell: ({ row }) => row.original.actorName ?? <span className="text-muted-foreground">ไม่ทราบ</span> },
+        {
+            accessorKey: 'createdAt',
+            header: tr('common.time'),
+            cell: ({ row }) => <span className="text-xs whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span>,
+        },
+        {
+            accessorKey: 'actorName',
+            header: tr('common.actor'),
+            cell: ({ row }) => row.original.actorName ?? <span className="text-muted-foreground">{tr('audit.unknown')}</span>,
+        },
         {
             accessorKey: 'action',
             header: 'Action',
             cell: ({ row }) => (
-                <ActionBadge tone={GROUP_TONE[row.original.action.split('.')[0]!]} label={auditLabel(row.original.action)} code={row.original.action} />
+                <ActionBadge tone={GROUP_TONE[row.original.action.split('.')[0]!]} label={trText(auditLabel(row.original.action))} code={row.original.action} />
             ),
         },
         {
             id: 'target',
-            header: 'เป้าหมาย',
+            header: tr('audit.target'),
             cell: ({ row: { original: item } }) => (
                 <span className="text-xs">{item.targetId ? `${item.targetType ? `${item.targetType}: ` : ''}${item.targetId}` : '—'}</span>
             ),
@@ -124,20 +150,16 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
         { accessorKey: 'ip', header: 'IP', cell: ({ row }) => <span className="font-mono text-xs">{row.original.ip ?? '—'}</span> },
         {
             accessorKey: 'success',
-            header: 'ผลลัพธ์',
+            header: tr('audit.result'),
             cell: ({ row }) =>
-                row.original.success ? (
-                    <Badge className="bg-emerald-500/15 text-emerald-300">สำเร็จ</Badge>
-                ) : (
-                    <Badge variant="destructive">ไม่สำเร็จ</Badge>
-                ),
+                row.original.success ? <Badge variant="success">{tr('audit.success')}</Badge> : <Badge variant="destructive">{tr('common.failed')}</Badge>,
         },
         {
             id: 'view',
-            header: '',
+            header: () => <span className="sr-only">{tr('common.details')}</span>,
             cell: ({ row }) => (
                 <Button size="xs" variant="outline" onClick={() => setDetail(row.original)}>
-                    ดู
+                    {tr('audit.view')}
                 </Button>
             ),
         },
@@ -145,71 +167,89 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
 
     return (
         <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">การเข้าสู่ระบบและทุกการเปลี่ยนแปลงที่ทำผ่าน Dashboard (เก็บย้อนหลัง 180 วัน)</p>
+            <p className="text-sm text-muted-foreground">{tr('audit.loginsAndEveryChangeMadeThrough')}</p>
             <form
-                className="flex flex-wrap gap-2"
+                className="flex flex-wrap items-center gap-2.5"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    setFilters({ ...draft, q: draft.q?.trim() || undefined });
+                    setFilters((f) => ({ ...f, q: q.trim() || undefined }));
                 }}
             >
-                <Select value={draft.action ?? ALL} onValueChange={(value) => setDraft((d) => ({ ...d, action: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-64">
+                <Select
+                    value={filters.action ?? ALL}
+                    onValueChange={(value) => setFilters((f) => ({ ...f, action: value === ALL ? undefined : value }))}
+                >
+                    <SelectTrigger className="w-full sm:w-64" aria-label="Action">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-80">
-                        <SelectItem value={ALL}>ทุก action</SelectItem>
+                        <SelectItem value={ALL}>{tr('audit.allActions')}</SelectItem>
                         <SelectGroup>
-                            <SelectLabel>ทั้งหมวด</SelectLabel>
+                            <SelectLabel>{tr('audit.wholeCategory')}</SelectLabel>
                             {groups.map((group) => (
                                 <SelectItem key={group} value={`${group}.`}>
-                                    {AUDIT_GROUP_LABELS[group] ?? group} (ทั้งหมด)
+                                    {trText(AUDIT_GROUP_LABELS[group]) ?? group} {tr('audit.all')}
                                 </SelectItem>
                             ))}
                         </SelectGroup>
                         <SelectGroup>
-                            <SelectLabel>แยก action</SelectLabel>
+                            <SelectLabel>{tr('audit.byAction')}</SelectLabel>
                             {actions.map((action) => (
                                 <SelectItem key={action} value={action}>
-                                    {auditLabel(action)} — {action}
+                                    {trText(auditLabel(action))} — {action}
                                 </SelectItem>
                             ))}
                         </SelectGroup>
                     </SelectContent>
                 </Select>
-                <Select value={draft.success ?? ALL} onValueChange={(value) => setDraft((d) => ({ ...d, success: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-48">
+                <Select
+                    value={filters.success ?? ALL}
+                    onValueChange={(value) => setFilters((f) => ({ ...f, success: value === ALL ? undefined : value }))}
+                >
+                    <SelectTrigger className="w-full sm:w-44" aria-label={tr('audit.result')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value={ALL}>ทุกผลลัพธ์</SelectItem>
-                        <SelectItem value="true">สำเร็จ</SelectItem>
-                        <SelectItem value="false">ไม่สำเร็จ / ถูกปฏิเสธ</SelectItem>
+                        <SelectItem value={ALL}>{tr('audit.allResults')}</SelectItem>
+                        <SelectItem value="true">{tr('audit.success')}</SelectItem>
+                        <SelectItem value="false">{tr('audit.failedDenied')}</SelectItem>
                     </SelectContent>
                 </Select>
-                <Input className="w-64" placeholder="ค้นหาผู้กระทำ / เป้าหมาย / IP" value={draft.q ?? ''} onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))} />
+                <SearchInput
+                    className="w-full sm:w-64"
+                    placeholder={tr('audit.searchActorTargetIp')}
+                    value={q}
+                    onChange={(value) => {
+                        setQ(value);
+                        if (!value.trim() && filters.q) setFilters((f) => ({ ...f, q: undefined }));
+                    }}
+                />
                 <Button type="submit">
-                    <Search /> ค้นหา
+                    <Search /> {tr('common.search')}
                 </Button>
+                {hasFilters && (
+                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                        <RotateCcw /> {tr('common.resetFilters')}
+                    </Button>
+                )}
             </form>
 
             {logs.isLoading ? (
                 <AuditTableSkeleton />
             ) : logs.error ? (
-                <ErrorState error={logs.error} />
+                <ErrorState error={logs.error} onRetry={() => void logs.refetch()} />
             ) : (
-                <DataTable columns={columns} data={items} empty="ไม่พบรายการ" />
+                <DataTable label={tr('auditLogs.dashboardSettings')} columns={columns} data={items} empty={tr('audit.noEntriesFound')} more={logs} />
             )}
-            <LoadMore hasNextPage={logs.hasNextPage} isFetchingNextPage={logs.isFetchingNextPage} fetchNextPage={() => void logs.fetchNextPage()} />
 
             <DetailDialog
-                title={detail ? auditLabel(detail.action) : null}
+                title={detail ? trText(auditLabel(detail.action)) : null}
                 onClose={() => setDetail(null)}
                 rows={
                     detail
                         ? [
-                              ['เวลา', formatDateTime(detail.createdAt)],
-                              ['ผู้กระทำ', `${detail.actorName ?? 'ไม่ทราบ'}${detail.actorId ? ` (#${detail.actorId})` : ''}`],
+                              [tr('common.time'), formatDateTime(detail.createdAt)],
+                              [tr('common.actor'), `${detail.actorName ?? tr('audit.unknown')}${detail.actorId ? ` (#${detail.actorId})` : ''}`],
                               ['Action', <code key="a">{detail.action}</code>],
                               ['IP', detail.ip ?? '—'],
                               ['User-Agent', detail.userAgent ?? '—'],
@@ -225,13 +265,13 @@ export function DashboardAudit({ guildId }: { guildId?: string }) {
 // ==========================================
 // เหตุการณ์ในเซิร์ฟเวอร์ Discord (ตาราง activity_events)
 // ==========================================
-const RANGES = [
-    { hours: 24, label: '24 ชั่วโมงล่าสุด' },
-    { hours: 168, label: '7 วันล่าสุด' },
-    { hours: 720, label: '30 วันล่าสุด' },
-    { hours: 2160, label: '90 วันล่าสุด' },
-    { hours: 8760, label: '1 ปีล่าสุด' },
-];
+const RANGES = byLang(() => [
+    { hours: 24, label: tr('audit.last24Hours') },
+    { hours: 168, label: tr('common.last7Days') },
+    { hours: 720, label: tr('common.last30Days') },
+    { hours: 2160, label: tr('common.last90Days') },
+    { hours: 8760, label: tr('audit.lastYear') },
+]);
 
 // เหตุการณ์ในเซิร์ฟเวอร์ Discord (Activity Log ของเซิร์ฟเวอร์นั้น)
 export function DiscordActivity({ guildId, initialQuery }: { guildId: string; initialQuery?: string }) {
@@ -246,11 +286,19 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
     for (const type of meta.data?.eventTypes ?? []) eventGroups.set(type.group, [...(eventGroups.get(type.group) ?? []), type]);
 
     const columns: ColumnDef<ActivityItem>[] = [
-        { accessorKey: 'createdAt', header: 'เวลา', cell: ({ row }) => <span className="text-xs whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span> },
-        { accessorKey: 'label', header: 'เหตุการณ์', cell: ({ row }) => <ActionBadge tone={ACTIVITY_TONE[row.original.group]} label={row.original.label} code={row.original.eventKey} /> },
+        {
+            accessorKey: 'createdAt',
+            header: tr('common.time'),
+            cell: ({ row }) => <span className="text-xs whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span>,
+        },
+        {
+            accessorKey: 'label',
+            header: tr('common.event'),
+            cell: ({ row }) => <ActionBadge tone={ACTIVITY_TONE[row.original.group]} label={row.original.label} code={row.original.eventKey} />,
+        },
         {
             id: 'user',
-            header: 'ผู้ใช้',
+            header: tr('common.user'),
             cell: ({ row: { original: item } }) => (
                 <div>
                     <p className="flex items-center gap-1.5">
@@ -261,15 +309,23 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                 </div>
             ),
         },
-        { accessorKey: 'channelName', header: 'ห้อง', cell: ({ row }) => <span className="text-xs">{row.original.channelName ? `#${row.original.channelName}` : '—'}</span> },
-        { accessorKey: 'executorName', header: 'ผู้ลงมือ', cell: ({ row }) => <span className="text-xs">{row.original.executorName ?? '—'}</span> },
-        { accessorKey: 'summary', header: 'รายละเอียด', cell: ({ row }) => <span className="line-clamp-2 text-xs">{row.original.summary ?? '—'}</span> },
+        {
+            accessorKey: 'channelName',
+            header: tr('common.channel'),
+            cell: ({ row }) => <span className="text-xs">{row.original.channelName ? `#${row.original.channelName}` : '—'}</span>,
+        },
+        { accessorKey: 'executorName', header: tr('audit.executor'), cell: ({ row }) => <span className="text-xs">{row.original.executorName ?? '—'}</span> },
+        {
+            accessorKey: 'summary',
+            header: tr('common.details'),
+            cell: ({ row }) => <span className="line-clamp-2 text-xs">{row.original.summary ?? '—'}</span>,
+        },
         {
             id: 'view',
-            header: '',
+            header: () => <span className="sr-only">{tr('common.details')}</span>,
             cell: ({ row }) => (
                 <Button size="xs" variant="outline" onClick={() => setDetail(row.original)}>
-                    ดู
+                    {tr('audit.view')}
                 </Button>
             ),
         },
@@ -277,31 +333,37 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
 
     const metaText = meta.data
         ? [
-              meta.data.enabled ? 'กำลังบันทึกอยู่' : '⚠️ ปิดการบันทึกอยู่ (เปิดได้ที่แท็บ Log Management)',
-              meta.data.since ? `เริ่มเก็บตั้งแต่ ${formatDateTime(meta.data.since)}` : 'ยังไม่มีข้อมูล',
-              `ทั้งหมด ${formatNumber(meta.data.total)} รายการ`,
-              `เก็บย้อนหลัง ${meta.data.retentionDays} วัน`,
+              meta.data.enabled ? tr('audit.recording') : tr('audit.recordingIsOffTurnItOn'),
+              meta.data.since ? tr('audit.collectingSince', { 0: formatDateTime(meta.data.since) }) : tr('audit.noDataYet'),
+              tr('audit.entriesInTotal', { 0: formatNumber(meta.data.total) }),
+              tr('audit.keptForDays', { 0: meta.data.retentionDays }),
           ].join(' · ')
-        : 'กำลังโหลดข้อมูล...';
+        : tr('common.loadingData2');
 
     const { fields = [], ...restMetadata } = detail?.metadata ?? {};
+
+    const hasFilters = Boolean(filters.eventKey || filters.q || q.trim() || filters.hours !== 168 || filters.includeBots);
+    const resetFilters = () => {
+        setQ('');
+        setFilters({ hours: 168, includeBots: false });
+    };
 
     return (
         <div className="space-y-4">
             <p className="text-sm text-muted-foreground">{metaText}</p>
             <form
-                className="flex flex-wrap items-center gap-2"
+                className="flex flex-wrap items-center gap-2.5"
                 onSubmit={(e) => {
                     e.preventDefault();
                     setFilters((f) => ({ ...f, q: q.trim() || undefined }));
                 }}
             >
                 <Select value={filters.eventKey ?? ALL} onValueChange={(value) => setFilters((f) => ({ ...f, eventKey: value === ALL ? undefined : value }))}>
-                    <SelectTrigger className="w-60">
+                    <SelectTrigger className="w-full sm:w-60" aria-label={tr('common.event')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-80">
-                        <SelectItem value={ALL}>ทุกเหตุการณ์</SelectItem>
+                        <SelectItem value={ALL}>{tr('audit.allEvents')}</SelectItem>
                         {[...eventGroups.entries()].map(([group, types]) => (
                             <SelectGroup key={group}>
                                 <SelectLabel>{group}</SelectLabel>
@@ -315,35 +377,47 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                     </SelectContent>
                 </Select>
                 <Select value={String(filters.hours)} onValueChange={(value) => setFilters((f) => ({ ...f, hours: Number(value) }))}>
-                    <SelectTrigger className="w-44">
+                    <SelectTrigger className="w-full sm:w-44" aria-label={tr('relations.timeRange')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {RANGES.map((range) => (
+                        {RANGES().map((range) => (
                             <SelectItem key={range.hours} value={String(range.hours)}>
                                 {range.label}
                             </SelectItem>
                         ))}
                     </SelectContent>
                 </Select>
-                <Input className="w-64" placeholder="ค้นหาชื่อ / ห้อง / รายละเอียด / User ID" value={q} onChange={(e) => setQ(e.target.value)} />
-                <Label className="flex items-center gap-2 rounded-lg border px-3 py-1.5">
-                    รวมบอท
+                <SearchInput
+                    className="w-full sm:w-64"
+                    placeholder={tr('audit.searchNameChannelDetailsUserId')}
+                    value={q}
+                    onChange={(value) => {
+                        setQ(value);
+                        if (!value.trim() && filters.q) setFilters((f) => ({ ...f, q: undefined }));
+                    }}
+                />
+                <Label className="flex h-9 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-card px-3.5 text-sm font-medium">
+                    {tr('common.includeBots')}
                     <Switch checked={filters.includeBots} onCheckedChange={(includeBots) => setFilters((f) => ({ ...f, includeBots }))} />
                 </Label>
                 <Button type="submit">
-                    <Search /> ค้นหา
+                    <Search /> {tr('common.search')}
                 </Button>
+                {hasFilters && (
+                    <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                        <RotateCcw /> {tr('common.resetFilters')}
+                    </Button>
+                )}
             </form>
 
             {logs.isLoading ? (
                 <AuditTableSkeleton />
             ) : logs.error ? (
-                <ErrorState error={logs.error} />
+                <ErrorState error={logs.error} onRetry={() => void logs.refetch()} />
             ) : (
-                <DataTable columns={columns} data={items} empty="ไม่พบเหตุการณ์ในช่วงเวลานี้" />
+                <DataTable label={tr('auditLogs.discordServerEvents')} columns={columns} data={items} empty={tr('audit.noEventsInThisPeriod')} more={logs} />
             )}
-            <LoadMore hasNextPage={logs.hasNextPage} isFetchingNextPage={logs.isFetchingNextPage} fetchNextPage={() => void logs.fetchNextPage()} />
 
             <DetailDialog
                 title={detail?.label ?? null}
@@ -351,12 +425,12 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                 rows={
                     detail
                         ? [
-                              ['เวลา', formatDateTime(detail.createdAt)],
-                              ['เหตุการณ์', <code key="e">{detail.eventKey}</code>],
-                              ['ผู้ใช้', `${detail.userName ?? '—'}${detail.userId ? ` (${detail.userId})` : ''}`],
-                              ['ห้อง', detail.channelName ? `#${detail.channelName}` : '—'],
-                              ['ผู้ลงมือ', detail.executorName ?? '—'],
-                              ['รายละเอียด', detail.summary ?? '—'],
+                              [tr('common.time'), formatDateTime(detail.createdAt)],
+                              [tr('common.event'), <code key="e">{detail.eventKey}</code>],
+                              [tr('common.user'), `${detail.userName ?? '—'}${detail.userId ? ` (${detail.userId})` : ''}`],
+                              [tr('common.channel'), detail.channelName ? `#${detail.channelName}` : '—'],
+                              [tr('audit.executor'), detail.executorName ?? '—'],
+                              [tr('common.details'), detail.summary ?? '—'],
                               ...fields.map((f): [string, ReactNode] => [f.name, f.value]),
                           ]
                         : []

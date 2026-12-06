@@ -1,8 +1,10 @@
+import { tr } from '../../lib/i18n';
 import type { GuildChannel, LogEventSetting } from '@notstack/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { logSettingsApi } from '@/api/bot';
 import { ChannelSelect } from '@/components/channel-select';
+import { ColorPicker } from '@/components/color-field';
 import { Switch } from '@/components/ui/switch';
 import { useGuildId } from '@/hooks/use-guild';
 import { failedToast, savedToast, useSettingsCache } from './use-log-settings';
@@ -49,33 +51,39 @@ export function EventCard({ event, channels }: { event: LogEventSetting; channel
                     {event.label}
                 </span>
                 <Switch
-                    aria-label={`เปิด log ${event.label}`}
+                    aria-label={tr('logManager.enableLog', { 0: event.label })}
                     disabled={mutation.isPending}
                     checked={event.enabled}
                     onCheckedChange={(enabled) => mutation.mutate({ enabled })}
                 />
             </div>
             <ChannelSelect
+                aria-label={tr('logManager.pickATargetChannel')}
                 channels={channels.filter((ch) => ch.sendable)}
                 disabled={mutation.isPending}
                 value={event.channelId}
-                noneLabel="ยังไม่เลือกห้อง"
-                placeholder="เลือกห้องปลายทาง"
+                noneLabel={tr('logManager.noChannelSelected')}
+                placeholder={tr('logManager.pickATargetChannel')}
                 onChange={(channelId) => mutation.mutate({ channelId })}
             />
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                สี
-                <input
-                    aria-label={`สีของ ${event.label}`}
+                {tr('common.colors')}
+                <ColorPicker
+                    aria-label={tr('logManager.colorOf', { 0: event.label })}
                     disabled={mutation.isPending}
-                    type="color"
-                    className="h-6 w-10 cursor-pointer rounded border border-input bg-transparent"
+                    className="h-6 w-10 p-0.5"
                     value={color}
-                    onChange={(e) => setColor(e.target.value)}
+                    onChange={setColor}
                 />
                 <span className="font-mono">{color.toUpperCase()}</span>
-                <span className={`ml-auto ${event.enabled && !event.channelId ? 'text-amber-600 dark:text-amber-400' : ''}`}>
-                    {mutation.isPending ? 'กำลังบันทึก…' : !event.enabled ? 'ปิดอยู่' : !event.channelId ? 'รอเลือกห้อง' : 'เปิดใช้งาน'}
+                <span className={`ml-auto ${event.enabled && !event.channelId ? 'text-warning' : ''}`}>
+                    {mutation.isPending
+                        ? tr('logManager.saving')
+                        : !event.enabled
+                          ? tr('common.off')
+                          : !event.channelId
+                            ? tr('logManager.waitingForAChannel')
+                            : tr('common.enabled')}
                 </span>
             </div>
         </div>

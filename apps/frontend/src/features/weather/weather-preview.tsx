@@ -1,6 +1,8 @@
+import { tr } from '@/lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
 import type { GuildChannel, GuildRole, PreviewEmbed, WeatherOptions } from '@notstack/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from '@/components/icons';
 import { weatherApi } from '@/api/weather';
 import { DiscordMessage } from '@/components/discord-message';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -16,9 +18,9 @@ const timeLabel = (value: string | number) => new Date(value).toLocaleTimeString
 function markdown(text: string, roles: GuildRole[], channels: GuildChannel[]): string {
     const mention = (label: string) => `<span class="dc-mention">${escapeHtml(label)}</span>`;
     return renderDiscordMarkdown(text)
-        .replace(/&lt;@&amp;(\d+)&gt;/g, (_, id: string) => mention(`@${roles.find((r) => r.id === id)?.name ?? 'ยศ'}`))
-        .replace(/&lt;#(\d+)&gt;/g, (_, id: string) => mention(`#${channels.find((ch) => ch.id === id)?.name ?? 'ห้อง'}`))
-        .replace(/&lt;@!?(\d+)&gt;/g, () => mention('@ผู้ใช้'));
+        .replace(/&lt;@&amp;(\d+)&gt;/g, (_, id: string) => mention(`@${roles.find((r) => r.id === id)?.name ?? tr('weather.unknownRole')}`))
+        .replace(/&lt;#(\d+)&gt;/g, (_, id: string) => mention(`#${channels.find((ch) => ch.id === id)?.name ?? tr('weather.unknownChannel')}`))
+        .replace(/&lt;@!?(\d+)&gt;/g, () => mention(tr('weather.someUser')));
 }
 
 // รูปที่อ้างเป็น attachment://ชื่อไฟล์ → data URL หรือ path ของ API จาก server
@@ -30,9 +32,12 @@ const resolveFile = (files: Record<string, string>, url: string | undefined) => 
 // embed 1 อันแบบที่ Discord แสดง (ช่องข้อมูลแถวละ 3 หรือ 2 เมื่อมีรูปมุมขวาบน)
 function EmbedView({ embed, files, roles, channels }: { embed: PreviewEmbed; files: Record<string, string>; roles: GuildRole[]; channels: GuildChannel[] }) {
     const image = resolveFile(files, embed.image?.url);
-    const footer = [embed.footer?.text, embed.timestamp ? `วันนี้ เวลา ${timeLabel(embed.timestamp)}` : ''].filter(Boolean).join(' • ');
+    const footer = [embed.footer?.text, embed.timestamp ? tr('weather.todayAt', { 0: timeLabel(embed.timestamp) }) : ''].filter(Boolean).join(' • ');
     return (
-        <div className="max-w-[520px] overflow-hidden rounded border-l-4 bg-[#2b2d31] p-3 pr-4" style={{ borderLeftColor: `#${(embed.color ?? 0).toString(16).padStart(6, '0')}` }}>
+        <div
+            className="dark max-w-[520px] overflow-hidden rounded border-l-4 bg-[#2b2d31] p-3 pr-4"
+            style={{ borderLeftColor: `#${(embed.color ?? 0).toString(16).padStart(6, '0')}` }}
+        >
             {embed.thumbnail?.url && <img src={embed.thumbnail.url} alt="" className="float-right mb-2 ml-4 size-20 rounded object-contain" />}
             {embed.title &&
                 (embed.url ? (
@@ -42,7 +47,9 @@ function EmbedView({ embed, files, roles, channels }: { embed: PreviewEmbed; fil
                 ) : (
                     <p className="font-semibold text-white">{embed.title}</p>
                 ))}
-            {embed.description && <div className="discord-md mt-1 text-sm" dangerouslySetInnerHTML={{ __html: markdown(embed.description, roles, channels) }} />}
+            {embed.description && (
+                <div className="discord-md mt-1 text-sm" dangerouslySetInnerHTML={{ __html: markdown(embed.description, roles, channels) }} />
+            )}
             {embed.fields?.length ? (
                 <div className={cn('mt-2 grid gap-x-3 gap-y-2', embed.thumbnail ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')}>
                     {embed.fields.map((field, i) => (
@@ -92,20 +99,22 @@ export function WeatherPreview({
     return (
         <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-                ตัวอย่างใน Discord — ใช้ข้อมูลอากาศจริงของสถานที่ที่เลือก {data && `(ข้อมูล ณ ${timeLabel(data.fetchedAt)} น.)`}
+                {tr('weather.discordPreviewUsesRealWeatherData')} {data && tr('weather.dataAsOf', { 0: timeLabel(data.fetchedAt) })}
             </p>
             <DiscordMessage>
                 <div className={cn('space-y-1 transition-opacity', preview.isFetching && 'opacity-60')}>
                     {data?.content && <div className="discord-md" dangerouslySetInnerHTML={{ __html: markdown(data.content, roles, channels) }} />}
-                    {data?.embeds.map((embed, i) => <EmbedView key={i} embed={embed} files={data.files} roles={roles} channels={channels} />)}
+                    {data?.embeds.map((embed, i) => (
+                        <EmbedView key={i} embed={embed} files={data.files} roles={roles} channels={channels} />
+                    ))}
                     {!data && preview.isFetching && (
                         <p className="flex items-center gap-2 text-sm text-[#949ba4]">
-                            <Loader2 className="size-4 animate-spin" /> กำลังโหลดข้อมูลอากาศ...
+                            <Spinner className="size-4" /> {tr('weather.loadingWeatherData')}
                         </p>
                     )}
-                    {preview.error && <p className="text-sm text-red-400">สร้างตัวอย่างไม่สำเร็จ: {errorMessage(preview.error)}</p>}
+                    {preview.error && <p className="text-sm text-destructive">{tr('weather.failedToCreatePreview', { 0: errorMessage(preview.error) })}</p>}
                     {data?.warnings.length ? (
-                        <p className="flex items-start gap-1.5 text-sm text-amber-300">
+                        <p className="flex items-start gap-1.5 text-sm text-warning">
                             <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {data.warnings.join(' · ')}
                         </p>
                     ) : null}

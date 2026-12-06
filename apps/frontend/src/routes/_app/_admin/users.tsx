@@ -1,10 +1,26 @@
+import { tr } from '../../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
 import { passwordFieldSchema, ROLES, usernameFieldSchema, type AdminUser, type UpdateUserInput, type UserRole } from '@notstack/shared';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { KeyRound, Loader2, LockOpen, LogOut, Trash2, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import {
+    Activity,
+    Eye,
+    EyeOff,
+    KeyRound,
+    LockOpen,
+    LogOut,
+    MoreHorizontal,
+    RotateCcw,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserPlus,
+    Users,
+} from '@/components/icons';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { meQuery } from '@/api/auth';
@@ -13,26 +29,38 @@ import { useConfirm } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table';
 import { Field } from '@/components/field';
 import { PageHeader } from '@/components/page-header';
+import { KpiStrip } from '@/components/report';
+import { SearchInput } from '@/components/search-input';
 import { UsersTableSkeleton } from '@/components/skeleton/app-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { errorMessage } from '@/lib/api';
-import { DEFAULT_AVATAR, formatDateTime } from '@/lib/format';
+import { DEFAULT_AVATAR, formatDateTime, formatNumber } from '@/lib/format';
 
 export const Route = createFileRoute('/_app/_admin/users')({
     loader: ({ context }) => context.queryClient.ensureQueryData(usersQuery),
     component: UsersPage,
 });
 
+const ALL = '__all__';
+type StatusFilter = typeof ALL | 'active' | 'disabled' | 'locked';
+
 // ==========================================
-// เพิ่มผู้ใช้ (username / password) — ตรวจด้วยกฎเดียวกับ API (@notstack/shared)
+// เพิ่มผู้ใช้ (Dialog พร้อมป้ายกำกับทุกช่อง + ปุ่มดูรหัสผ่าน) — ตรวจด้วยกฎเดียวกับ API (@notstack/shared)
 // ==========================================
 const createUserFormSchema = z.object({
     username: usernameFieldSchema,
@@ -40,76 +68,123 @@ const createUserFormSchema = z.object({
     password: passwordFieldSchema,
     role: z.enum(ROLES),
 });
-function CreateUserForm() {
+
+function CreateUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const queryClient = useQueryClient();
+    const [showPassword, setShowPassword] = useState(false);
     const form = useForm({
         defaultValues: { username: '', displayName: '', password: '', role: 'USER' as UserRole },
         validators: { onSubmit: createUserFormSchema },
         onSubmit: async ({ value, formApi }) => {
             try {
                 await usersApi.create(value);
-                toast.success(`เพิ่มผู้ใช้ ${value.username} แล้ว`);
+                toast.success(tr('users.userAdded', { 0: value.username }));
                 formApi.reset();
+                setShowPassword(false);
+                onOpenChange(false);
                 await queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
             } catch (err) {
-                toast.error('เพิ่มผู้ใช้ไม่สำเร็จ', { description: errorMessage(err) });
+                toast.error(tr('users.failedToAddUser'), { description: errorMessage(err) });
             }
         },
     });
 
     return (
-        <form
-            className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_8rem_auto] md:items-start"
-            onSubmit={(e) => {
-                e.preventDefault();
-                void form.handleSubmit();
-            }}
-        >
-            <form.Field name="username">
-                {(field) => (
-                    <Field error={field.state.meta.errors[0]?.message}>
-                        <Input placeholder="username (a-z 0-9 _ . -)" autoComplete="off" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} />
-                    </Field>
-                )}
-            </form.Field>
-            <form.Field name="displayName">
-                {(field) => <Input placeholder="ชื่อที่แสดง (ไม่บังคับ)" autoComplete="off" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} />}
-            </form.Field>
-            <form.Field name="password">
-                {(field) => (
-                    <Field error={field.state.meta.errors[0]?.message}>
-                        <Input
-                            type="password"
-                            placeholder="รหัสผ่าน (อย่างน้อย 8 ตัว)"
-                            autoComplete="new-password"
-                            value={field.state.value}
-                            onChange={(e) => field.handleChange(e.target.value)}
-                        />
-                    </Field>
-                )}
-            </form.Field>
-            <form.Field name="role">
-                {(field) => (
-                    <Select value={field.state.value} onValueChange={(value) => field.handleChange(value as UserRole)}>
-                        <SelectTrigger className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="USER">USER</SelectItem>
-                            <SelectItem value="OWNER">OWNER</SelectItem>
-                            <SelectItem value="ADMIN">ADMIN</SelectItem>
-                        </SelectContent>
-                    </Select>
-                )}
-            </form.Field>
-            <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? <Loader2 className="animate-spin" /> : <UserPlus />} เพิ่มผู้ใช้
-                    </Button>
-                )}
-            </form.Subscribe>
-        </form>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{tr('users.addUserUsernamePassword')}</DialogTitle>
+                    <DialogDescription>{tr('users.serverOwnersLoggingInWithDiscord')}</DialogDescription>
+                </DialogHeader>
+                <form
+                    className="space-y-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        void form.handleSubmit();
+                    }}
+                >
+                    <form.Field name="username">
+                        {(field) => (
+                            <Field label={tr('users.usernameLabel')} htmlFor="create-username" error={field.state.meta.errors[0]?.message}>
+                                <Input
+                                    id="create-username"
+                                    placeholder="username (a-z 0-9 _ . -)"
+                                    autoComplete="off"
+                                    value={field.state.value}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                />
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="displayName">
+                        {(field) => (
+                            <Field label={tr('users.displayNameLabel')} htmlFor="create-display-name">
+                                <Input
+                                    id="create-display-name"
+                                    placeholder={tr('users.displayNameOptional')}
+                                    autoComplete="off"
+                                    value={field.state.value}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                />
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="password">
+                        {(field) => (
+                            <Field label={tr('users.passwordLabel')} htmlFor="create-password" error={field.state.meta.errors[0]?.message}>
+                                <div className="relative">
+                                    <Input
+                                        id="create-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        placeholder={tr('users.passwordAtLeast8Characters')}
+                                        autoComplete="new-password"
+                                        className="pr-10"
+                                        value={field.state.value}
+                                        onChange={(e) => field.handleChange(e.target.value)}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? tr('users.hidePassword') : tr('users.showPassword')}
+                                        className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    >
+                                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                    </button>
+                                </div>
+                            </Field>
+                        )}
+                    </form.Field>
+                    <form.Field name="role">
+                        {(field) => (
+                            <Field label={tr('users.roleLabel')} hint={tr('users.roleHint')}>
+                                <Select value={field.state.value} onValueChange={(value) => field.handleChange(value as UserRole)}>
+                                    <SelectTrigger className="w-full" aria-label={tr('users.roleLabel')}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="USER">USER</SelectItem>
+                                        <SelectItem value="OWNER">OWNER</SelectItem>
+                                        <SelectItem value="ADMIN">ADMIN</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        )}
+                    </form.Field>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                            {tr('common.cancel')}
+                        </Button>
+                        <form.Subscribe selector={(state) => state.isSubmitting}>
+                            {(isSubmitting) => (
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {isSubmitting ? <Spinner /> : <UserPlus />} {tr('users.addUser')}
+                                </Button>
+                            )}
+                        </form.Subscribe>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -119,6 +194,7 @@ function CreateUserForm() {
 function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; onClose: () => void; onSave: (input: UpdateUserInput) => Promise<void> }) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [saving, setSaving] = useState(false);
     const needsUsername = Boolean(user && !user.username);
 
@@ -128,6 +204,7 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
             await onSave({ password, ...(needsUsername ? { username: username.trim() } : {}) });
             setUsername('');
             setPassword('');
+            setShowPassword(false);
             onClose();
         } finally {
             setSaving(false);
@@ -136,32 +213,58 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
 
     return (
         <Dialog open={user !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
+            <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>ตั้งรหัสผ่านให้ {user?.displayName}</DialogTitle>
-                    <DialogDescription>ผู้ใช้จะถูกออกจากระบบทุกเครื่อง แล้วต้องเข้าสู่ระบบใหม่ด้วยรหัสผ่านนี้</DialogDescription>
+                    <DialogTitle>
+                        {tr('users.setPasswordFor')} {user?.displayName}
+                    </DialogTitle>
+                    <DialogDescription>{tr('users.theUserWillBeLoggedOut')}</DialogDescription>
                 </DialogHeader>
                 <form
-                    className="space-y-3"
+                    className="space-y-4"
                     onSubmit={(e) => {
                         e.preventDefault();
                         void submit();
                     }}
                 >
                     {needsUsername && (
-                        <Field label="username" hint="บัญชีนี้มาจาก Discord — ต้องกำหนด username สำหรับเข้าสู่ระบบด้วยรหัสผ่านด้วย">
-                            <Input placeholder="username (a-z 0-9 _ . -)" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+                        <Field label="username" htmlFor="reset-username" hint={tr('users.thisAccountComesFromDiscordYou')}>
+                            <Input
+                                id="reset-username"
+                                placeholder="username (a-z 0-9 _ . -)"
+                                autoComplete="off"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                            />
                         </Field>
                     )}
-                    <Field label="รหัสผ่านใหม่">
-                        <Input type="password" placeholder="อย่างน้อย 8 ตัว" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <Field label={tr('users.newPassword')} htmlFor="reset-password">
+                        <div className="relative">
+                            <Input
+                                id="reset-password"
+                                type={showPassword ? 'text' : 'password'}
+                                placeholder={tr('users.atLeast8Characters')}
+                                autoComplete="new-password"
+                                className="pr-10"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                aria-label={showPassword ? tr('users.hidePassword') : tr('users.showPassword')}
+                                className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                        </div>
                     </Field>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
-                            ยกเลิก
+                            {tr('common.cancel')}
                         </Button>
                         <Button type="submit" disabled={saving || !password}>
-                            {saving && <Loader2 className="animate-spin" />} บันทึก
+                            {saving && <Spinner />} {tr('common.save')}
                         </Button>
                     </DialogFooter>
                 </form>
@@ -175,13 +278,48 @@ function UsersPage() {
     const queryClient = useQueryClient();
     const confirm = useConfirm();
     const navigate = useNavigate();
+    const [createOpen, setCreateOpen] = useState(false);
     const [passwordFor, setPasswordFor] = useState<AdminUser | null>(null);
+    const [search, setSearch] = useState('');
+    const [roleFilter, setRoleFilter] = useState<string>(ALL);
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>(ALL);
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
     const update = useMutation({
         mutationFn: ({ id, input }: { id: number; input: UpdateUserInput }) => usersApi.update(id, input),
         onSettled: refresh,
     });
+
+    const users = useMemo(() => data ?? [], [data]);
+
+    const summary = useMemo(() => {
+        const active = users.filter((u) => u.isActive).length;
+        const disabled = users.length - active;
+        const privileged = users.filter((u) => u.role === 'ADMIN' || u.role === 'OWNER').length;
+        const locked = users.filter((u) => Boolean(u.lockedUntil)).length;
+        const sessions = users.reduce((sum, u) => sum + u.activeSessions, 0);
+        return { total: users.length, active, disabled, privileged, locked, sessions };
+    }, [users]);
+
+    const filteredUsers = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return users.filter((u) => {
+            if (roleFilter !== ALL && u.role !== roleFilter) return false;
+            if (statusFilter === 'active' && !u.isActive) return false;
+            if (statusFilter === 'disabled' && u.isActive) return false;
+            if (statusFilter === 'locked' && !u.lockedUntil) return false;
+            if (!q) return true;
+            const hay = `${u.id} ${u.displayName} ${u.username ?? ''} ${u.discordUsername ?? ''} ${u.discordId ?? ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }, [users, search, roleFilter, statusFilter]);
+
+    const hasFilters = Boolean(search.trim()) || roleFilter !== ALL || statusFilter !== ALL;
+    const resetFilters = () => {
+        setSearch('');
+        setRoleFilter(ALL);
+        setStatusFilter(ALL);
+    };
 
     const run = async (task: () => Promise<unknown>, success: string, failure: string) => {
         try {
@@ -197,38 +335,41 @@ function UsersPage() {
 
     const changeRole = async (user: AdminUser, role: UserRole) => {
         const ok = await confirm({
-            title: `เปลี่ยน role เป็น ${role}?`,
+            title: tr('users.changeRoleTo', { 0: role }),
             description:
                 role === 'ADMIN'
-
-                    ? `${user.displayName} จะเข้าถึงทุกเมนู รวมถึงจัดการผู้ใช้และตั้งค่าบอทได้ทุกเซิร์ฟเวอร์`
+                    ? tr('users.willAccessEveryMenuIncludingUser', { 0: user.displayName })
                     : role === 'OWNER'
-                      ? `${user.displayName} จะเห็นและจัดการตั้งค่าบอทได้เฉพาะเซิร์ฟเวอร์ของตัวเอง (ไม่เห็นเซิร์ฟเวอร์ของคนอื่น)`
-                      : `${user.displayName} จะเห็นเฉพาะเซิร์ฟเวอร์ของตัวเอง แต่ดูได้เฉพาะหน้า Levels ไม่มีสิทธิ์แก้ไขการตั้งค่าบอท`,
-            confirmText: 'เปลี่ยน role',
+                      ? tr('users.willSeeAndConfigureBotSettings', { 0: user.displayName })
+                      : tr('users.willSeeOnlyTheirOwnServers', { 0: user.displayName }),
+            confirmText: tr('users.changeRole'),
             destructive: role === 'ADMIN',
         });
-        if (ok) await run(() => update.mutateAsync({ id: user.id, input: { role } }), 'เปลี่ยน role แล้ว', 'เปลี่ยน role ไม่สำเร็จ').catch(() => {});
+        if (ok) await run(() => update.mutateAsync({ id: user.id, input: { role } }), tr('users.roleChanged'), tr('users.failedToChangeRole')).catch(() => {});
     };
 
     const toggleActive = async (user: AdminUser, isActive: boolean) => {
         if (!isActive) {
             const ok = await confirm({
-                title: 'ปิดใช้งานบัญชีนี้?',
-                description: `${user.displayName} จะถูกออกจากระบบทันที และเข้าสู่ระบบไม่ได้จนกว่าจะเปิดใหม่`,
-                confirmText: 'ปิดใช้งาน',
+                title: tr('users.disableThisAccount'),
+                description: tr('users.willBeLoggedOutImmediatelyAnd', { 0: user.displayName }),
+                confirmText: tr('common.disable'),
                 destructive: true,
             });
             if (!ok) return;
         }
-        await run(() => update.mutateAsync({ id: user.id, input: { isActive } }), isActive ? 'เปิดใช้งานบัญชีแล้ว' : 'ปิดใช้งานบัญชีแล้ว', 'ไม่สำเร็จ').catch(() => {});
+        await run(
+            () => update.mutateAsync({ id: user.id, input: { isActive } }),
+            isActive ? tr('users.accountEnabled') : tr('users.accountDisabled'),
+            tr('common.failed'),
+        ).catch(() => {});
     };
 
     const revokeSessions = async (user: AdminUser) => {
         const ok = await confirm({
-            title: 'บังคับออกจากระบบทุกเครื่อง?',
-            description: user.isSelf ? 'รวมเครื่องนี้ด้วย — คุณจะต้องเข้าสู่ระบบใหม่' : `${user.displayName} จะถูกออกจากระบบทุกอุปกรณ์ทันที`,
-            confirmText: 'ออกจากระบบทั้งหมด',
+            title: tr('users.forceLogoutEverywhere'),
+            description: user.isSelf ? tr('users.includingThisDeviceYoullNeedTo') : tr('users.willBeLoggedOutOfEvery', { 0: user.displayName }),
+            confirmText: tr('common.logOutEverywhere'),
             destructive: true,
         });
         if (!ok) return;
@@ -239,37 +380,38 @@ function UsersPage() {
                 void navigate({ to: '/login' });
                 return;
             }
-            toast.success(`ออกจากระบบแล้ว ${result.revoked} session`);
+            toast.success(tr('users.loggedOutSessions', { 0: result.revoked }));
             void refresh();
         } catch (err) {
-            toast.error('ไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.failed'), { description: errorMessage(err) });
         }
     };
 
     const remove = async (user: AdminUser) => {
         const ok = await confirm({
-            title: `ลบผู้ใช้ ${user.displayName}?`,
-            description: 'ลบถาวร กู้คืนไม่ได้ (ประวัติใน Audit Logs ยังอยู่) — ถ้าแค่ไม่อยากให้เข้าระบบ แนะนำให้ปิดใช้งานแทน',
-            confirmText: 'ลบผู้ใช้',
+            title: tr('users.deleteUser2', { 0: user.displayName }),
+            description: tr('users.permanentAndCantBeUndoneAudit'),
+            confirmText: tr('users.deleteUser'),
             destructive: true,
         });
-        if (ok) await run(() => usersApi.remove(user.id), 'ลบผู้ใช้แล้ว', 'ลบผู้ใช้ไม่สำเร็จ').catch(() => {});
+        if (ok) await run(() => usersApi.remove(user.id), tr('users.userDeleted'), tr('users.failedToDeleteUser')).catch(() => {});
     };
 
     const columns: ColumnDef<AdminUser>[] = [
         {
             id: 'user',
+            accessorKey: 'displayName',
             header: 'User',
             cell: ({ row: { original: u } }) => (
                 <div className="flex items-center gap-3">
-                    <img src={u.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-9 rounded-full" />
+                    <img src={u.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-9 shrink-0 rounded-full ring-1 ring-border" />
                     <div className="min-w-0">
                         <p className="flex items-center gap-1.5 font-medium">
-                            {u.displayName}
-                            {u.isSelf && <Badge variant="secondary">คุณ</Badge>}
+                            <span className="truncate">{u.displayName}</span>
+                            {u.isSelf && <Badge variant="secondary">{tr('users.you')}</Badge>}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                            #{u.id} · สมัคร {formatDateTime(u.createdAt)}
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                            #{u.id} · {tr('users.joined')} {formatDateTime(u.createdAt)}
                         </p>
                     </div>
                 </div>
@@ -277,11 +419,13 @@ function UsersPage() {
         },
         {
             id: 'methods',
-            header: 'ช่องทาง Login',
+            header: tr('users.loginMethods'),
             cell: ({ row: { original: u } }) => (
                 <div className="flex flex-col items-start gap-1">
                     {u.hasPassword && <Badge variant="outline">🔑 {u.username}</Badge>}
-                    {u.discordId && <Badge className="bg-[#5865F2]/20 text-[#c9cdfb]">Discord @{u.discordUsername}</Badge>}
+                    {u.discordId && (
+                        <Badge className="bg-[#5865F2]/15 text-[#4752C4] dark:bg-[#5865F2]/20 dark:text-[#c9cdfb]">Discord @{u.discordUsername}</Badge>
+                    )}
                 </div>
             ),
         },
@@ -290,7 +434,12 @@ function UsersPage() {
             header: 'Role',
             cell: ({ row: { original: u } }) => (
                 <Select value={u.role} disabled={u.isSelf} onValueChange={(role) => void changeRole(u, role as UserRole)}>
-                    <SelectTrigger size="sm" className="w-28" title={u.isSelf ? 'เปลี่ยน role ของตัวเองไม่ได้' : undefined}>
+                    <SelectTrigger
+                        size="sm"
+                        className="w-28"
+                        aria-label={`Role: ${u.username ?? u.displayName}`}
+                        title={u.isSelf ? tr('users.youCantChangeYourOwnRole') : undefined}
+                    >
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -303,48 +452,94 @@ function UsersPage() {
         },
         {
             accessorKey: 'isActive',
-            header: 'สถานะ',
+            header: tr('common.status'),
             cell: ({ row: { original: u } }) => (
                 <div className="flex items-center gap-2">
-                    <Switch checked={u.isActive} disabled={u.isSelf} onCheckedChange={(checked) => void toggleActive(u, checked)} />
+                    <Switch
+                        aria-label={`${tr('common.status')}: ${u.username ?? u.displayName}`}
+                        checked={u.isActive}
+                        disabled={u.isSelf}
+                        onCheckedChange={(checked) => void toggleActive(u, checked)}
+                    />
                     {u.lockedUntil && (
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <Badge variant="destructive">ล็อกชั่วคราว</Badge>
+                                <Badge variant="destructive">{tr('users.temporarilyLocked')}</Badge>
                             </TooltipTrigger>
-                            <TooltipContent>ล็อกถึง {formatDateTime(u.lockedUntil)}</TooltipContent>
+                            <TooltipContent>
+                                {tr('users.lockedUntil')} {formatDateTime(u.lockedUntil)}
+                            </TooltipContent>
                         </Tooltip>
                     )}
                 </div>
             ),
         },
-        { accessorKey: 'activeSessions', header: 'Sessions' },
-        { accessorKey: 'lastLoginAt', header: 'Login ล่าสุด', cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.lastLoginAt)}</span> },
+        {
+            accessorKey: 'activeSessions',
+            header: 'Sessions',
+            cell: ({ row }) => <span className="font-medium tabular-nums">{row.original.activeSessions}</span>,
+        },
+        {
+            accessorKey: 'lastLoginAt',
+            header: tr('users.lastLogin'),
+            cell: ({ row }) => <span className="text-xs text-muted-foreground tabular-nums">{formatDateTime(row.original.lastLoginAt)}</span>,
+        },
         {
             id: 'actions',
-            header: 'จัดการ',
+            header: tr('common.actions'),
             cell: ({ row: { original: u } }) => (
-                <div className="flex flex-wrap gap-1">
-                    <Button size="xs" variant="outline" onClick={() => setPasswordFor(u)}>
-                        <KeyRound /> ตั้งรหัสผ่าน
-                    </Button>
+                <div className="flex items-center gap-1">
                     {u.lockedUntil && (
                         <Button
                             size="xs"
                             variant="outline"
-                            onClick={() => void run(() => update.mutateAsync({ id: u.id, input: { unlock: true } }), 'ปลดล็อกบัญชีแล้ว', 'ปลดล็อกไม่สำเร็จ').catch(() => {})}
+                            onClick={() =>
+                                void run(
+                                    () => update.mutateAsync({ id: u.id, input: { unlock: true } }),
+                                    tr('users.accountUnlocked'),
+                                    tr('users.failedToUnlock'),
+                                ).catch(() => {})
+                            }
                         >
-                            <LockOpen /> ปลดล็อก
+                            <LockOpen /> {tr('users.unlock')}
                         </Button>
                     )}
-                    <Button size="xs" variant="outline" className="text-amber-300" onClick={() => void revokeSessions(u)}>
-                        <LogOut /> เตะออกทุกเครื่อง
-                    </Button>
-                    {!u.isSelf && (
-                        <Button size="xs" variant="destructive" onClick={() => void remove(u)}>
-                            <Trash2 /> ลบ
-                        </Button>
-                    )}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="icon-sm" variant="ghost" aria-label={`${tr('users.moreActions')}: ${u.displayName}`}>
+                                <MoreHorizontal className="size-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onSelect={() => setPasswordFor(u)}>
+                                <KeyRound /> {tr('users.setPassword')}
+                            </DropdownMenuItem>
+                            {u.lockedUntil && (
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        void run(
+                                            () => update.mutateAsync({ id: u.id, input: { unlock: true } }),
+                                            tr('users.accountUnlocked'),
+                                            tr('users.failedToUnlock'),
+                                        ).catch(() => {})
+                                    }
+                                >
+                                    <LockOpen /> {tr('users.unlock')}
+                                </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => void revokeSessions(u)} className="text-warning focus:text-warning">
+                                <LogOut /> {tr('users.kickFromAllDevices')}
+                            </DropdownMenuItem>
+                            {!u.isSelf && (
+                                <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem variant="destructive" onSelect={() => void remove(u)}>
+                                        <Trash2 /> {tr('users.deleteUser')}
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             ),
         },
@@ -352,34 +547,106 @@ function UsersPage() {
 
     return (
         <>
-            <PageHeader help="users" title="จัดการผู้ใช้" description="จัดการผู้ใช้ Dashboard — กำหนด role, ปิดบัญชี, รีเซ็ตรหัสผ่าน และบังคับออกจากระบบ" />
+            <PageHeader
+                help="users"
+                title={tr('common.users')}
+                description={tr('users.manageDashboardUsersSetRolesDisable')}
+                actions={
+                    <Button onClick={() => setCreateOpen(true)}>
+                        <UserPlus /> {tr('users.addUser')}
+                    </Button>
+                }
+            />
+
+            {!isLoading && !error && (
+                <KpiStrip
+                    items={[
+                        { label: tr('users.totalUsers'), value: formatNumber(summary.total), icon: Users },
+                        {
+                            label: tr('users.activeAccounts'),
+                            value: formatNumber(summary.active),
+                            icon: UserCheck,
+                            tone: summary.active > 0 ? 'up' : undefined,
+                            foot: summary.disabled > 0 ? tr('users.disabledCount', { count: formatNumber(summary.disabled) }) : undefined,
+                        },
+                        { label: tr('users.adminsAndOwners'), value: formatNumber(summary.privileged), icon: ShieldCheck },
+                        {
+                            label: tr('users.activeSessions'),
+                            value: formatNumber(summary.sessions),
+                            icon: Activity,
+                            tone: summary.locked > 0 ? 'down' : undefined,
+                            foot: summary.locked > 0 ? tr('users.lockedCount', { count: formatNumber(summary.locked) }) : undefined,
+                        },
+                    ]}
+                />
+            )}
+
             <Card>
-                <CardHeader>
-                    <CardTitle>เพิ่มผู้ใช้ (username / password)</CardTitle>
-                    <CardDescription>
-                        เจ้าของเซิร์ฟเวอร์ที่เข้าสู่ระบบด้วย Discord ครั้งแรกจะได้ role OWNER อัตโนมัติ (เห็นและตั้งค่าได้เฉพาะเซิร์ฟเวอร์ของตัวเอง) ส่วน USER ดูได้เฉพาะหน้า Levels ของเซิร์ฟเวอร์ตัวเอง — ADMIN
-                        จัดการได้ทุกเซิร์ฟเวอร์ที่บอทอยู่ รวมถึงผู้ใช้และ log ของระบบ
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <CreateUserForm />
-                </CardContent>
-            </Card>
-            <Card>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SearchInput
+                            value={search}
+                            onChange={setSearch}
+                            placeholder={tr('users.searchPlaceholder')}
+                            className="w-full sm:w-72"
+                        />
+                        <Select value={roleFilter} onValueChange={setRoleFilter}>
+                            <SelectTrigger className="w-36" aria-label={tr('users.roleLabel')}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>{tr('users.allRoles')}</SelectItem>
+                                {ROLES.map((role) => (
+                                    <SelectItem key={role} value={role}>
+                                        {role}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+                            <SelectTrigger className="w-40" aria-label={tr('common.status')}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={ALL}>{tr('users.allStatuses')}</SelectItem>
+                                <SelectItem value="active">{tr('users.statusActive')}</SelectItem>
+                                <SelectItem value="disabled">{tr('users.statusDisabled')}</SelectItem>
+                                <SelectItem value="locked">{tr('users.statusLocked')}</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        {hasFilters && (
+                            <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                                <RotateCcw className="size-3.5" /> {tr('common.resetFilters')}
+                            </Button>
+                        )}
+                        {!isLoading && !error && (
+                            <Badge variant="secondary" className="ms-auto tabular-nums">
+                                {formatNumber(filteredUsers.length)} / {formatNumber(users.length)}
+                            </Badge>
+                        )}
+                    </div>
+
                     {isLoading ? (
                         <UsersTableSkeleton />
                     ) : error ? (
-                        <ErrorState error={error} />
+                        <ErrorState error={error} onRetry={() => void refresh()} />
                     ) : (
-                        <DataTable columns={columns} data={data ?? []} empty="ยังไม่มีผู้ใช้" rowClassName={(u) => (u.isActive ? undefined : 'opacity-60')} />
+                        <DataTable
+                            label={tr('common.users')}
+                            columns={columns}
+                            data={filteredUsers}
+                            empty={hasFilters ? tr('users.noMatchingUsers') : tr('users.noUsersYet')}
+                            rowClassName={(u) => (u.isActive ? undefined : 'opacity-60')}
+                        />
                     )}
                 </CardContent>
             </Card>
+
+            <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
             <SetPasswordDialog
                 user={passwordFor}
                 onClose={() => setPasswordFor(null)}
-                onSave={(input) => run(() => update.mutateAsync({ id: passwordFor!.id, input }), 'ตั้งรหัสผ่านแล้ว', 'ตั้งรหัสผ่านไม่สำเร็จ')}
+                onSave={(input) => run(() => update.mutateAsync({ id: passwordFor!.id, input }), tr('users.passwordSet'), tr('users.failedToSetPassword'))}
             />
         </>
     );

@@ -1,3 +1,6 @@
+import { tr } from '../../lib/i18n';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     fillLevelUpMessage,
     type LevelUpDestination,
@@ -7,7 +10,7 @@ import {
     type RankCardTheme,
 } from '@notstack/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, RefreshCw, Trash2 } from '@/components/icons';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
@@ -15,6 +18,7 @@ import { levelUpQuery, rankCardApi, rankCardKey, rankMetaQuery, rankThemeQuery }
 import { ChannelSelect } from '@/components/channel-select';
 import { DiscordMessage } from '@/components/discord-message';
 import { useConfirm } from '@/components/confirm-dialog';
+import { SaveBar } from '@/components/page-controls';
 import { Field } from '@/components/field';
 import { RankEditorSkeleton } from '@/components/skeleton/levels';
 import { ErrorState } from '@/components/states';
@@ -28,7 +32,6 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { errorMessage } from '@/lib/api';
 import { renderDiscordMarkdown } from '@/lib/discord-markdown';
 import { RankPreview } from './rank-preview';
-import { selectClass } from './rank-theme-editor';
 
 export function LevelUpPanel({ guildId }: { guildId: string }) {
     const meta = useQuery(rankMetaQuery(guildId));
@@ -55,7 +58,7 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
     const patchReward = (index: number, data: Partial<LevelUpSettings['rewards'][number]>) =>
         setDraft((old) => ({ ...old, rewards: old.rewards.map((reward, i) => (i === index ? { ...reward, ...data } : reward)) }));
 
-    useUnsavedChangesGuard(dirty, { title: 'ทิ้งการตั้งค่าเลเวลอัปที่ยังไม่บันทึก?', destructive: true });
+    useUnsavedChangesGuard(dirty, { title: tr('levels.discardUnsavedLevelUpSettings'), destructive: true });
 
     const save = useMutation({
         mutationFn: () => rankCardApi.saveLevelUp(guildId, draft),
@@ -63,15 +66,15 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
             setSaved(data);
             setDraft(data.settings);
             client.setQueryData(levelUpQuery(guildId).queryKey, data);
-            if (data.warnings.length) toast.warning('บันทึกแล้ว แต่มีคำเตือน', { description: data.warnings[0] });
-            else toast.success('บันทึกการตั้งค่าเลเวลอัปแล้ว');
+            if (data.warnings.length) toast.warning(tr('levels.savedWithWarnings'), { description: data.warnings[0] });
+            else toast.success(tr('levels.levelUpSettingsSaved'));
         },
-        onError: (err) => toast.error('บันทึกไม่สำเร็จ', { description: errorMessage(err) }),
+        onError: (err) => toast.error(tr('common.saveFailed'), { description: errorMessage(err) }),
     });
     const sync = useMutation({
         mutationFn: () => rankCardApi.syncRewards(guildId),
-        onSuccess: (data) => toast.success('เริ่มปรับยศแล้ว', { description: data.message }),
-        onError: (err) => toast.error('ปรับยศไม่สำเร็จ', { description: errorMessage(err) }),
+        onSuccess: (data) => toast.success(tr('levels.roleSyncStarted'), { description: data.message }),
+        onError: (err) => toast.error(tr('levels.roleSyncFailed'), { description: errorMessage(err) }),
     });
 
     // ตัวอย่างข้อความประกาศ — แทนค่าตัวแปรด้วยข้อมูลตัวอย่างฝั่งหน้าเว็บเลย
@@ -81,7 +84,7 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
         .map((reward) => roles.find((role) => role.id === reward.roleId)?.name)
         .filter(Boolean)
         .join(', ');
-    const sampleName = user.displayName || user.discordUsername || 'สมาชิก';
+    const sampleName = user.displayName || user.discordUsername || tr('common.members');
     const message = fillLevelUpMessage(draft.message, {
         mention: '\u0000MENTION\u0000',
         user: sampleName,
@@ -95,50 +98,56 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted-foreground">ประกาศเมื่อเลเวลขึ้นจากการแชท / ห้องเสียง / ใช้คำสั่ง · ยศรางวัลปรับตามเลเวลเสมอ (รวมตอนแอดมินแก้ XP)</p>
-                <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
-                    <Save />
-                    {save.isPending ? 'กำลังบันทึก...' : 'บันทึก'}
-                </Button>
-            </div>
+            <p className="text-sm text-muted-foreground">{tr('levels.announceLevelUpsFromChatVoice')}</p>
 
             {saved.warnings.length > 0 && (
-                <div role="alert" className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
-                    {saved.warnings.map((warning) => (
-                        <p key={warning} className="flex gap-2">
-                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                            {warning}
-                        </p>
-                    ))}
-                </div>
+                <Alert variant="warning">
+                    <AlertTriangle />
+                    <AlertDescription>
+                        {saved.warnings.map((warning) => (
+                            <p key={warning}>{warning}</p>
+                        ))}
+                    </AlertDescription>
+                </Alert>
             )}
 
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
                     <Card>
                         <CardHeader>
-                            <CardTitle>ประกาศเลเวลอัป</CardTitle>
+                            <CardTitle>{tr('levels.levelUpAnnouncements')}</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            <SwitchRow label="ประกาศเมื่อสมาชิกเลเวลขึ้น" checked={draft.announce} onChange={(announce) => patch({ announce })} />
+                            <SwitchRow label={tr('levels.announceWhenMembersLevelUp')} checked={draft.announce} onChange={(announce) => patch({ announce })} />
                             <fieldset disabled={!draft.announce} className="space-y-4 disabled:opacity-50">
-                                <Field label="ส่งที่">
-                                    <Segmented value={draft.destination} options={meta.destinations} onChange={(destination: LevelUpDestination) => patch({ destination })} />
+                                <Field label={tr('levels.sendTo')}>
+                                    <Segmented
+                                        value={draft.destination}
+                                        options={meta.destinations}
+                                        onChange={(destination: LevelUpDestination) => patch({ destination })}
+                                    />
                                 </Field>
                                 {draft.destination !== 'dm' && (
                                     <Field
-                                        label={draft.destination === 'channel' ? 'ห้องประกาศ' : 'ห้องสำรอง'}
+                                        label={draft.destination === 'channel' ? tr('levels.announcementChannel') : tr('levels.fallbackChannel')}
                                         hint={
                                             draft.destination === 'channel'
-                                                ? 'ทุกประกาศส่งเข้าห้องนี้'
-                                                : 'ใช้เมื่อบอทส่งในห้องที่คุยอยู่ไม่ได้ (ไม่มีสิทธิ์ / เลเวลขึ้นจากห้องเสียง) — ไม่เลือก = ข้ามประกาศนั้น'
+                                                ? tr('levels.everyAnnouncementGoesToThisChannel')
+                                                : tr('levels.usedWhenTheBotCantPost')
                                         }
                                     >
-                                        <ChannelSelect channels={channels} value={draft.channelId} onChange={(channelId) => patch({ channelId })} noneLabel="ไม่เลือก" />
+                                        <ChannelSelect
+                                            channels={channels}
+                                            value={draft.channelId}
+                                            onChange={(channelId) => patch({ channelId })}
+                                            noneLabel={tr('levels.none')}
+                                        />
                                     </Field>
                                 )}
-                                <Field label="ข้อความ" hint={`${draft.message.length}/${meta.limits.maxMessageLength} ตัวอักษร · เว้นว่าง = ส่งแค่การ์ด`}>
+                                <Field
+                                    label={tr('common.messages')}
+                                    hint={tr('levels.charactersEmptySendOnlyTheCard', { 0: draft.message.length, 1: meta.limits.maxMessageLength })}
+                                >
                                     <Textarea
                                         ref={messageRef}
                                         rows={3}
@@ -155,20 +164,20 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                                         }}
                                     />
                                 </Field>
-                                <SwitchRow label="แนบการ์ดเลเวลอัปเป็นรูป (ใช้ธีมการ์ดของสมาชิกคนนั้น)" checked={draft.showCard} onChange={(showCard) => patch({ showCard })} />
+                                <SwitchRow label={tr('levels.attachTheLevelUpCardAs')} checked={draft.showCard} onChange={(showCard) => patch({ showCard })} />
                             </fieldset>
                         </CardContent>
                     </Card>
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>ยศรางวัลตามเลเวล</CardTitle>
-                            <CardDescription>บอทจัดการเฉพาะยศในรายการนี้ — ยศต้องอยู่ต่ำกว่ายศของบอท และบอทต้องมีสิทธิ์ Manage Roles</CardDescription>
+                            <CardTitle>{tr('levels.rewardRolesByLevel')}</CardTitle>
+                            <CardDescription>{tr('levels.theBotOnlyManagesRolesIn')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {draft.rewards.map((reward, index) => (
                                 <div key={index} className="flex items-end gap-2">
-                                    <Field label={index === 0 ? 'เลเวล' : undefined} className="w-24 shrink-0">
+                                    <Field label={index === 0 ? tr('levels.level') : undefined} className="w-24 shrink-0">
                                         <Input
                                             type="number"
                                             min={1}
@@ -177,21 +186,21 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                                             onChange={(e) => patchReward(index, { level: e.target.valueAsNumber })}
                                         />
                                     </Field>
-                                    <Field label={index === 0 ? 'ยศที่ได้' : undefined} className="min-w-0 flex-1">
-                                        <select className={selectClass} value={reward.roleId} onChange={(e) => patchReward(index, { roleId: e.target.value })}>
-                                            <option value="">— เลือกยศ —</option>
+                                    <Field label={index === 0 ? tr('levels.roleGiven') : undefined} className="min-w-0 flex-1">
+                                        <NativeSelect className="w-full" value={reward.roleId} onChange={(e) => patchReward(index, { roleId: e.target.value })}>
+                                            <option value="">{tr('levels.pickARole')}</option>
                                             {roles.map((role) => (
                                                 <option key={role.id} value={role.id} disabled={role.id !== reward.roleId && usedRoles.has(role.id)}>
                                                     {role.name}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </NativeSelect>
                                     </Field>
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        aria-label="ลบยศรางวัลนี้"
+                                        aria-label={tr('levels.removeThisRewardRole')}
                                         onClick={() => setDraft((old) => ({ ...old, rewards: old.rewards.filter((_, i) => i !== index) }))}
                                     >
                                         <Trash2 />
@@ -207,34 +216,38 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                                 }
                             >
                                 <Plus />
-                                เพิ่มยศรางวัล
+
+                                {tr('levels.addRewardRole')}
                             </Button>
-                            {draft.rewards.some((reward) => !reward.roleId) && <p className="text-xs text-amber-500">แถวที่ยังไม่เลือกยศจะถูกตัดทิ้งตอนบันทึก</p>}
-                            <Field label="เมื่อได้ยศของเลเวลที่สูงขึ้น">
+                            {draft.rewards.some((reward) => !reward.roleId) && (
+                                <p className="text-xs text-warning">{tr('levels.rowsWithoutARoleAreDropped')}</p>
+                            )}
+                            <Field label={tr('levels.whenReachingAHigherLevelsRole')}>
                                 <Segmented
                                     value={draft.stackRewards ? 'stack' : 'replace'}
-                                    options={{ stack: 'เก็บยศเดิมไว้ด้วย', replace: 'เหลือแค่ยศสูงสุด' }}
+                                    options={{ stack: tr('levels.keepPreviousRolesToo'), replace: tr('levels.keepOnlyTheHighestRole') }}
                                     onChange={(value) => patch({ stackRewards: value === 'stack' })}
                                 />
                             </Field>
                             <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
-                                <p className="flex-1 text-sm text-muted-foreground">สมาชิกที่เลเวลถึงอยู่แล้วก่อนตั้งยศรางวัล จะได้ยศตอนเลเวลขึ้นครั้งถัดไป หรือกดปุ่มนี้เพื่อให้ทุกคนตอนนี้เลย</p>
+                                <p className="flex-1 text-sm text-muted-foreground">{tr('levels.membersWhoAlreadyReachedALevel')}</p>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     disabled={dirty || sync.isPending || !saved.settings.rewards.length}
-                                    title={dirty ? 'บันทึกการตั้งค่าก่อน' : undefined}
+                                    title={dirty ? tr('levels.saveSettingsFirst') : undefined}
                                     onClick={async () => {
                                         const ok = await confirm({
-                                            title: 'ปรับยศรางวัลให้สมาชิกที่มี XP ทุกคน?',
-                                            description: 'บอทจะเพิ่ม/ถอนยศในรายการรางวัลให้ตรงกับเลเวลปัจจุบันของทุกคน (ทำงานเบื้องหลัง อาจใช้เวลาหลายนาทีถ้าสมาชิกเยอะ)',
-                                            confirmText: 'เริ่มปรับยศ',
+                                            title: tr('levels.syncRewardRolesForEveryMember'),
+                                            description: tr('levels.theBotAddsRemovesRewardRoles'),
+                                            confirmText: tr('levels.startSync'),
                                         });
                                         if (ok) sync.mutate();
                                     }}
                                 >
                                     <RefreshCw className={sync.isPending ? 'animate-spin' : undefined} />
-                                    ใช้กับสมาชิกเดิม
+
+                                    {tr('levels.applyToExistingMembers')}
                                 </Button>
                             </div>
                         </CardContent>
@@ -246,7 +259,9 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                         <RankPreview
                             queryKey={[...rankCardKey(guildId), 'level-up']}
                             input={{ rewards: draft.rewards, theme }}
-                            fetcher={(input, signal) => rankCardApi.preview(guildId, { kind: 'levelup', theme: input.theme, levelUp: { ...draft, rewards: input.rewards } }, signal)}
+                            fetcher={(input, signal) =>
+                                rankCardApi.preview(guildId, { kind: 'levelup', theme: input.theme, levelUp: { ...draft, rewards: input.rewards } }, signal)
+                            }
                             kind="levelup"
                             kinds={['levelup']}
                             onKind={() => {}}
@@ -255,14 +270,17 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                         </RankPreview>
                     ) : (
                         <DiscordMessage>
-                            {message ? <div className="discord-md" dangerouslySetInnerHTML={{ __html: messageHtml }} /> : <p className="text-sm text-[#949ba4]">(ไม่มีข้อความและไม่แนบการ์ด — จะไม่ส่งอะไร)</p>}
+                            {message ? (
+                                <div className="discord-md" dangerouslySetInnerHTML={{ __html: messageHtml }} />
+                            ) : (
+                                <p className="text-sm text-[#949ba4]">{tr('levels.noMessageAndNoCardNothing')}</p>
+                            )}
                         </DiscordMessage>
                     )}
-                    <p className="mt-2 text-xs text-muted-foreground">
-                        ตัวอย่างใช้ธีมของเซิร์ฟเวอร์ — ตอนส่งจริงการ์ดใช้แบบที่สมาชิกคนนั้นแต่งไว้ · ตัวอย่างแสดงยศรางวัลของเลเวลแรกในรายการ
-                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">{tr('levels.thePreviewUsesTheServerTheme')}</p>
                 </div>
             </div>
+            <SaveBar dirty={dirty} saving={save.isPending} onSave={() => save.mutate()} onReset={() => setDraft(saved.settings)} />
         </div>
     );
 }

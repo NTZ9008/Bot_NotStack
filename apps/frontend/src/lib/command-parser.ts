@@ -1,3 +1,4 @@
+import { tr, dateLocale, byLang } from './i18n';
 // ==========================================
 // ⌨️ แปลงข้อความที่พิมพ์ในช่อง ⌘K เป็นคำสั่ง (ไทย / อังกฤษ)
 //   ให้ xp @boat 500 · เพิ่ม XP boat 1.5k เพราะช่วยงาน · give 500 xp to boat · xp boat -200
@@ -58,12 +59,12 @@ export function cleanTarget(raw: string): string {
     return raw.trim().replace(/^@+/, '').trim();
 }
 
-export const XP_ACTION_LABEL: Record<XpCommandAction, string> = {
-    add: 'ให้',
-    subtract: 'หัก',
-    set: 'ตั้ง',
-    reset: 'รีเซ็ต',
-};
+export const XP_ACTION_LABEL = byLang((): Record<XpCommandAction, string> => ({
+    add: tr('common.give'),
+    subtract: tr('common.take'),
+    set: tr('common.set'),
+    reset: tr('common.reset'),
+}));
 
 interface XpDraft {
     hasXpWord: boolean;
@@ -162,19 +163,19 @@ export function commandGuide(input: string): CommandGuide | null {
 
     if (LOG_START_RE.test(text)) {
         return {
-            title: 'ค้นหาในประวัติเซิร์ฟเวอร์',
-            next: 'พิมพ์คำที่จะค้น เช่น ชื่อสมาชิก ชื่อห้อง หรือ “ห้องเสียง”',
+            title: tr('common.searchServerHistory'),
+            next: tr('common.typeASearchTermEG'),
             example: 'log boat',
-            steps: [{ label: 'คำค้น' }],
+            steps: [{ label: tr('common.searchTerm') }],
         };
     }
 
     if (text === '@') {
         return {
-            title: 'ค้นหาสมาชิก',
-            next: 'พิมพ์ชื่อหรือ username ต่อจาก @ แล้วเลือกสมาชิก เพื่อดูสิ่งที่ทำได้ (ให้ XP, ดูอันดับ, ดูกิจกรรม)',
+            title: tr('common.findMember'),
+            next: tr('common.typeANameOrUsernameAfter'),
             example: '@boat',
-            steps: [{ label: 'ชื่อสมาชิก' }],
+            steps: [{ label: tr('common.member') }],
         };
     }
 
@@ -185,31 +186,31 @@ export function commandGuide(input: string): CommandGuide | null {
     const action = draft.action;
     const needsAmount = action !== 'reset';
     const steps: CommandGuideStep[] = [
-        { label: 'ทำอะไร', value: action ? XP_ACTION_LABEL[action] : undefined },
-        { label: 'สมาชิก', value: draft.target ? `@${draft.target}` : undefined },
-        ...(needsAmount ? [{ label: 'จำนวน XP', value: draft.amount ? draft.amount.value.toLocaleString('th-TH') : undefined }] : []),
-        { label: 'เหตุผล', value: draft.reason, optional: true },
+        { label: tr('common.action'), value: action ? XP_ACTION_LABEL()[action] : undefined },
+        { label: tr('common.members'), value: draft.target ? `@${draft.target}` : undefined },
+        ...(needsAmount ? [{ label: tr('common.xpAmount'), value: draft.amount ? draft.amount.value.toLocaleString(dateLocale()) : undefined }] : []),
+        { label: tr('common.reason'), value: draft.reason, optional: true },
     ];
 
     let next: string | null = null;
-    if (!action) next = 'เริ่มด้วยคำสั่ง ให้ / หัก / ตั้ง / รีเซ็ต';
-    else if (!draft.target) next = 'พิมพ์ชื่อสมาชิกหลัง @ (หรือวาง User ID)';
-    else if (needsAmount && !draft.amount) next = 'พิมพ์จำนวน XP เช่น 500 หรือ 1.5k';
-    else if (!draft.reason) next = 'ใส่เหตุผลได้ด้วยคำว่า “เพราะ…” (ไม่บังคับ) แล้วเลือกสมาชิกด้านล่าง';
+    if (!action) next = tr('common.startWithGiveTakeSetReset');
+    else if (!draft.target) next = tr('common.typeTheMemberNameAfterOr');
+    else if (needsAmount && !draft.amount) next = tr('common.typeAnXpAmountEG');
+    else if (!draft.reason) next = tr('common.addAReasonWithBecauseOptional');
 
-    const verb = action ? XP_ACTION_LABEL[action] : 'ให้';
+    const verb = action ? XP_ACTION_LABEL()[action] : tr('common.give');
     return {
-        title: action === 'reset' ? 'รีเซ็ต XP ของสมาชิก' : `${verb} XP สมาชิก`,
+        title: action === 'reset' ? tr('common.resetMemberXp') : tr('common.memberXp', { 0: verb }),
         next,
-        example: action === 'reset' ? 'รีเซ็ต xp @boat เพราะเริ่มฤดูกาลใหม่' : `${verb} xp @boat 500 เพราะช่วยตอบคำถาม`,
+        example: action === 'reset' ? tr('common.resetXpBoatBecauseANew') : tr('common.xpBoat500BecauseTheyAnswered', { 0: verb }),
         steps,
     };
 }
 
 // "ให้ 500 XP" / "รีเซ็ต XP"
 export function describeXpCommand(action: XpCommandAction, amount: number): string {
-    if (action === 'reset') return 'รีเซ็ต XP';
-    return `${XP_ACTION_LABEL[action]} ${amount.toLocaleString('th-TH')} XP`;
+    if (action === 'reset') return tr('common.resetXp');
+    return `${XP_ACTION_LABEL()[action]} ${amount.toLocaleString(dateLocale())} XP`;
 }
 
 // XP หลังทำคำสั่ง (ใช้แสดงตัวอย่างก่อนยืนยัน — ค่าจริงคำนวณที่ backend)

@@ -1,7 +1,8 @@
-import { CUSTOM_SUMMARY_MODULES, type CustomSummaryRequestInput } from '@notstack/shared';
+import { CUSTOM_SUMMARY_MODULES, filterActiveSummaryModules, type CustomSummaryModule, type CustomSummaryRequestInput, type PluginId } from '@notstack/shared';
+import { useT, tr } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Clock, Layers3, Sparkles } from 'lucide-react';
+import { Clock, Layers3, Sparkles } from '@/components/icons';
 import { useCallback, useMemo, useState } from 'react';
 import { customSummaryChannelsQuery, fetchCustomSummary } from '@/api/custom-summary';
 import { PageHeader } from '@/components/page-header';
@@ -18,20 +19,20 @@ import { useAuth } from '@/hooks/use-auth';
 import { useGuild, useGuildId } from '@/hooks/use-guild';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/custom-summary')({
-    loader: ({ context, params }) =>
-        context.queryClient.ensureQueryData(customSummaryChannelsQuery(params.guildId)).catch(() => undefined),
+    loader: ({ context, params }) => context.queryClient.ensureQueryData(customSummaryChannelsQuery(params.guildId)).catch(() => undefined),
     component: CustomLogSummaryPage,
 });
 
-function createDefaultDraft(): { draft: CustomSummaryDraftFilter; payload: CustomSummaryRequestInput } {
+function createDefaultDraft(installedPlugins?: readonly PluginId[]): { draft: CustomSummaryDraftFilter; payload: CustomSummaryRequestInput } {
     const { fromInput, toInput, fromIso, toIso } = bangkokPresetInputs(24 * 7);
+    const defaultModules = filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, installedPlugins);
     const draft: CustomSummaryDraftFilter = {
         preset: '7d',
         fromInput,
         toInput,
         interval: 'auto',
         channelIds: [],
-        modules: [...CUSTOM_SUMMARY_MODULES],
+        modules: defaultModules,
         userId: null,
         userQuery: '',
         selectedUserLabel: null,
@@ -42,7 +43,7 @@ function createDefaultDraft(): { draft: CustomSummaryDraftFilter; payload: Custo
         to: toIso,
         interval: 'auto',
         channelIds: [],
-        modules: [...CUSTOM_SUMMARY_MODULES],
+        modules: defaultModules,
         includeBots: false,
         includeDetailedLogs: true,
         detailedLogLimit: 200,
@@ -55,28 +56,29 @@ function CustomSummaryLoadingSkeleton() {
         <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {[0, 1, 2, 3].map((idx) => (
-                    <div key={idx} className="rounded-xl border border-[#1e2638] bg-[#111625] p-5">
-                        <Skeleton className="h-4 w-32 bg-slate-800" />
-                        <Skeleton className="mt-3 h-9 w-28 bg-slate-800" />
-                        <Skeleton className="mt-3 h-3 w-44 bg-slate-800" />
+                    <div key={idx} className="rounded-xl border border-border bg-card p-5">
+                        <Skeleton className="h-4 w-32 bg-muted" />
+                        <Skeleton className="mt-3 h-9 w-28 bg-muted" />
+                        <Skeleton className="mt-3 h-3 w-44 bg-muted" />
                     </div>
                 ))}
             </div>
-            <div className="rounded-xl border border-[#1e2638] bg-[#111625] p-5">
-                <Skeleton className="h-5 w-52 bg-slate-800" />
-                <Skeleton className="mt-4 h-[260px] w-full bg-slate-800/70" />
+            <div className="rounded-xl border border-border bg-card p-5">
+                <Skeleton className="h-5 w-52 bg-muted" />
+                <Skeleton className="mt-4 h-[260px] w-full bg-muted/70" />
             </div>
         </div>
     );
 }
 
 function CustomLogSummaryPage() {
+    const t = useT();
     const guildId = useGuildId();
     const guild = useGuild();
     const { user } = useAuth();
-    const adminName = user.displayName || user.username || 'ผู้ดูแลระบบ';
+    const adminName = user.displayName || user.username || tr('customSummary.systemAdmin');
 
-    const initial = useMemo(() => createDefaultDraft(), []);
+    const initial = useMemo(() => createDefaultDraft(guild.installedPlugins), [guild.installedPlugins]);
     const [draft, setDraft] = useState<CustomSummaryDraftFilter>(initial.draft);
     const [appliedQuery, setAppliedQuery] = useState<{ payload: CustomSummaryRequestInput; nonce: number }>({
         payload: initial.payload,
@@ -85,15 +87,6 @@ function CustomLogSummaryPage() {
     const [pdfOpen, setPdfOpen] = useState(false);
 
     const { data: channels = [], isLoading: channelsLoading } = useQuery(customSummaryChannelsQuery(guildId));
-
-    const validationError = useMemo(() => {
-        const fromDate = fromBangkokInput(draft.fromInput);
-        const toDate = fromBangkokInput(draft.toInput);
-        if (!fromDate || !toDate) return 'กรุณาระบุวัน-เวลาเริ่มต้นและสิ้นสุดให้ครบถ้วน';
-        if (fromDate.getTime() > toDate.getTime()) return 'วันเวลาเริ่มต้นต้องไม่มากกว่าวันเวลาสิ้นสุด';
-        if (draft.modules.length === 0) return 'กรุณาเลือกประเภทกิจกรรมอย่างน้อย 1 รายการ';
-        return null;
-    }, [draft.fromInput, draft.toInput, draft.modules.length]);
 
     const {
         data: summary,
@@ -104,6 +97,22 @@ function CustomLogSummaryPage() {
         queryKey: ['guilds', guildId, 'custom-summary', 'report', appliedQuery.payload, appliedQuery.nonce],
         queryFn: ({ signal }) => fetchCustomSummary(guildId, appliedQuery.payload, signal),
     });
+
+    const installedPlugins = useMemo(() => summary?.installedPlugins ?? guild.installedPlugins ?? [], [summary?.installedPlugins, guild.installedPlugins]);
+    const selectedActiveModules = useMemo(() => filterActiveSummaryModules(draft.modules, installedPlugins), [draft.modules, installedPlugins]);
+    const anySummaryPluginInstalled = useMemo(
+        () => installedPlugins.some((id) => id === 'github-pr' || id === 'grafana-alert' || id === 'jira-card'),
+        [installedPlugins],
+    );
+
+    const validationError = useMemo(() => {
+        const fromDate = fromBangkokInput(draft.fromInput);
+        const toDate = fromBangkokInput(draft.toInput);
+        if (!fromDate || !toDate) return tr('customSummary.pleaseFillInBothTheStart');
+        if (fromDate.getTime() > toDate.getTime()) return tr('customSummary.theStartCantBeAfterThe');
+        if (selectedActiveModules.length === 0) return tr('customSummary.pleasePickAtLeast1Activity');
+        return null;
+    }, [draft.fromInput, draft.toInput, selectedActiveModules.length]);
 
     const handleSelectPreset = useCallback((preset: DatePresetKey, hours?: number) => {
         if (preset === 'custom' || !hours) {
@@ -119,10 +128,10 @@ function CustomLogSummaryPage() {
     }, []);
 
     const handleReset = useCallback(() => {
-        const next = createDefaultDraft();
+        const next = createDefaultDraft(installedPlugins);
         setDraft(next.draft);
         setAppliedQuery((prev) => ({ payload: next.payload, nonce: prev.nonce + 1 }));
-    }, []);
+    }, [installedPlugins]);
 
     const handleRunSummary = useCallback(() => {
         if (validationError) return;
@@ -151,7 +160,7 @@ function CustomLogSummaryPage() {
             to: toDate.toISOString(),
             interval: draft.interval,
             channelIds: draft.channelIds,
-            modules: draft.modules,
+            modules: selectedActiveModules,
             ...(draft.userId ? { userId: draft.userId } : {}),
             ...(!draft.userId && draft.userQuery.trim() ? { userQuery: draft.userQuery.trim() } : {}),
             includeBots: draft.includeBots,
@@ -160,80 +169,87 @@ function CustomLogSummaryPage() {
         };
 
         setAppliedQuery((prev) => ({ payload, nonce: prev.nonce + 1 }));
-    }, [draft, validationError]);
+    }, [draft, selectedActiveModules, validationError]);
 
     return (
         <>
             <PageHeader
                 help="customSummary"
-                title="สร้างรายงานสรุป"
-                description={`สรุปสถิติห้องเสียง ข้อความ GitHub PR และ DevOps แบบกำหนดเงื่อนไขได้เองสำหรับ ${guild.name}`}
+                title={tr('common.summaryReport')}
+                description={t(anySummaryPluginInstalled ? 'customSummary.customVoiceMessageGithubPrAnd' : 'customSummary.pageDescriptionCore', {
+                    name: guild.name,
+                })}
             />
 
-            <div className="space-y-5 rounded-2xl border border-[#1e2638] bg-[#0b0e17] p-4 sm:p-5">
-                <FilterBuilder
-                    guildId={guildId}
-                    draft={draft}
-                    channels={channels}
-                    channelsLoading={channelsLoading}
-                    validationError={validationError}
-                    isProcessing={isFetching}
-                    hasSummary={Boolean(summary)}
-                    onSelectPreset={handleSelectPreset}
-                    onUpdate={handleUpdateDraft}
-                    onReset={handleReset}
-                    onRunSummary={handleRunSummary}
-                    onOpenPdfModal={() => setPdfOpen(true)}
-                />
+            <FilterBuilder
+                guildId={guildId}
+                draft={draft}
+                channels={channels}
+                channelsLoading={channelsLoading}
+                installedPlugins={installedPlugins}
+                validationError={validationError}
+                isProcessing={isFetching}
+                hasSummary={Boolean(summary)}
+                onSelectPreset={handleSelectPreset}
+                onUpdate={handleUpdateDraft}
+                onReset={handleReset}
+                onRunSummary={handleRunSummary}
+                onOpenPdfModal={() => setPdfOpen(true)}
+            />
 
-                {error ? (
-                    <ErrorState error={error} title="ประมวลผลสรุปล็อกไม่สำเร็จ" />
-                ) : isLoading || !summary ? (
-                    <CustomSummaryLoadingSkeleton />
-                ) : (
-                    <div className="space-y-5">
-                        {/* แถบสถานะผลลัพธ์ที่ประมวลผลล่าสุด */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1e2638] bg-[#111625]/90 px-4 py-2.5 text-xs">
-                            <div className="flex flex-wrap items-center gap-2 text-slate-300">
-                                <Sparkles className="size-4 text-indigo-400" />
-                                <span className="font-medium text-slate-100">{summary.guild.name}</span>
-                                <span className="text-slate-500">•</span>
-                                <span>
-                                    {formatBangkokDateTime(summary.range.from)} — {formatBangkokDateTime(summary.range.to)}
-                                </span>
-                                <Badge variant="outline" className="border-[#1e2638] bg-[#0b0e17] text-[11px] text-indigo-300">
-                                    <Layers3 className="mr-1 size-3" />
-                                    {summary.filters.selectedChannels.length === 0
-                                        ? `ทุกห้อง (${summary.availableChannels.length} ห้อง)`
-                                        : `${summary.filters.selectedChannels.length} ห้องที่เลือก`}
-                                </Badge>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                                <Clock className="size-3.5" />
-                                <span>ประมวลผลล่าสุด: {formatBangkokDateTime(summary.generatedAt)}</span>
-                            </div>
+            {error ? (
+                <ErrorState error={error} title={tr('customSummary.failedToRunTheLogSummary')} />
+            ) : isLoading || !summary ? (
+                <CustomSummaryLoadingSkeleton />
+            ) : (
+                <div className="space-y-5">
+                    {/* แถบสถานะผลลัพธ์ที่ประมวลผลล่าสุด */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                            <Sparkles className="size-4 text-highlight" />
+                            <span className="font-medium text-foreground">{summary.guild.name}</span>
+                            <span className="text-muted-foreground">•</span>
+                            <span>
+                                {formatBangkokDateTime(summary.range.from)} — {formatBangkokDateTime(summary.range.to)}
+                            </span>
+                            <Badge variant="outline" className="border-border bg-background text-[11px] text-highlight">
+                                <Layers3 className="mr-1 size-3" />
+                                {summary.filters.selectedChannels.length === 0
+                                    ? tr('customSummary.allChannels2', { 0: summary.availableChannels.length })
+                                    : tr('customSummary.selectedChannels', { 0: summary.filters.selectedChannels.length })}
+                            </Badge>
                         </div>
-
-                        <SummaryKpis summary={summary} />
-                        <SummaryCharts summary={summary} />
-                        <SummaryTables summary={summary} />
-
-                        <PdfExportModal
-                            open={pdfOpen}
-                            onOpenChange={setPdfOpen}
-                            guildId={guildId}
-                            adminName={adminName}
-                            summary={summary}
-                            queryPayload={{
-                                ...appliedQuery.payload,
-                                title: `รายงานสรุปกิจกรรมเซิร์ฟเวอร์ ${summary.guild.name}`,
-                                theme: 'dark',
-                                detailMode: 'executive',
-                            }}
-                        />
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Clock className="size-3.5" />
+                            <span>
+                                {tr('customSummary.lastRun')} {formatBangkokDateTime(summary.generatedAt)}
+                            </span>
+                        </div>
                     </div>
-                )}
-            </div>
+
+                    <SummaryKpis summary={summary} installedPlugins={installedPlugins} />
+                    <SummaryCharts summary={summary} installedPlugins={installedPlugins} />
+                    <SummaryTables summary={summary} installedPlugins={installedPlugins} />
+
+                    <PdfExportModal
+                        open={pdfOpen}
+                        onOpenChange={setPdfOpen}
+                        guildId={guildId}
+                        adminName={adminName}
+                        summary={summary}
+                        queryPayload={{
+                            ...appliedQuery.payload,
+                            modules: filterActiveSummaryModules(
+                                (appliedQuery.payload.modules ?? selectedActiveModules).filter((m): m is CustomSummaryModule => m !== 'devopsOther'),
+                                installedPlugins,
+                            ),
+                            title: tr('customSummary.serverActivitySummaryFor', { 0: summary.guild.name }),
+                            theme: 'dark',
+                            detailMode: 'executive',
+                        }}
+                    />
+                </div>
+            )}
         </>
     );
 }

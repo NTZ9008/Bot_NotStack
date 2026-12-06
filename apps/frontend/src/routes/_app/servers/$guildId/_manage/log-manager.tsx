@@ -1,14 +1,14 @@
+import { tr } from '../../../../../lib/i18n';
 import { DEFAULT_LOG_APPEARANCE } from '@notstack/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
 import { logSettingsApi, logSettingsQuery } from '@/api/bot';
+import { FeatureSwitch } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
 import { LogManagerBodySkeleton } from '@/components/skeleton/editor-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppearanceEditor } from '@/features/log-manager/appearance-editor';
 import { EventsTab } from '@/features/log-manager/events-tab';
@@ -40,7 +40,7 @@ function LogManagerPage() {
         mutationFn: (enabled: boolean) => logSettingsApi.toggleSystem(guildId, enabled),
         onSuccess: ({ systemEnabled }) => {
             cache.patch((d) => ({ ...d, systemEnabled }));
-            savedToast(systemEnabled ? 'เปิดระบบ Log แล้ว' : 'ปิดระบบ Log แล้ว');
+            savedToast(systemEnabled ? tr('logManager.logSystemEnabled') : tr('logManager.logSystemDisabled'));
         },
         onError: failedToast,
     });
@@ -52,54 +52,54 @@ function LogManagerPage() {
         <>
             <PageHeader
                 help="logManager"
-                title="ตั้งค่าบันทึกเหตุการณ์"
-                description="ติดตามเหตุการณ์สำคัญ ออกแบบข้อความให้อ่านง่าย และเลือกห้องรับแจ้งเตือน"
+                title={tr('common.eventLogSettings')}
+                description={tr('logManager.trackImportantEventsDesignReadableMessages')}
                 actions={
                     data && (
-                        <Label className="flex items-center gap-3 rounded-lg border px-3 py-2">
-                            ระบบ Log ทั้งหมด
-                            <Switch
-                                disabled={toggleSystem.isPending}
-                                checked={data.systemEnabled}
-                                onCheckedChange={(enabled) => toggleSystem.mutate(enabled)}
-                            />
-                        </Label>
+                        <FeatureSwitch
+                            label={tr('logManager.wholeLogSystem')}
+                            disabled={toggleSystem.isPending}
+                            checked={data.systemEnabled}
+                            onCheckedChange={(enabled) => toggleSystem.mutate(enabled)}
+                        />
                     )
                 }
             />
             {isLoading ? (
                 <LogManagerBodySkeleton />
             ) : error ? (
-                <ErrorState error={error} title="โหลดการตั้งค่า Log ไม่สำเร็จ" />
+                <ErrorState error={error} title={tr('logManager.failedToLoadLogSettings')} />
             ) : (
                 data && (
                     <>
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <Badge variant={data.systemEnabled ? 'secondary' : 'outline'}>{data.systemEnabled ? 'ระบบเปิดอยู่' : 'หยุดส่ง Log ชั่วคราว'}</Badge>
+                            <Badge variant={data.systemEnabled ? 'secondary' : 'outline'}>
+                                {data.systemEnabled ? tr('logManager.systemOn') : tr('logManager.logSendingPaused')}
+                            </Badge>
                             <span className="text-muted-foreground">
-                                พร้อมส่ง {ready} / {data.events.length} ประเภท
+                                {tr('logManager.readyToSend')} {ready} / {data.events.length} {tr('common.type')}
                             </span>
                             {unconfigured > 0 && (
-                                <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
-                                    รอเลือกห้อง {unconfigured} ประเภท
+                                <Badge variant="outline" className="text-warning">
+                                    {tr('logManager.waitingForAChannel')} {unconfigured} {tr('common.type')}
                                 </Badge>
                             )}
                         </div>
                         {!data.systemEnabled && (
                             <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-                                ระบบหยุดส่ง embed เข้า Discord อยู่ คุณยังแก้ไขการตั้งค่าได้ ส่วนการบันทึก Activity ขึ้นอยู่กับค่าที่เลือกในแท็บตัวกรอง
+                                {tr('logManager.theSystemHasStoppedPostingEmbeds')}
                             </p>
                         )}
                         <Tabs defaultValue="events" className="gap-5">
                             <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
                                 <TabsTrigger value="events" className="px-4 py-2">
-                                    เหตุการณ์และห้อง
+                                    {tr('logManager.eventsChannels')}
                                 </TabsTrigger>
                                 <TabsTrigger value="appearance" className="px-4 py-2">
-                                    รูปแบบข้อความ
+                                    {tr('logManager.messageFormat')}
                                 </TabsTrigger>
                                 <TabsTrigger value="filters" className="px-4 py-2">
-                                    ตัวกรอง
+                                    {tr('logManager.filters')}
                                 </TabsTrigger>
                             </TabsList>
                             <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">

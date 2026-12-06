@@ -1,17 +1,23 @@
+import { tr, byLang } from '../../lib/i18n';
 import { PAGE_GUIDES, type PageGuideKey } from '../../lib/page-guides';
-import type { GuildSummary } from '@notstack/shared';
+import type { GuildSummary, PluginId } from '@notstack/shared';
+// import ตรงจาก lucide (ไม่ผ่าน alias @/) เพราะ tests/frontend-lib.test.cjs โหลดไฟล์นี้ด้วย Node
 import type { LucideIcon } from 'lucide-react';
 import {
+    Blocks,
     CircleUser,
     CloudSun,
     Bot,
     Activity,
+    CalendarClock,
     Coins,
     FileSpreadsheet,
     FileText,
     GitPullRequest,
     Headphones,
+    HeartPulse,
     History,
+    LifeBuoy,
     LineChart,
     Lock,
     Mic,
@@ -20,6 +26,7 @@ import {
     Server,
     Settings,
     ShieldCheck,
+    Sparkles,
     Ticket,
     Trophy,
     UserPlus,
@@ -38,6 +45,8 @@ export interface NavItem {
     // หน้าของเซิร์ฟเวอร์: ต้องมีสิทธิ์ระดับไหน (ไม่ระบุ = หน้าส่วนกลาง)
     guild?: 'manage' | 'view';
     adminOnly?: boolean;
+    // แสดงเมนูเฉพาะเมื่อเซิร์ฟเวอร์ติดตั้งปลั๊กอินนี้แล้ว
+    pluginId?: PluginId;
 }
 
 export interface NavGroup {
@@ -46,13 +55,13 @@ export interface NavGroup {
 }
 
 // หน้าของเซิร์ฟเวอร์ที่กำลังเลือก
-const GUILD_GROUPS: NavGroup[] = [
+const GUILD_GROUPS = byLang((): NavGroup[] => [
     {
-        label: 'ภาพรวม',
+        label: tr('layout.overview'),
         items: [
             {
                 to: '/servers/$guildId/overview',
-                label: PAGE_GUIDES.overview.title,
+                label: PAGE_GUIDES().overview.title,
                 guide: 'overview',
                 icon: LineChart,
                 guild: 'manage',
@@ -61,11 +70,11 @@ const GUILD_GROUPS: NavGroup[] = [
         ],
     },
     {
-        label: 'ตั้งค่าพื้นฐาน',
+        label: tr('layout.basics'),
         items: [
             {
                 to: '/servers/$guildId/config',
-                label: PAGE_GUIDES.config.title,
+                label: PAGE_GUIDES().config.title,
                 guide: 'config',
                 icon: Settings,
                 guild: 'manage',
@@ -73,7 +82,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/ai',
-                label: 'ตั้งค่า AI Chat',
+                label: tr('common.aiChatSettings'),
                 guide: 'config',
                 icon: Bot,
                 guild: 'manage',
@@ -82,11 +91,11 @@ const GUILD_GROUPS: NavGroup[] = [
         ],
     },
     {
-        label: 'สื่อสารกับสมาชิก',
+        label: tr('layout.membersMessages'),
         items: [
             {
                 to: '/servers/$guildId/news',
-                label: PAGE_GUIDES.news.title,
+                label: PAGE_GUIDES().news.title,
                 guide: 'news',
                 icon: Newspaper,
                 guild: 'manage',
@@ -94,15 +103,15 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/welcome',
-                label: PAGE_GUIDES.welcome.title,
+                label: PAGE_GUIDES().welcome.title,
                 guide: 'welcome',
                 icon: UserPlus,
                 guild: 'manage',
-                keywords: 'welcome ต้อนรับ สมาชิกใหม่ การ์ด รูปภาพ announcement ยินดีต้อนรับ card',
+                keywords: 'welcome ต้อนรับ สมาชิกใหม่ การ์ด รูปภาพ announcement ยินดีต้อนรับ card goodbye leave อำลา ออก',
             },
             {
                 to: '/servers/$guildId/weather',
-                label: PAGE_GUIDES.weather.title,
+                label: PAGE_GUIDES().weather.title,
                 guide: 'weather',
                 icon: CloudSun,
                 guild: 'manage',
@@ -111,11 +120,11 @@ const GUILD_GROUPS: NavGroup[] = [
         ],
     },
     {
-        label: 'ดูแลเซิร์ฟเวอร์',
+        label: tr('layout.moderation'),
         items: [
             {
                 to: '/servers/$guildId/room-access',
-                label: PAGE_GUIDES.roomAccess.title,
+                label: PAGE_GUIDES().roomAccess.title,
                 guide: 'roomAccess',
                 icon: Lock,
                 guild: 'manage',
@@ -123,7 +132,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/voice-guard',
-                label: PAGE_GUIDES.voiceGuard.title,
+                label: PAGE_GUIDES().voiceGuard.title,
                 guide: 'voiceGuard',
                 icon: Mic,
                 guild: 'manage',
@@ -131,7 +140,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/voice-listen',
-                label: PAGE_GUIDES.voiceListen.title,
+                label: PAGE_GUIDES().voiceListen.title,
                 guide: 'voiceListen',
                 icon: Headphones,
                 guild: 'manage',
@@ -139,52 +148,105 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/log-manager',
-                label: PAGE_GUIDES.logManager.title,
+                label: PAGE_GUIDES().logManager.title,
                 guide: 'logManager',
                 icon: FileText,
                 guild: 'manage',
                 keywords: 'log management จัดการ log ตั้งค่าล็อก event ตัวกรอง',
             },
+        ],
+    },
+    {
+        label: tr('layout.pluginsGroup'),
+        items: [
+            {
+                to: '/servers/$guildId/plugins',
+                label: PAGE_GUIDES().plugins.title,
+                guide: 'plugins',
+                icon: Blocks,
+                guild: 'manage',
+                keywords: 'plugins store manager addons install uninstall ปลั๊กอิน ติดตั้ง ส่วนเสริม',
+            },
             {
                 to: '/servers/$guildId/pr-bot',
-                label: PAGE_GUIDES.prBot.title,
+                label: PAGE_GUIDES().prBot.title,
                 guide: 'prBot',
                 icon: GitPullRequest,
                 guild: 'manage',
+                pluginId: 'github-pr',
                 keywords: 'pr bot github pull request webhook',
             },
             {
                 to: '/servers/$guildId/grafana-alerts',
-                label: PAGE_GUIDES.grafanaAlerts.title,
+                label: PAGE_GUIDES().grafanaAlerts.title,
                 guide: 'grafanaAlerts',
                 icon: Activity,
                 guild: 'manage',
+                pluginId: 'grafana-alert',
                 keywords: 'grafana alertmanager monitoring firing resolved webhook ops observability',
             },
             {
                 to: '/servers/$guildId/jira',
-                label: PAGE_GUIDES.jira.title,
+                label: PAGE_GUIDES().jira.title,
                 guide: 'jira',
                 icon: Ticket,
                 guild: 'manage',
+                pluginId: 'jira-card',
                 keywords: 'jira ticket card issue เปิดการ์ด แจ้งปัญหา bug task atlassian ห้องส่วนตัว',
             },
             {
                 to: '/servers/$guildId/funds',
-                label: PAGE_GUIDES.funds.title,
+                label: PAGE_GUIDES().funds.title,
                 guide: 'funds',
                 icon: Coins,
                 guild: 'manage',
+                pluginId: 'savings-goal',
                 keywords: 'funds money เก็บเงิน ยอดเงิน ทุน หารเงิน ค่าห้อง เป้าหมาย report รายงาน',
+            },
+            {
+                to: '/servers/$guildId/uptime',
+                label: PAGE_GUIDES().uptime.title,
+                guide: 'uptime',
+                icon: HeartPulse,
+                guild: 'manage',
+                pluginId: 'uptime-monitor',
+                keywords: 'uptime monitor status ping http https latency response health ตรวจสอบสถานะ เว็บ api',
+            },
+            {
+                to: '/servers/$guildId/reminders',
+                label: PAGE_GUIDES().reminders.title,
+                guide: 'reminders',
+                icon: CalendarClock,
+                guild: 'manage',
+                pluginId: 'scheduled-reminders',
+                keywords: 'scheduled reminders cron alarm timer schedule แจ้งเตือน นัดหมาย ตั้งเวลา เตือนความจำ รายวัน รายสัปดาห์',
+            },
+            {
+                to: '/servers/$guildId/reaction-roles',
+                label: PAGE_GUIDES().reactionRoles.title,
+                guide: 'reactionRoles',
+                icon: Sparkles,
+                guild: 'manage',
+                pluginId: 'reaction-roles',
+                keywords: 'reaction roles self role button select menu ยศ ปุ่มกด เมนูเลือก รับยศ อัตโนมัติ',
+            },
+            {
+                to: '/servers/$guildId/tickets',
+                label: PAGE_GUIDES().tickets.title,
+                guide: 'tickets',
+                icon: LifeBuoy,
+                guild: 'manage',
+                pluginId: 'ticket-system',
+                keywords: 'ticket system support helpdesk transcript claim เปิดตั๋ว แจ้งปัญหา ติดต่อทีมงาน ห้องส่วนตัว ประวัติแชท',
             },
         ],
     },
     {
-        label: 'ข้อมูล & ประวัติ',
+        label: tr('layout.dataHistory'),
         items: [
             {
                 to: '/servers/$guildId/levels',
-                label: PAGE_GUIDES.levels.title,
+                label: PAGE_GUIDES().levels.title,
                 guide: 'levels',
                 icon: Trophy,
                 guild: 'view',
@@ -192,7 +254,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/relations',
-                label: PAGE_GUIDES.relations.title,
+                label: PAGE_GUIDES().relations.title,
                 guide: 'relations',
                 icon: Waypoints,
                 guild: 'manage',
@@ -200,7 +262,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/audit-logs',
-                label: PAGE_GUIDES.audit.title,
+                label: PAGE_GUIDES().audit.title,
                 guide: 'audit',
                 icon: History,
                 guild: 'manage',
@@ -208,7 +270,7 @@ const GUILD_GROUPS: NavGroup[] = [
             },
             {
                 to: '/servers/$guildId/custom-summary',
-                label: PAGE_GUIDES.customSummary.title,
+                label: PAGE_GUIDES().customSummary.title,
                 guide: 'customSummary',
                 icon: FileSpreadsheet,
                 guild: 'manage',
@@ -216,23 +278,23 @@ const GUILD_GROUPS: NavGroup[] = [
             },
         ],
     },
-];
+]);
 
 // หน้าส่วนกลาง (ไม่ผูกกับเซิร์ฟเวอร์)
-const GLOBAL_GROUPS: NavGroup[] = [
+const GLOBAL_GROUPS = byLang((): NavGroup[] => [
     {
-        label: 'ระบบ',
+        label: tr('layout.system'),
         items: [
             {
                 to: '/servers',
-                label: PAGE_GUIDES.servers.title,
+                label: PAGE_GUIDES().servers.title,
                 guide: 'servers',
                 icon: Server,
                 keywords: 'servers guilds เซิร์ฟเวอร์ เลือกเซิร์ฟเวอร์ เชิญบอท invite',
             },
             {
                 to: '/users',
-                label: PAGE_GUIDES.users.title,
+                label: PAGE_GUIDES().users.title,
                 guide: 'users',
                 icon: Users,
                 adminOnly: true,
@@ -240,44 +302,53 @@ const GLOBAL_GROUPS: NavGroup[] = [
             },
             {
                 to: '/audit-logs',
-                label: PAGE_GUIDES.systemAudit.title,
+                label: PAGE_GUIDES().systemAudit.title,
                 guide: 'systemAudit',
                 icon: ShieldCheck,
                 adminOnly: true,
                 keywords: 'system audit ประวัติทั้งระบบ login เข้าสู่ระบบ',
             },
-            { to: '/logs', label: PAGE_GUIDES.logs.title, guide: 'logs', icon: ScrollText, adminOnly: true, keywords: 'logs ไฟล์ log ประวัติ system log แชท' },
+            {
+                to: '/logs',
+                label: PAGE_GUIDES().logs.title,
+                guide: 'logs',
+                icon: ScrollText,
+                adminOnly: true,
+                keywords: 'logs ไฟล์ log ประวัติ system log แชท',
+            },
             {
                 to: '/account',
-                label: PAGE_GUIDES.account.title,
+                label: PAGE_GUIDES().account.title,
                 guide: 'account',
                 icon: CircleUser,
                 keywords: 'my account บัญชีของฉัน โปรไฟล์ รหัสผ่าน discord',
             },
         ],
     },
-];
+]);
 
-// เมนูที่ผู้ใช้เห็น — หน้าที่ไม่มีสิทธิ์เข้าจะไม่ขึ้นทั้งในเมนูและในผลการค้นหา
-export function visibleNavGroups(isAdmin: boolean, guild: Pick<GuildSummary, 'access'> | null): NavGroup[] {
-    const groups = [...(guild ? GUILD_GROUPS : []), ...GLOBAL_GROUPS];
+// เมนูที่ผู้ใช้เห็น — หน้าที่ไม่มีสิทธิ์เข้า หรือปลั๊กอินที่ยังไม่ได้ติดตั้งจะไม่ขึ้นทั้งในเมนูและในผลการค้นหา
+export function visibleNavGroups(isAdmin: boolean, guild: Pick<GuildSummary, 'access' | 'installedPlugins'> | null): NavGroup[] {
+    const groups = [...(guild ? GUILD_GROUPS() : []), ...GLOBAL_GROUPS()];
+    const installed = guild?.installedPlugins ?? [];
     return groups
         .map((group) => ({
             ...group,
             items: group.items.filter((item) => {
                 if (item.adminOnly && !isAdmin) return false;
                 if (item.guild === 'manage' && guild?.access !== 'manage') return false;
+                if (item.pluginId && !installed.includes(item.pluginId)) return false;
                 return true;
             }),
         }))
         .filter((group) => group.items.length > 0);
 }
 
-const ALL_ITEMS = [...GUILD_GROUPS, ...GLOBAL_GROUPS].flatMap((group) => group.items);
+const ALL_ITEMS = byLang(() => [...GUILD_GROUPS(), ...GLOBAL_GROUPS()].flatMap((group) => group.items));
 
 // หน้าปัจจุบันจาก path ของ route (เช่น /servers/$guildId/config)
 export function findNavItem(routePath: string | undefined): NavItem | undefined {
     if (!routePath) return undefined;
     const path = routePath.replace(/\/$/, '') || '/';
-    return ALL_ITEMS.find((item) => item.to === path);
+    return ALL_ITEMS().find((item) => item.to === path);
 }

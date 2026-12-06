@@ -1,12 +1,15 @@
+import { tr, byLang } from '../../lib/i18n';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { RankBackgroundType, RankCardMeta, RankCardStyle, RankCardTheme, RankPreviewKind, WelcomeAsset, WelcomeCard, WelcomeMeta } from '@notstack/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, RotateCcw, Save } from 'lucide-react';
+import { Check, RotateCcw } from '@/components/icons';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { rankCardApi, rankCardKey, rankMetaQuery, rankThemeQuery } from '@/api/rank-card';
 import { assetImageUrl, welcomeAssetsQuery, welcomeCardsQuery, welcomeMetaQuery } from '@/api/welcome';
 import { ColorField } from '@/components/color-field';
 import { useConfirm } from '@/components/confirm-dialog';
+import { SaveBar } from '@/components/page-controls';
 import { Field } from '@/components/field';
 import { RankEditorSkeleton } from '@/components/skeleton/levels';
 import { ErrorState } from '@/components/states';
@@ -20,15 +23,18 @@ import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { RankPreview } from './rank-preview';
 
-export const selectClass = 'h-9 w-full rounded-md border bg-background px-3 text-sm';
-export const BACKGROUND_LABELS: Record<RankBackgroundType, string> = { color: 'สีเดียว', gradient: 'ไล่สี', image: 'รูปจากคลัง' };
-const SHOW_LABELS: Record<keyof RankCardStyle['show'], string> = {
-    rank: 'อันดับ (RANK)',
-    level: 'เลเวล (LEVEL)',
-    xpText: 'ตัวเลข XP',
+export const BACKGROUND_LABELS = byLang((): Record<RankBackgroundType, string> => ({
+    color: tr('levels.solid'),
+    gradient: tr('levels.gradient'),
+    image: tr('levels.imageFromLibrary'),
+}));
+const SHOW_LABELS = byLang((): Record<keyof RankCardStyle['show'], string> => ({
+    rank: tr('levels.rankRank'),
+    level: tr('levels.levelLevel'),
+    xpText: tr('levels.xpNumbers'),
     username: '@username',
-    serverName: 'ชื่อเซิร์ฟเวอร์',
-};
+    serverName: tr('levels.serverName'),
+}));
 
 // การ์ดเลือกแบบ (layout) — ใช้ทั้งหน้าธีมและหน้าการ์ดของฉัน
 export function LayoutPicker({ meta, value, onChange }: { meta: RankCardMeta; value: string; onChange: (layout: RankCardStyle['layout']) => void }) {
@@ -46,7 +52,10 @@ export function LayoutPicker({ meta, value, onChange }: { meta: RankCardMeta; va
                             value === layout && 'border-primary ring-2 ring-primary/40',
                         )}
                     >
-                        <span className="block w-full rounded bg-gradient-to-br from-indigo-500/40 to-violet-500/20" style={{ aspectRatio: `${size.width} / ${size.height}` }} />
+                        <span
+                            className="block w-full rounded bg-gradient-to-br from-indigo-500/40 to-violet-500/20"
+                            style={{ aspectRatio: `${size.width} / ${size.height}` }}
+                        />
                         <span className="flex items-center justify-between gap-2 font-medium">
                             {meta.layoutLabels[layout].split(' — ')[0]}
                             {value === layout && <Check className="size-4 text-primary" />}
@@ -113,7 +122,7 @@ function ThemeEditor({
         });
     const patchMembers = (data: Partial<RankCardTheme['members']>) => setDraft((old) => ({ ...old, members: { ...old.members, ...data } }));
 
-    useUnsavedChangesGuard(dirty, { title: 'ทิ้งการแก้ไขธีมการ์ดที่ยังไม่บันทึก?', destructive: true });
+    useUnsavedChangesGuard(dirty, { title: tr('levels.discardUnsavedCardThemeChanges'), destructive: true });
 
     const save = useMutation({
         mutationFn: () => rankCardApi.saveTheme(guildId, draft),
@@ -122,9 +131,9 @@ function ThemeEditor({
             setDraft(data);
             client.setQueryData(rankThemeQuery(guildId).queryKey, data);
             void client.invalidateQueries({ queryKey: [...rankCardKey(guildId), 'me'] });
-            toast.success('บันทึกธีมการ์ดแล้ว', { description: 'การ์ด /rank /leaderboard และเลเวลอัปจะใช้ธีมนี้ทันที' });
+            toast.success(tr('levels.cardThemeSaved'), { description: tr('levels.rankLeaderboardAndLevelUpCards') });
         },
-        onError: (err) => toast.error('บันทึกไม่สำเร็จ', { description: errorMessage(err) }),
+        onError: (err) => toast.error(tr('common.saveFailed'), { description: errorMessage(err) }),
     });
 
     const toggleMemberBackground = (id: number) =>
@@ -136,33 +145,14 @@ function ThemeEditor({
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted-foreground">ธีมตั้งต้นของการ์ดทุกใบในเซิร์ฟเวอร์ — สมาชิกแต่งทับได้เท่าที่เปิดให้ในหัวข้อ "สิ่งที่สมาชิกแต่งเองได้"</p>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        disabled={save.isPending}
-                        onClick={async () => {
-                            if (!(await confirm({ title: 'กลับไปใช้ธีมเริ่มต้น?', description: 'ค่าที่แก้ไว้ในหน้านี้จะถูกแทนด้วยค่าเริ่มต้น (ยังไม่บันทึกจนกว่าจะกดบันทึก)' }))) return;
-                            setDraft(meta.defaultTheme);
-                        }}
-                    >
-                        <RotateCcw />
-                        ค่าเริ่มต้น
-                    </Button>
-                    <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
-                        <Save />
-                        {save.isPending ? 'กำลังบันทึก...' : 'บันทึกธีม'}
-                    </Button>
-                </div>
-            </div>
+            <p className="text-sm text-muted-foreground">{tr('levels.theDefaultThemeForEveryCard')}</p>
 
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
                     <Card>
                         <CardHeader>
-                            <CardTitle>แบบการ์ด /rank</CardTitle>
-                            <CardDescription>ตาราง /leaderboard และการ์ดเลเวลอัปใช้สี พื้นหลัง และฟอนต์เดียวกัน</CardDescription>
+                            <CardTitle>{tr('levels.rankCardLayout')}</CardTitle>
+                            <CardDescription>{tr('levels.theLeaderboardTableAndLevelUp')}</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <LayoutPicker meta={meta} value={style.layout} onChange={(layout) => patchStyle((s) => void (s.layout = layout))} />
@@ -171,28 +161,40 @@ function ThemeEditor({
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>พื้นหลัง</CardTitle>
+                            <CardTitle>{tr('common.background')}</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <Segmented
                                 value={style.background.type}
-                                options={BACKGROUND_LABELS}
-                                onChange={(type) => patchStyle((s) => void (s.background.type = type === 'image' && !s.background.imageId && !assets.length ? 'color' : type))}
+                                options={BACKGROUND_LABELS()}
+                                onChange={(type) =>
+                                    patchStyle((s) => void (s.background.type = type === 'image' && !s.background.imageId && !assets.length ? 'color' : type))
+                                }
                             />
                             {style.background.type !== 'image' && (
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <Field label={style.background.type === 'gradient' ? 'สีเริ่มต้น' : 'สีพื้น'}>
+                                    <Field label={style.background.type === 'gradient' ? tr('levels.startColor') : tr('common.backgroundColor')}>
                                         <ColorField value={style.background.color} onChange={(color) => patchStyle((s) => void (s.background.color = color))} />
                                     </Field>
                                     {style.background.type === 'gradient' && (
-                                        <Field label="สีปลายทาง">
-                                            <ColorField value={style.background.color2} onChange={(color) => patchStyle((s) => void (s.background.color2 = color))} />
+                                        <Field label={tr('levels.endColor')}>
+                                            <ColorField
+                                                value={style.background.color2}
+                                                onChange={(color) => patchStyle((s) => void (s.background.color2 = color))}
+                                            />
                                         </Field>
                                     )}
                                 </div>
                             )}
                             {style.background.type === 'gradient' && (
-                                <RangeField label="ทิศทางการไล่สี" unit="°" min={0} max={359} value={style.background.angle} onChange={(angle) => patchStyle((s) => void (s.background.angle = angle))} />
+                                <RangeField
+                                    label={tr('levels.gradientDirection')}
+                                    unit="°"
+                                    min={0}
+                                    max={359}
+                                    value={style.background.angle}
+                                    onChange={(angle) => patchStyle((s) => void (s.background.angle = angle))}
+                                />
                             )}
                             {style.background.type === 'image' && (
                                 <>
@@ -211,18 +213,25 @@ function ThemeEditor({
                                         onDeleted={(id) =>
                                             setDraft((old) => {
                                                 const next = structuredClone(old);
-                                                if (next.style.background.imageId === id) next.style.background = { ...next.style.background, imageId: null, type: 'color' };
+                                                if (next.style.background.imageId === id)
+                                                    next.style.background = { ...next.style.background, imageId: null, type: 'color' };
                                                 next.members.backgroundIds = next.members.backgroundIds.filter((x) => x !== id);
                                                 return next;
                                             })
                                         }
                                     />
-                                    <p className="text-xs text-muted-foreground">คลังรูปใช้ร่วมกับการ์ดต้อนรับ (หน้า Welcome) · รูปจะถูกครอปให้เต็มการ์ด</p>
-                                    <RangeField label="เบลอรูป" min={0} max={20} value={style.background.blur} onChange={(blur) => patchStyle((s) => void (s.background.blur = blur))} />
+                                    <p className="text-xs text-muted-foreground">{tr('levels.theImageLibraryIsSharedWith')}</p>
+                                    <RangeField
+                                        label={tr('levels.blurImage')}
+                                        min={0}
+                                        max={20}
+                                        value={style.background.blur}
+                                        onChange={(blur) => patchStyle((s) => void (s.background.blur = blur))}
+                                    />
                                 </>
                             )}
                             <RangeField
-                                label="ความมืดทับพื้นหลัง (ช่วยให้อ่านตัวหนังสือออก)"
+                                label={tr('levels.backgroundDarkeningHelpsTextStayReadable')}
                                 unit="%"
                                 min={0}
                                 max={90}
@@ -234,37 +243,45 @@ function ThemeEditor({
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>สีและตัวอักษร</CardTitle>
+                            <CardTitle>{tr('levels.colorsText')}</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <Field label="สีหลัก" hint="หลอด XP / ตัวเลขเลเวล / ขอบรูปโปรไฟล์">
+                                <Field label={tr('levels.accentColor')} hint={tr('levels.xpBarLevelNumberAvatarRing')}>
                                     <ColorField value={style.accentColor} onChange={(c) => patchStyle((s) => void (s.accentColor = c))} />
                                 </Field>
-                                <Field label="สีตัวอักษร">
+                                <Field label={tr('common.textColor')}>
                                     <ColorField value={style.textColor} onChange={(c) => patchStyle((s) => void (s.textColor = c))} />
                                 </Field>
-                                <Field label="สีตัวอักษรรอง" hint="ป้าย RANK / LEVEL, @username, ตัวเลข XP">
+                                <Field label={tr('levels.secondaryTextColor')} hint={tr('levels.rankLevelLabelsUsernameXpNumbers')}>
                                     <ColorField value={style.subTextColor} onChange={(c) => patchStyle((s) => void (s.subTextColor = c))} />
                                 </Field>
-                                <Field label="สีพื้นหลอด XP">
+                                <Field label={tr('levels.xpBarTrackColor')}>
                                     <ColorField value={style.trackColor} onChange={(c) => patchStyle((s) => void (s.trackColor = c))} />
                                 </Field>
-                                <Field label="ฟอนต์">
-                                    <select className={selectClass} value={style.font} onChange={(e) => patchStyle((s) => void (s.font = e.target.value as RankCardStyle['font']))}>
+                                <Field label={tr('common.font')}>
+                                    <NativeSelect
+                                        className="w-full"
+                                        value={style.font}
+                                        onChange={(e) => patchStyle((s) => void (s.font = e.target.value as RankCardStyle['font']))}
+                                    >
                                         {meta.fonts.map((font) => (
                                             <option key={font.id} value={font.id}>
                                                 {font.label}
                                             </option>
                                         ))}
-                                    </select>
+                                    </NativeSelect>
                                 </Field>
-                                <Field label="รูปทรงรูปโปรไฟล์">
-                                    <Segmented value={style.avatarShape} options={SHAPE_LABELS} onChange={(shape) => patchStyle((s) => void (s.avatarShape = shape))} />
+                                <Field label={tr('levels.avatarShape')}>
+                                    <Segmented
+                                        value={style.avatarShape}
+                                        options={SHAPE_LABELS()}
+                                        onChange={(shape) => patchStyle((s) => void (s.avatarShape = shape))}
+                                    />
                                 </Field>
                             </div>
                             <RangeField
-                                label="ความทึบของกรอบด้านหลังข้อมูล"
+                                label={tr('levels.infoPanelOpacity')}
                                 unit="%"
                                 min={0}
                                 max={90}
@@ -276,32 +293,55 @@ function ThemeEditor({
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>ข้อมูลที่แสดงบนการ์ด /rank</CardTitle>
+                            <CardTitle>{tr('levels.infoShownOnTheRankCard')}</CardTitle>
                         </CardHeader>
                         <CardContent className="grid gap-2 sm:grid-cols-2">
-                            {(Object.keys(SHOW_LABELS) as (keyof RankCardStyle['show'])[]).map((key) => (
-                                <SwitchRow key={key} label={SHOW_LABELS[key]} checked={style.show[key]} onChange={(on) => patchStyle((s) => void (s.show[key] = on))} />
+                            {(Object.keys(SHOW_LABELS()) as (keyof RankCardStyle['show'])[]).map((key) => (
+                                <SwitchRow
+                                    key={key}
+                                    label={SHOW_LABELS()[key]}
+                                    checked={style.show[key]}
+                                    onChange={(on) => patchStyle((s) => void (s.show[key] = on))}
+                                />
                             ))}
                         </CardContent>
                     </Card>
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>สิ่งที่สมาชิกแต่งเองได้</CardTitle>
-                            <CardDescription>สมาชิกแต่งการ์ดของตัวเองได้จากหน้า Levels → การ์ดของฉัน หรือคำสั่ง /rankcard ใน Discord</CardDescription>
+                            <CardTitle>{tr('levels.whatMembersCanCustomize')}</CardTitle>
+                            <CardDescription>{tr('levels.membersCustomizeTheirOwnCardFrom')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <SwitchRow label="ให้สมาชิกแต่งการ์ดของตัวเอง" checked={draft.members.enabled} onChange={(enabled) => patchMembers({ enabled })} />
+                            <SwitchRow
+                                label={tr('levels.letMembersCustomizeTheirCard')}
+                                checked={draft.members.enabled}
+                                onChange={(enabled) => patchMembers({ enabled })}
+                            />
                             <fieldset disabled={!draft.members.enabled} className="space-y-3 disabled:opacity-50">
                                 <div className="grid gap-2 sm:grid-cols-3">
-                                    <SwitchRow label="เลือกแบบการ์ด" checked={draft.members.layout} onChange={(layout) => patchMembers({ layout })} />
-                                    <SwitchRow label="เปลี่ยนสี / พื้นหลังสี" checked={draft.members.colors} onChange={(colors) => patchMembers({ colors })} />
-                                    <SwitchRow label="เลือกรูปพื้นหลัง" checked={draft.members.backgrounds} onChange={(backgrounds) => patchMembers({ backgrounds })} />
+                                    <SwitchRow
+                                        label={tr('levels.chooseCardLayout')}
+                                        checked={draft.members.layout}
+                                        onChange={(layout) => patchMembers({ layout })}
+                                    />
+                                    <SwitchRow
+                                        label={tr('levels.changeColorsBackgroundColor')}
+                                        checked={draft.members.colors}
+                                        onChange={(colors) => patchMembers({ colors })}
+                                    />
+                                    <SwitchRow
+                                        label={tr('levels.chooseBackgroundImage')}
+                                        checked={draft.members.backgrounds}
+                                        onChange={(backgrounds) => patchMembers({ backgrounds })}
+                                    />
                                 </div>
                                 {draft.members.backgrounds && (
                                     <div className="space-y-2">
                                         <p className="text-sm">
-                                            รูปที่สมาชิกเลือกได้ ({draft.members.backgroundIds.length}/{meta.limits.maxMemberBackgrounds}) — คลิกเพื่อเลือก/เอาออก
+                                            {tr('levels.imagesMembersCanPick')}
+                                            {draft.members.backgroundIds.length}/{meta.limits.maxMemberBackgrounds}
+                                            {tr('levels.clickToSelectRemove')}
                                         </p>
                                         {assets.length ? (
                                             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -313,17 +353,27 @@ function ThemeEditor({
                                                             type="button"
                                                             title={asset.name}
                                                             onClick={() => toggleMemberBackground(asset.id)}
-                                                            className={cn('relative overflow-hidden rounded-md border text-left', on ? 'border-primary ring-2 ring-primary/40' : 'opacity-60 hover:opacity-100')}
+                                                            className={cn(
+                                                                'relative overflow-hidden rounded-md border text-left',
+                                                                on ? 'border-primary ring-2 ring-primary/40' : 'opacity-60 hover:opacity-100',
+                                                            )}
                                                         >
-                                                            <img src={assetImageUrl(guildId, asset.id)} alt="" loading="lazy" className="aspect-video w-full object-cover" />
+                                                            <img
+                                                                src={assetImageUrl(guildId, asset.id)}
+                                                                alt=""
+                                                                loading="lazy"
+                                                                className="aspect-video w-full object-cover"
+                                                            />
                                                             <span className="block truncate px-1.5 py-1 text-[11px]">{asset.name}</span>
-                                                            {on && <Check className="absolute top-1 right-1 size-4 rounded-full bg-primary p-0.5 text-primary-foreground" />}
+                                                            {on && (
+                                                                <Check className="absolute top-1 right-1 size-4 rounded-full bg-primary p-0.5 text-primary-foreground" />
+                                                            )}
                                                         </button>
                                                     );
                                                 })}
                                             </div>
                                         ) : (
-                                            <p className="text-xs text-muted-foreground">ยังไม่มีรูปในคลัง — อัปโหลดได้จากหัวข้อพื้นหลัง (เลือก "รูปจากคลัง") หรือหน้า Welcome</p>
+                                            <p className="text-xs text-muted-foreground">{tr('levels.noImagesInTheLibraryYet')}</p>
                                         )}
                                     </div>
                                 )}
@@ -341,9 +391,21 @@ function ThemeEditor({
                         kinds={['rank', 'leaderboard', 'levelup']}
                         onKind={setKind}
                     />
-                    <p className="mt-2 text-xs text-muted-foreground">ตัวอย่างใช้รูปและ XP ของบัญชี Discord ที่คุณเชื่อมไว้ · ตาราง /leaderboard ใช้ข้อมูลจริงของเซิร์ฟเวอร์</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{tr('levels.thePreviewUsesTheAvatarAnd')}</p>
                 </div>
             </div>
+            <SaveBar dirty={dirty} saving={save.isPending} saveLabel={tr('levels.saveTheme')} onSave={() => save.mutate()} onReset={() => setDraft(saved)}>
+                <Button
+                    variant="outline"
+                    disabled={save.isPending}
+                    onClick={async () => {
+                        if (!(await confirm({ title: tr('levels.resetToTheDefaultTheme'), description: tr('levels.valuesEditedOnThisPageAre') }))) return;
+                        setDraft(meta.defaultTheme);
+                    }}
+                >
+                    <RotateCcw /> {tr('levels.defaults')}
+                </Button>
+            </SaveBar>
         </div>
     );
 }

@@ -1,5 +1,7 @@
+import { tr } from '../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
 import type { JiraConnectionResult } from '@notstack/shared';
-import { ExternalLink, Loader2, PlugZap } from 'lucide-react';
+import { ExternalLink, PlugZap } from '@/components/icons';
 import { Field } from '@/components/field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,11 +20,11 @@ export function JiraConnectionCard({
     return (
         <Card>
             <CardHeader>
-                <CardTitle>1. เชื่อมต่อ Jira</CardTitle>
+                <CardTitle>{tr('jira.n1ConnectJira')}</CardTitle>
                 <CardDescription>
-                    รองรับ Jira Cloud — card จะถูกสร้างในนามบัญชีนี้ สร้าง API token ได้ที่{' '}
+                    {tr('jira.supportsJiraCloudCardsAreCreated')}{' '}
                     <a
-                        className="text-sky-400 hover:underline"
+                        className="text-info underline underline-offset-4"
                         href="https://id.atlassian.com/manage-profile/security/api-tokens"
                         target="_blank"
                         rel="noreferrer"
@@ -32,7 +34,7 @@ export function JiraConnectionCard({
                 </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
-                <Field label="Jira site URL" htmlFor="jira-site" hint="เช่น https://your-team.atlassian.net">
+                <Field label="Jira site URL" htmlFor="jira-site" hint={tr('jira.eGHttpsYourTeamAtlassian')}>
                     <Input
                         id="jira-site"
                         placeholder="https://your-team.atlassian.net"
@@ -40,24 +42,20 @@ export function JiraConnectionCard({
                         onChange={(e) => patch({ siteUrl: e.target.value })}
                     />
                 </Field>
-                <Field label="อีเมลบัญชี Atlassian" htmlFor="jira-email">
+                <Field label={tr('jira.atlassianAccountEmail')} htmlFor="jira-email">
                     <Input id="jira-email" type="email" autoComplete="off" value={draft.email} onChange={(e) => patch({ email: e.target.value })} />
                 </Field>
-                <Field
-                    label="API token"
-                    htmlFor="jira-token"
-                    hint={apiTokenSet ? 'ตั้งไว้แล้ว (เข้ารหัสเก็บไว้) — เว้นว่างถ้าไม่ต้องการเปลี่ยน' : 'ยังไม่ได้ตั้ง'}
-                >
+                <Field label="API token" htmlFor="jira-token" hint={apiTokenSet ? tr('jira.alreadySetStoredEncryptedLeaveBlank') : tr('jira.notSet')}>
                     <Input
                         id="jira-token"
                         type="password"
                         autoComplete="new-password"
-                        placeholder={apiTokenSet ? '••••••••••••' : 'วาง API token'}
+                        placeholder={apiTokenSet ? '••••••••••••' : tr('jira.pasteApiToken')}
                         value={draft.apiToken}
                         onChange={(e) => patch({ apiToken: e.target.value })}
                     />
                 </Field>
-                <Field label="Project key" htmlFor="jira-project" hint="ตัวอักษรหน้าเลข card เช่น PROJ ใน PROJ-123">
+                <Field label="Project key" htmlFor="jira-project" hint={tr('jira.thePrefixBeforeTheCardNumber')}>
                     <Input
                         id="jira-project"
                         className="uppercase"
@@ -68,10 +66,10 @@ export function JiraConnectionCard({
                 </Field>
                 <div className="flex flex-wrap items-center gap-2">
                     <Button variant="outline" onClick={onTest} disabled={testing}>
-                        {testing ? <Loader2 className="animate-spin" /> : <PlugZap />} ทดสอบการเชื่อมต่อ
+                        {testing ? <Spinner /> : <PlugZap />} {tr('jira.testConnection')}
                     </Button>
                     {connection && (
-                        <span className="text-sm text-emerald-400">
+                        <span className="text-sm text-success">
                             ✓ {connection.accountName} · {connection.projectName}
                         </span>
                     )}

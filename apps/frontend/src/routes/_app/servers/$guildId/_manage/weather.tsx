@@ -1,27 +1,29 @@
+import { tr, dateLocale } from '../../../../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import type { WeatherSettings } from '@notstack/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { AlertTriangle, Loader2, RotateCcw, Save, Send } from 'lucide-react';
+import { AlertTriangle, Send } from '@/components/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
 import { weatherApi, weatherMetaQuery, weatherSettingsQuery } from '@/api/weather';
 import { channelLabel } from '@/components/channel-select';
 import { useConfirm } from '@/components/confirm-dialog';
+import { FeatureSwitch, SaveBar } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
 import { WeatherPageSkeleton } from '@/components/skeleton/editor-pages';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isDirty, toDraft, type PatchWeather, type WeatherDraft } from '@/features/weather/types';
 import { WEATHER_SECTIONS, WeatherForm, type WeatherSection } from '@/features/weather/weather-form';
 import { WeatherPreview } from '@/features/weather/weather-preview';
 import { useGuildId } from '@/hooks/use-guild';
-import { useSaveShortcut, useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
+import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { errorMessage } from '@/lib/api';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/weather')({
@@ -39,11 +41,14 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/weather')({
 function formatThai(value: string | null): string {
     if (!value) return '';
     const date = new Date(value);
-    return `${date.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })} ${date.toLocaleTimeString('th-TH', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Bangkok',
-    })} น.`;
+    return tr('weather.dateTime', {
+        0: date.toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' }),
+        1: date.toLocaleTimeString(dateLocale(), {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Bangkok',
+        }),
+    });
 }
 
 // ==========================================
@@ -90,9 +95,9 @@ function WeatherPage() {
 
     // ออกจากหน้านี้ (หรือปิดแท็บ) ตอนมีการแก้ไขค้างอยู่ → ถามก่อน
     useUnsavedChangesGuard(dirty, {
-        title: 'ทิ้งการแก้ไขที่ยังไม่บันทึก?',
-        description: 'การตั้งค่ารายงานสภาพอากาศมีการแก้ไขที่ยังไม่ได้กดบันทึก',
-        confirmText: 'ทิ้งการแก้ไข',
+        title: tr('common.discardUnsavedChanges'),
+        description: tr('weather.theWeatherReportSettingsHaveUnsaved'),
+        confirmText: tr('common.discardChanges'),
         destructive: true,
     });
 
@@ -102,28 +107,26 @@ function WeatherPage() {
         try {
             const result = await weatherApi.save(guildId, draft);
             load(result.settings);
-            if (result.warning) toast.warning('บันทึกแล้ว แต่ยังส่งรายงานไม่ได้', { description: result.warning });
-            else toast.success('บันทึกการตั้งค่าแล้ว');
+            if (result.warning) toast.warning(tr('weather.savedButTheReportCantBe'), { description: result.warning });
+            else toast.success(tr('common.settingsSaved'));
         } catch (err) {
-            toast.error('บันทึกไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.saveFailed'), { description: errorMessage(err) });
         } finally {
             setBusy(null);
         }
     };
 
-    useSaveShortcut(() => void save());
-
     // สวิตช์บันทึกทันที — ใช้ค่าที่บันทึกไว้ (การแก้ไขที่ค้างอยู่ยังอยู่ ไม่ถูกบันทึกไปด้วย)
     const toggle = async (enabled: boolean) => {
-        if (enabled && !saved?.channelId) return toast.error('ยังเปิดใช้งานไม่ได้', { description: 'เลือกห้องที่จะส่งแล้วกด "บันทึก" ก่อนเปิดใช้งาน' });
+        if (enabled && !saved?.channelId) return toast.error(tr('common.cantEnableYet'), { description: tr('common.pickAChannelAndPressSave') });
         setBusy('toggle');
         try {
             const result = await weatherApi.save(guildId, { enabled });
             queryClient.setQueryData(weatherSettingsQuery(guildId).queryKey, result.settings);
-            if (result.warning) toast.warning('เปิดใช้งานแล้ว แต่ยังส่งรายงานไม่ได้', { description: result.warning });
-            else toast.success(enabled ? 'เปิดรายงานสภาพอากาศแล้ว' : 'ปิดรายงานสภาพอากาศแล้ว');
+            if (result.warning) toast.warning(tr('weather.enabledButTheReportCantBe'), { description: result.warning });
+            else toast.success(enabled ? tr('weather.weatherReportEnabled') : tr('weather.weatherReportDisabled'));
         } catch (err) {
-            toast.error('เปลี่ยนสถานะไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.failedToChangeStatus'), { description: errorMessage(err) });
         } finally {
             setBusy(null);
         }
@@ -131,26 +134,26 @@ function WeatherPage() {
 
     const testSend = async () => {
         if (!draft) return;
-        if (!draft.channelId) return toast.error('ยังส่งทดสอบไม่ได้', { description: 'กรุณาเลือกห้องที่จะส่งในหมวด "เวลา & ห้อง" ก่อน' });
+        if (!draft.channelId) return toast.error(tr('common.cantSendATestYet'), { description: tr('weather.pleasePickAChannelInTime') });
         const ok = await confirm({
-            title: `ส่งรายงานทดสอบเข้า ${channelLabel(allChannels, draft.channelId)}?`,
-            description: 'ใช้ค่าที่กำลังแก้อยู่ตอนนี้ (แม้ยังไม่บันทึก) — สมาชิกในห้องนั้นจะเห็นข้อความนี้',
-            confirmText: 'ส่งทดสอบ',
+            title: tr('weather.sendATestReportTo', { 0: channelLabel(allChannels, draft.channelId) }),
+            description: tr('weather.usesTheValuesYoureEditingNow'),
+            confirmText: tr('common.sendTest'),
         });
         if (!ok) return;
         setBusy('test');
         try {
             const result = await weatherApi.test(guildId, draft);
-            toast.success('ส่งทดสอบแล้ว', { description: result.message });
+            toast.success(tr('common.testSent'), { description: result.message });
         } catch (err) {
-            toast.error('ส่งทดสอบไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.failedToSendTest'), { description: errorMessage(err) });
         } finally {
             setBusy(null);
         }
     };
 
     if (meta.isLoading || settings.isLoading) return <WeatherPageSkeleton />;
-    if (meta.error || settings.error) return <ErrorState error={meta.error ?? settings.error} title="โหลดข้อมูล Weather ไม่สำเร็จ" />;
+    if (meta.error || settings.error) return <ErrorState error={meta.error ?? settings.error} title={tr('weather.failedToLoadWeatherData')} />;
     const current = settings.data!;
     if (!draft || !meta.data) return <WeatherPageSkeleton />;
 
@@ -158,17 +161,27 @@ function WeatherPage() {
         <>
             <PageHeader
                 help="weather"
-                title="รายงานสภาพอากาศ"
-                description="รายงานสภาพอากาศประจำวันแบบ embed พร้อมกราฟพยากรณ์และแผนที่เรดาร์ฝน — ตั้งเวลา ห้อง สถานที่ และข้อมูลที่จะแสดงได้ที่นี่"
+                title={tr('common.weatherReport')}
+                description={tr('weather.dailyWeatherEmbedWithAForecast')}
+                actions={
+                    <FeatureSwitch
+                        checked={current.enabled}
+                        disabled={busy === 'toggle'}
+                        onCheckedChange={(checked) => void toggle(checked)}
+                        title={tr('weather.turnScheduledReportsOnOffSaved')}
+                    />
+                }
             />
 
             {!meta.data.apiKeyConfigured && (
-                <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-400" />
-                    <p>
-                        ยังไม่ได้ตั้งค่า <code>OPENWEATHER_KEY</code> ในไฟล์ .env ของเซิร์ฟเวอร์ — บอทจะดึงข้อมูลอากาศไม่ได้
-                    </p>
-                </div>
+                <Alert variant="warning">
+                    <AlertTriangle />
+                    <AlertDescription>
+                        <p>
+                            {tr('weather.notSet')} <code>OPENWEATHER_KEY</code> {tr('weather.inTheServerEnvFileThe')}
+                        </p>
+                    </AlertDescription>
+                </Alert>
             )}
 
             <Card>
@@ -177,71 +190,72 @@ function WeatherPage() {
                         <p className="text-muted-foreground">
                             {current.enabled && current.nextRunAt ? (
                                 <>
-                                    <Badge className="mr-1.5 bg-emerald-500/15 text-emerald-300">เปิดอยู่</Badge>
-                                    ส่งครั้งถัดไป <strong className="text-foreground">{formatThai(current.nextRunAt)}</strong> เข้า {channelLabel(allChannels, current.channelId) ?? '-'}
+                                    <Badge variant="success" className="mr-1.5">
+                                        {tr('common.on')}
+                                    </Badge>
+                                    {tr('weather.nextSend')} <strong className="text-foreground">{formatThai(current.nextRunAt)}</strong> {tr('common.joins')}{' '}
+                                    {channelLabel(allChannels, current.channelId) ?? '-'}
                                 </>
                             ) : (
                                 <>
                                     <Badge variant="secondary" className="mr-1.5">
-                                        ปิดอยู่
+                                        {tr('common.off')}
                                     </Badge>
-                                    ไม่ส่งรายงานตามเวลา
+
+                                    {tr('weather.noScheduledReport')}
                                 </>
                             )}
                         </p>
                         <p className="text-xs break-words text-muted-foreground">
-                            ล่าสุด:{' '}
+                            {tr('weather.last')}{' '}
                             {!current.lastRunAt ? (
-                                'ยังไม่เคยส่งตามเวลา'
+                                tr('weather.neverSentOnSchedule')
                             ) : current.lastError ? (
                                 <>
-                                    <span className="font-semibold text-red-400">✗ ส่งไม่สำเร็จ</span> {formatThai(current.lastRunAt)} — {current.lastError}
+                                    <span className="font-semibold text-destructive">{tr('weather.sendFailed')}</span> {formatThai(current.lastRunAt)} —{' '}
+                                    {current.lastError}
                                 </>
                             ) : (
                                 <>
-                                    <span className="font-semibold text-emerald-400">✓ ส่งสำเร็จ</span> {formatThai(current.lastRunAt)}
+                                    <span className="font-semibold text-success">{tr('weather.sent')}</span> {formatThai(current.lastRunAt)}
                                 </>
                             )}
                         </p>
                     </div>
-                    <div className="flex items-center gap-3">
-                        {dirty && <Badge className="bg-amber-500/15 text-amber-300">มีการแก้ไขที่ยังไม่บันทึก</Badge>}
-                        <Label className="flex items-center gap-2" title="เปิด/ปิดการส่งรายงานตามเวลา (บันทึกทันที)">
-                            เปิดใช้งาน
-                            <Switch checked={current.enabled} disabled={busy === 'toggle'} onCheckedChange={(checked) => void toggle(checked)} />
-                        </Label>
-                    </div>
                 </CardHeader>
                 <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                     <div className="space-y-4">
-                        <Tabs value={section} onValueChange={(value) => setSection(value as WeatherSection)}>
+                        <Tabs value={section} onValueChange={(value) => setSection(value as WeatherSection)} className="gap-4">
                             <TabsList className="h-auto w-full flex-wrap">
-                                {WEATHER_SECTIONS.map((s) => (
+                                {WEATHER_SECTIONS().map((s) => (
                                     <TabsTrigger key={s.value} value={s.value} className="flex-1">
                                         {s.label}
                                     </TabsTrigger>
                                 ))}
                             </TabsList>
+                            <TabsContent value={section}>
+                                <WeatherForm section={section} meta={meta.data} draft={draft} patch={patch} channels={channels} roles={roles} />
+                            </TabsContent>
                         </Tabs>
-                        <WeatherForm section={section} meta={meta.data} draft={draft} patch={patch} channels={channels} roles={roles} />
                     </div>
 
                     <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-                        <WeatherPreview content={draft.content} options={draft.options} roles={roles} channels={allChannels} enabled={meta.data.apiKeyConfigured} />
-                        <div className="flex flex-wrap gap-2">
-                            <Button onClick={() => void save()} disabled={!dirty || busy === 'save'} title="Ctrl/⌘ + S">
-                                {busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />} บันทึก
-                            </Button>
-                            <Button variant="outline" disabled={!dirty} onClick={() => saved && setDraft(structuredClone(saved))}>
-                                <RotateCcw /> ยกเลิกการแก้ไข
-                            </Button>
-                            <Button variant="secondary" className="text-amber-300" onClick={() => void testSend()} disabled={busy === 'test'}>
-                                {busy === 'test' ? <Loader2 className="animate-spin" /> : <Send />} ส่งทดสอบ
-                            </Button>
-                        </div>
+                        <WeatherPreview
+                            content={draft.content}
+                            options={draft.options}
+                            roles={roles}
+                            channels={allChannels}
+                            enabled={meta.data.apiKeyConfigured}
+                        />
                     </div>
                 </CardContent>
             </Card>
+
+            <SaveBar dirty={dirty} saving={busy === 'save'} onSave={() => void save()} onReset={() => saved && setDraft(structuredClone(saved))}>
+                <Button variant="secondary" onClick={() => void testSend()} disabled={busy === 'test'}>
+                    {busy === 'test' ? <Spinner /> : <Send />} {tr('common.sendTest')}
+                </Button>
+            </SaveBar>
         </>
     );
 }

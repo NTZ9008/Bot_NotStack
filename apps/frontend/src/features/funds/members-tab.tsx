@@ -1,6 +1,10 @@
-import { formatBaht, roundMoney, type FundMemberView, type FundTopicDetail } from '@notstack/shared';
+import { tr } from '../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
+import { Pagination, usePagedItems } from '@/components/pagination';
+import { roundMoney, type FundMemberView, type FundTopicDetail } from '@notstack/shared';
+import { formatBaht } from './money';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowUpDown, Banknote, Calendar, CheckCheck, History, Loader2, Trash2, Users, X } from 'lucide-react';
+import { ArrowUpDown, Banknote, Calendar, CheckCheck, History, Trash2, Users, X } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { fundApi } from '@/api/fund';
@@ -25,6 +29,56 @@ import { STATUS_LABEL, onFundError, percent, useFundRefresh } from './utils';
 // ==========================================
 type MemberFilter = 'all' | 'owing' | 'partial' | 'unpaid' | 'paid';
 type MemberSort = 'default' | 'remaining_desc' | 'paid_desc' | 'name_asc';
+
+function MemberRowActions({
+    member,
+    closed,
+    payFullPending,
+    isPayingThis,
+    stretch,
+    onPay,
+    onPayFull,
+    onRemove,
+}: Readonly<{
+    member: FundMemberView;
+    closed: boolean;
+    payFullPending: boolean;
+    isPayingThis: boolean;
+    stretch?: boolean;
+    onPay: (member: FundMemberView) => void;
+    onPayFull: (member: FundMemberView) => Promise<void> | void;
+    onRemove: (member: FundMemberView) => Promise<void> | void;
+}>) {
+    return (
+        <div className={stretch ? 'flex items-center justify-end gap-1.5 pt-0.5' : 'flex justify-end gap-1'}>
+            <Button size="xs" variant="outline" className={stretch ? 'flex-1' : undefined} disabled={closed} onClick={() => onPay(member)}>
+                <Banknote /> {tr('funds.receive')}
+            </Button>
+            {member.remaining > 0 && (
+                <Button
+                    size="xs"
+                    variant="secondary"
+                    className={cn(stretch && 'flex-1', 'border-success/30 bg-success/10 text-success hover:bg-success/20')}
+                    disabled={closed || payFullPending}
+                    onClick={() => void onPayFull(member)}
+                    title={tr('funds.recordReceiptOfOutstanding', { 0: formatBaht(member.remaining) })}
+                >
+                    {isPayingThis ? <Spinner /> : <CheckCheck />} {tr('funds.paidInFull')}
+                </Button>
+            )}
+            <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={tr('funds.remove')}
+                title={tr('funds.removeFromTopic')}
+                disabled={closed}
+                onClick={() => void onRemove(member)}
+            >
+                <Trash2 className="text-destructive" />
+            </Button>
+        </div>
+    );
+}
 
 export function MembersTab({
     topic,
@@ -58,7 +112,7 @@ export function MembersTab({
     const add = useMutation({
         mutationFn: (input: { userIds?: string[]; roleId?: string }) => fundApi.addMembers(guildId, topic.id, input),
         onSuccess: (res) => {
-            toast.success(res.message ?? 'เพิ่มคนแล้ว');
+            toast.success(res.message ?? tr('funds.memberAdded'));
             setRoleId('');
             void refresh();
         },
@@ -66,9 +120,10 @@ export function MembersTab({
     });
 
     const payFull = useMutation({
-        mutationFn: (member: FundMemberView) => fundApi.addPayment(guildId, topic.id, { memberId: member.id, amount: member.remaining, note: 'จ่ายครบ' }),
+        mutationFn: (member: FundMemberView) =>
+            fundApi.addPayment(guildId, topic.id, { memberId: member.id, amount: member.remaining, note: tr('funds.paidInFull') }),
         onSuccess: () => {
-            toast.success('บันทึกว่าจ่ายครบแล้ว');
+            toast.success(tr('funds.markedAsFullyPaid'));
             void refresh();
         },
         onError: onFundError,
@@ -79,12 +134,12 @@ export function MembersTab({
         mutationFn: async (membersToPay: FundMemberView[]) => {
             for (const m of membersToPay) {
                 if (m.remaining > 0) {
-                    await fundApi.addPayment(guildId, topic.id, { memberId: m.id, amount: m.remaining, note: 'จ่ายครบ' });
+                    await fundApi.addPayment(guildId, topic.id, { memberId: m.id, amount: m.remaining, note: tr('funds.paidInFull') });
                 }
             }
         },
         onSuccess: (_, membersToPay) => {
-            toast.success(`บันทึกจ่ายครบให้ ${membersToPay.length} คนเรียบร้อยแล้ว`);
+            toast.success(tr('funds.markedPeopleAsFullyPaid', { 0: membersToPay.length }));
             setSelectedIds([]);
             void refresh();
         },
@@ -93,19 +148,19 @@ export function MembersTab({
 
     const remove = async (member: FundMemberView) => {
         const ok = await confirm({
-            title: 'ลบคนออกจากหัวข้อ?',
+            title: tr('funds.removeMemberFromTopic'),
             description:
                 member.paid > 0
-                    ? `${member.displayName} มีรายการรับเงินรวม ${formatBaht(member.paid)} — รายการเหล่านั้นจะถูกลบไปด้วย`
-                    : `เอา ${member.displayName} ออกจาก “${topic.name}”`,
-            confirmText: 'ลบ',
+                    ? tr('funds.hasPaymentsTotalingThoseWillBe', { 0: member.displayName, 1: formatBaht(member.paid) })
+                    : tr('funds.removeFrom', { 0: member.displayName, 1: topic.name }),
+            confirmText: tr('common.deleted'),
             destructive: true,
         });
         if (!ok) return;
         try {
             await fundApi.removeMember(guildId, topic.id, member.id);
             setSelectedIds((prev) => prev.filter((id) => id !== member.id));
-            toast.success('ลบคนแล้ว');
+            toast.success(tr('funds.memberRemoved'));
             void refresh();
         } catch (err) {
             onFundError(err);
@@ -146,6 +201,7 @@ export function MembersTab({
         }
         return filtered;
     }, [topic.members, search, statusFilter, sortBy]);
+    const memberPage = usePagedItems(filteredMembers, { resetKey: `${search}:${statusFilter}:${sortBy}` });
 
     const validSelectedIds = useMemo(() => {
         const memberIdSet = new Set(topic.members.map((m) => m.id));
@@ -172,12 +228,22 @@ export function MembersTab({
         setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
     };
 
+    // คลิกเดียวบันทึกเงินเข้าระบบ — ถามยืนยันแบบเดียวกับ "จ่ายครบหลายคน" กันกดพลาด
+    const handlePayFull = async (member: FundMemberView) => {
+        const ok = await confirm({
+            title: tr('funds.markMemberAsFullyPaid', { 0: member.displayName }),
+            description: tr('funds.aPaymentWillBeRecordedFor', { 0: formatBaht(member.remaining) }),
+            confirmText: tr('funds.markFullyPaid', { 0: formatBaht(member.remaining) }),
+        });
+        if (ok) payFull.mutate(member);
+    };
+
     const handleBulkPayFull = async () => {
         if (selectedUnpaidMembers.length === 0) return;
         const ok = await confirm({
-            title: `บันทึกจ่ายครบให้ ${selectedUnpaidMembers.length} คน?`,
-            description: `ระบบจะบันทึกรับเงินตามยอดคงค้างของแต่ละคน รวมเป็นเงินทั้งสิ้น ${formatBaht(selectedRemainingTotal)}`,
-            confirmText: `บันทึกจ่ายครบ (${formatBaht(selectedRemainingTotal)})`,
+            title: tr('funds.markPeopleAsFullyPaid', { 0: selectedUnpaidMembers.length }),
+            description: tr('funds.aPaymentWillBeRecordedFor', { 0: formatBaht(selectedRemainingTotal) }),
+            confirmText: tr('funds.markFullyPaid', { 0: formatBaht(selectedRemainingTotal) }),
         });
         if (!ok) return;
         bulkPayFull.mutate(selectedUnpaidMembers);
@@ -187,19 +253,19 @@ export function MembersTab({
         <div className="min-w-0 space-y-3">
             {!topic.closed && (
                 <div className="grid grid-cols-1 gap-2.5 rounded-xl border bg-muted/15 p-3 md:grid-cols-2">
-                    <Field label="เพิ่มสมาชิกรายคน">
+                    <Field label={tr('funds.addAMember')}>
                         <UserPicker
                             keepSelection={false}
-                            placeholder="พิมพ์ชื่อหรือ username เพื่อเพิ่มเข้าหัวข้อ..."
+                            placeholder={tr('funds.typeANameOrUsernameTo')}
                             exclude={topic.members.map((m) => m.userId)}
                             onSelect={(user) => add.mutate({ userIds: [user.userId] })}
                         />
                     </Field>
-                    <Field label="ดึงสมาชิกทุกคนจากยศ (Role)">
+                    <Field label={tr('funds.addEveryoneWithARole')}>
                         <div className="flex flex-col gap-2 sm:flex-row">
                             <Select value={roleId} onValueChange={setRoleId}>
                                 <SelectTrigger className="w-full min-w-0 sm:flex-1">
-                                    <SelectValue placeholder="-- เลือกยศในเซิร์ฟเวอร์ --" />
+                                    <SelectValue placeholder={tr('funds.pickAServerRole')} />
                                 </SelectTrigger>
                                 <SelectContent className="max-h-80">
                                     {roles.map((role) => (
@@ -209,8 +275,13 @@ export function MembersTab({
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <Button variant="outline" className="w-full shrink-0 sm:w-auto" disabled={!roleId || add.isPending} onClick={() => add.mutate({ roleId })}>
-                                {add.isPending ? <Loader2 className="animate-spin" /> : <Users />} เพิ่มทั้งยศ
+                            <Button
+                                variant="outline"
+                                className="w-full shrink-0 sm:w-auto"
+                                disabled={!roleId || add.isPending}
+                                onClick={() => add.mutate({ roleId })}
+                            >
+                                {add.isPending ? <Spinner /> : <Users />} {tr('funds.addWholeRole')}
                             </Button>
                         </div>
                     </Field>
@@ -218,18 +289,18 @@ export function MembersTab({
             )}
 
             {topic.members.length === 0 ? (
-                <EmptyState>ยังไม่มีคนในหัวข้อนี้ — เพิ่มทีละคนหรือดึงทั้งยศจากแถบด้านบน</EmptyState>
+                <EmptyState>{tr('funds.noOneInThisTopicYet')}</EmptyState>
             ) : (
                 <>
                     <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                         <div className="flex flex-wrap items-center gap-1.5">
                             {(
                                 [
-                                    ['all', `ทั้งหมด (${topic.members.length})`],
-                                    ['owing', `ค้างชำระ (${counts.owing})`],
-                                    ...(counts.partial > 0 ? ([['partial', `จ่ายบางส่วน (${counts.partial})`]] as const) : []),
-                                    ...(counts.unpaid > 0 ? ([['unpaid', `ยังไม่จ่าย (${counts.unpaid})`]] as const) : []),
-                                    ['paid', `จ่ายครบแล้ว (${counts.paid})`],
+                                    ['all', tr('funds.all2', { 0: topic.members.length })],
+                                    ['owing', tr('funds.outstanding3', { 0: counts.owing })],
+                                    ...(counts.partial > 0 ? ([['partial', tr('funds.partiallyPaid2', { 0: counts.partial })]] as const) : []),
+                                    ...(counts.unpaid > 0 ? ([['unpaid', tr('funds.unpaid2', { 0: counts.unpaid })]] as const) : []),
+                                    ['paid', tr('funds.fullyPaid3', { 0: counts.paid })],
                                 ] as const
                             ).map(([value, label]) => (
                                 <Button
@@ -245,17 +316,17 @@ export function MembersTab({
                         </div>
 
                         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                            <SearchInput value={search} onChange={setSearch} placeholder="ค้นหาชื่อ หรือ User ID..." className="w-full sm:w-56" />
+                            <SearchInput value={search} onChange={setSearch} placeholder={tr('funds.searchNameOrUserId')} className="w-full sm:w-56" />
                             <Select value={sortBy} onValueChange={(v) => setSortBy(v as MemberSort)}>
-                                <SelectTrigger className="h-8 w-full text-xs sm:w-40">
+                                <SelectTrigger aria-label={tr('common.sortBy')} className="h-8 w-full text-xs sm:w-40">
                                     <ArrowUpDown className="mr-1 size-3 shrink-0 text-muted-foreground" />
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="default">เรียงตามลำดับเพิ่ม</SelectItem>
-                                    <SelectItem value="remaining_desc">คงค้างมากสุด</SelectItem>
-                                    <SelectItem value="paid_desc">จ่ายแล้วมากสุด</SelectItem>
-                                    <SelectItem value="name_asc">ชื่อ (ก-ฮ / A-Z)</SelectItem>
+                                    <SelectItem value="default">{tr('funds.orderAdded')}</SelectItem>
+                                    <SelectItem value="remaining_desc">{tr('funds.mostOutstanding')}</SelectItem>
+                                    <SelectItem value="paid_desc">{tr('funds.mostPaid')}</SelectItem>
+                                    <SelectItem value="name_asc">{tr('funds.nameAZ')}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -264,35 +335,39 @@ export function MembersTab({
                     {!topic.closed && validSelectedIds.length > 0 && (
                         <div className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/8 px-3 py-2.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 sm:py-2">
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <span className="font-semibold text-primary">เลือกแล้ว {validSelectedIds.length} คน</span>
+                                <span className="font-semibold text-primary">
+                                    {tr('funds.selected')} {validSelectedIds.length} {tr('common.people')}
+                                </span>
                                 {selectedUnpaidMembers.length > 0 && (
                                     <span className="text-muted-foreground tabular-nums">
-                                        (ค้างชำระ {selectedUnpaidMembers.length} คน · รวม{' '}
-                                        <span className="font-semibold text-amber-400">{formatBaht(selectedRemainingTotal)}</span>)
+                                        {tr('funds.outstanding')} {selectedUnpaidMembers.length} {tr('funds.peopleTotal')}{' '}
+                                        <span className="font-semibold text-warning">{formatBaht(selectedRemainingTotal)}</span>)
                                     </span>
                                 )}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                                 {selectedUnpaidMembers.length > 0 && (
                                     <Button type="button" size="xs" disabled={bulkPayFull.isPending} onClick={() => void handleBulkPayFull()}>
-                                        {bulkPayFull.isPending ? <Loader2 className="animate-spin" /> : <CheckCheck />}
-                                        จ่ายครบทุกคนที่เลือก ({formatBaht(selectedRemainingTotal)})
+                                        {bulkPayFull.isPending ? <Spinner /> : <CheckCheck />}
+                                        {tr('funds.markEveryoneSelectedAsPaid')}
+                                        {formatBaht(selectedRemainingTotal)})
                                     </Button>
                                 )}
                                 {onBatchPay && (
                                     <Button type="button" size="xs" variant="outline" onClick={() => onBatchPay(validSelectedIds)}>
-                                        <Calendar /> บันทึกตามห้วงเวลา ({validSelectedIds.length} คน)
+                                        <Calendar /> {tr('funds.recordForAPeriod')}
+                                        {validSelectedIds.length} {tr('funds.people')}
                                     </Button>
                                 )}
                                 <Button type="button" size="xs" variant="ghost" onClick={() => setSelectedIds([])}>
-                                    <X /> ล้างการเลือก
+                                    <X /> {tr('common.clearSelection')}
                                 </Button>
                             </div>
                         </div>
                     )}
 
                     {filteredMembers.length === 0 ? (
-                        <EmptyState>ไม่พบสมาชิกที่ตรงกับเงื่อนไขการค้นหา</EmptyState>
+                        <EmptyState>{tr('funds.noMembersMatchYourFilters')}</EmptyState>
                     ) : (
                         <>
                             {/* มุมมองการ์ดสำหรับหน้าจอมือถือ (< md) */}
@@ -303,17 +378,22 @@ export function MembersTab({
                                             <Checkbox
                                                 checked={allFilteredSelected}
                                                 onCheckedChange={toggleSelectAllFiltered}
-                                                aria-label="เลือกทั้งหมดในรายการ"
+                                                aria-label={tr('funds.selectAllInList')}
                                             />
-                                            <span>เลือกทั้งหมดในรายการ ({filteredMembers.length} คน)</span>
+                                            <span>
+                                                {tr('funds.selectAllInList2')}
+                                                {filteredMembers.length} {tr('funds.people')}
+                                            </span>
                                         </label>
                                         {validSelectedIds.length > 0 && (
-                                            <span className="font-semibold text-primary">เลือก {validSelectedIds.length} คน</span>
+                                            <span className="font-semibold text-primary">
+                                                {tr('common.select2')} {validSelectedIds.length} {tr('common.people')}
+                                            </span>
                                         )}
                                     </div>
                                 )}
 
-                                {filteredMembers.map((m) => {
+                                {memberPage.pageItems.map((m) => {
                                     const isPayingThis = payingMemberId === m.id;
                                     const isSelected = validSelectedIds.includes(m.id);
                                     const payCount = paymentCountByMember.get(m.id) ?? 0;
@@ -333,7 +413,7 @@ export function MembersTab({
                                                         <Checkbox
                                                             checked={isSelected}
                                                             onCheckedChange={() => toggleMember(m.id)}
-                                                            aria-label={`เลือก ${m.displayName}`}
+                                                            aria-label={tr('funds.select', { 0: m.displayName })}
                                                         />
                                                     )}
                                                     <img src={m.avatar} alt="" className="size-9 shrink-0 rounded-full object-cover ring-1 ring-border" />
@@ -346,38 +426,38 @@ export function MembersTab({
                                                                     type="button"
                                                                     onClick={() => onViewHistory(m.id)}
                                                                     className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
-                                                                    title="ดูประวัติการโอนของคนนี้"
+                                                                    title={tr('funds.viewThisPersonsTransferHistory')}
                                                                 >
-                                                                    <History className="size-2.5" /> {payCount} ครั้ง
+                                                                    <History className="size-2.5" /> {payCount} {tr('funds.times')}
                                                                 </button>
                                                             )}
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <Badge variant="outline" className={cn('shrink-0', STATUS_LABEL[m.status].className)}>
-                                                    {STATUS_LABEL[m.status].text}
+                                                <Badge variant="outline" className={cn('shrink-0', STATUS_LABEL()[m.status].className)}>
+                                                    {STATUS_LABEL()[m.status].text}
                                                 </Badge>
                                             </div>
 
                                             <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/20 p-2 text-xs">
                                                 <div className="min-w-0 space-y-0.5">
-                                                    <p className="text-[10px] text-muted-foreground">ต้องจ่าย</p>
+                                                    <p className="text-[10px] text-muted-foreground">{tr('funds.due2')}</p>
                                                     <div className="text-xs font-medium">
                                                         <TargetCell topic={topic} member={m} />
                                                     </div>
                                                 </div>
                                                 <div className="min-w-0 space-y-0.5">
-                                                    <p className="text-[10px] text-muted-foreground">จ่ายแล้ว</p>
+                                                    <p className="text-[10px] text-muted-foreground">{tr('funds.paid')}</p>
                                                     <div className="text-xs">
                                                         <PaidCell topic={topic} member={m} align="left" showProgress={false} />
                                                     </div>
                                                 </div>
                                                 <div className="min-w-0 space-y-0.5 text-right">
-                                                    <p className="text-[10px] text-muted-foreground">คงค้าง</p>
+                                                    <p className="text-[10px] text-muted-foreground">{tr('funds.outstanding2')}</p>
                                                     <p
                                                         className={cn(
                                                             'py-0.5 text-xs tabular-nums',
-                                                            m.remaining > 0 ? 'font-semibold text-amber-400' : 'text-muted-foreground',
+                                                            m.remaining > 0 ? 'font-semibold text-warning' : 'text-muted-foreground',
                                                         )}
                                                     >
                                                         {m.remaining > 0 ? formatBaht(m.remaining) : '—'}
@@ -391,33 +471,16 @@ export function MembersTab({
                                             </div>
 
                                             {!topic.closed && (
-                                                <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                                                    <Button size="xs" variant="outline" className="flex-1" disabled={topic.closed} onClick={() => onPay(m)}>
-                                                        <Banknote /> รับเงิน
-                                                    </Button>
-                                                    {m.remaining > 0 && (
-                                                        <Button
-                                                            size="xs"
-                                                            variant="secondary"
-                                                            className="flex-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-                                                            disabled={topic.closed || payFull.isPending}
-                                                            onClick={() => payFull.mutate(m)}
-                                                            title={`บันทึกรับยอดคงค้าง ${formatBaht(m.remaining)}`}
-                                                        >
-                                                            {isPayingThis ? <Loader2 className="animate-spin" /> : <CheckCheck />} จ่ายครบ
-                                                        </Button>
-                                                    )}
-                                                    <Button
-                                                        size="icon-xs"
-                                                        variant="ghost"
-                                                        aria-label="ลบคน"
-                                                        title="ลบออกจากหัวข้อ"
-                                                        disabled={topic.closed}
-                                                        onClick={() => void remove(m)}
-                                                    >
-                                                        <Trash2 className="text-destructive" />
-                                                    </Button>
-                                                </div>
+                                                <MemberRowActions
+                                                    member={m}
+                                                    closed={topic.closed}
+                                                    payFullPending={payFull.isPending}
+                                                    isPayingThis={isPayingThis}
+                                                    stretch
+                                                    onPay={onPay}
+                                                    onPayFull={handlePayFull}
+                                                    onRemove={remove}
+                                                />
                                             )}
                                         </div>
                                     );
@@ -426,118 +489,101 @@ export function MembersTab({
 
                             {/* มุมมองตารางสำหรับหน้าจอแท็บเล็ตและเดสก์ท็อป (md+) */}
                             <div className="hidden overflow-x-auto rounded-xl border md:block">
-                            <table className="w-full text-sm">
-                                <thead className="bg-muted/40 text-xs text-muted-foreground">
-                                    <tr>
-                                        {!topic.closed && (
-                                            <th className="w-9 px-3 py-2.5 text-center">
-                                                <Checkbox
-                                                    checked={allFilteredSelected}
-                                                    onCheckedChange={toggleSelectAllFiltered}
-                                                    aria-label="เลือกทั้งหมดในรายการ"
-                                                />
-                                            </th>
-                                        )}
-                                        <th className="px-3 py-2.5 text-left font-medium">ชื่อสมาชิก</th>
-                                        <th className="px-3 py-2.5 text-left font-medium">ต้องจ่าย (กดแก้ได้)</th>
-                                        <th className="px-3 py-2.5 text-right font-medium">จ่ายแล้ว (กดแก้ได้)</th>
-                                        <th className="px-3 py-2.5 text-right font-medium">คงค้าง</th>
-                                        <th className="px-3 py-2.5 text-left font-medium">สถานะ</th>
-                                        <th className="px-3 py-2.5 text-right font-medium">จัดการ</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredMembers.map((m) => {
-                                        const isPayingThis = payingMemberId === m.id;
-                                        const isSelected = validSelectedIds.includes(m.id);
-                                        const payCount = paymentCountByMember.get(m.id) ?? 0;
+                                <table className="w-full text-sm">
+                                    <thead className="bg-muted/40 text-xs text-muted-foreground">
+                                        <tr>
+                                            {!topic.closed && (
+                                                <th className="w-9 px-3 py-2.5 text-center">
+                                                    <Checkbox
+                                                        checked={allFilteredSelected}
+                                                        onCheckedChange={toggleSelectAllFiltered}
+                                                        aria-label={tr('funds.selectAllInList')}
+                                                    />
+                                                </th>
+                                            )}
+                                            <th className="px-3 py-2.5 text-left font-medium">{tr('common.member')}</th>
+                                            <th className="px-3 py-2.5 text-left font-medium">{tr('funds.dueClickToEdit')}</th>
+                                            <th className="px-3 py-2.5 text-right font-medium">{tr('funds.paidClickToEdit')}</th>
+                                            <th className="px-3 py-2.5 text-right font-medium">{tr('funds.outstanding2')}</th>
+                                            <th className="px-3 py-2.5 text-left font-medium">{tr('common.status')}</th>
+                                            <th className="px-3 py-2.5 text-right font-medium">{tr('common.actions')}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {memberPage.pageItems.map((m) => {
+                                            const isPayingThis = payingMemberId === m.id;
+                                            const isSelected = validSelectedIds.includes(m.id);
+                                            const payCount = paymentCountByMember.get(m.id) ?? 0;
 
-                                        return (
-                                            <tr key={m.id} className={cn('border-t transition-colors hover:bg-muted/20', isSelected && 'bg-primary/5')}>
-                                                {!topic.closed && (
-                                                    <td className="px-3 py-2.5 text-center">
-                                                        <Checkbox
-                                                            checked={isSelected}
-                                                            onCheckedChange={() => toggleMember(m.id)}
-                                                            aria-label={`เลือก ${m.displayName}`}
-                                                        />
-                                                    </td>
-                                                )}
-                                                <td className="px-3 py-2.5">
-                                                    <div className="flex items-center gap-2.5">
-                                                        <img src={m.avatar} alt="" className="size-8 rounded-full object-cover ring-1 ring-border" />
-                                                        <div className="min-w-0">
-                                                            <p className="truncate font-medium">{m.displayName}</p>
-                                                            <div className="flex items-center gap-1.5">
-                                                                <p className="truncate font-mono text-[11px] text-muted-foreground">{m.userId}</p>
-                                                                {payCount > 0 && onViewHistory && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => onViewHistory(m.id)}
-                                                                        className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.2 text-[10px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
-                                                                        title="ดูประวัติการโอนของคนนี้"
-                                                                    >
-                                                                        <History className="size-2.5" /> {payCount} ครั้ง
-                                                                    </button>
-                                                                )}
+                                            return (
+                                                <tr key={m.id} className={cn('border-t transition-colors hover:bg-muted/20', isSelected && 'bg-primary/5')}>
+                                                    {!topic.closed && (
+                                                        <td className="px-3 py-2.5 text-center">
+                                                            <Checkbox
+                                                                checked={isSelected}
+                                                                onCheckedChange={() => toggleMember(m.id)}
+                                                                aria-label={tr('funds.select', { 0: m.displayName })}
+                                                            />
+                                                        </td>
+                                                    )}
+                                                    <td className="px-3 py-2.5">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <img src={m.avatar} alt="" className="size-8 rounded-full object-cover ring-1 ring-border" />
+                                                            <div className="min-w-0">
+                                                                <p className="truncate font-medium">{m.displayName}</p>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <p className="truncate font-mono text-[11px] text-muted-foreground">{m.userId}</p>
+                                                                    {payCount > 0 && onViewHistory && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => onViewHistory(m.id)}
+                                                                            className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.2 text-[10px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary"
+                                                                            title={tr('funds.viewThisPersonsTransferHistory')}
+                                                                        >
+                                                                            <History className="size-2.5" /> {payCount} {tr('funds.times')}
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                    <TargetCell topic={topic} member={m} />
-                                                </td>
-                                                <td className="px-3 py-2.5 text-right">
-                                                    <PaidCell topic={topic} member={m} />
-                                                </td>
-                                                <td
-                                                    className={cn(
-                                                        'px-3 py-2.5 text-right tabular-nums',
-                                                        m.remaining > 0 ? 'font-semibold text-amber-400' : 'text-muted-foreground',
-                                                    )}
-                                                >
-                                                    {m.remaining > 0 ? formatBaht(m.remaining) : '—'}
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                    <Badge variant="outline" className={STATUS_LABEL[m.status].className}>
-                                                        {STATUS_LABEL[m.status].text}
-                                                    </Badge>
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                    <div className="flex justify-end gap-1">
-                                                        <Button size="xs" variant="outline" disabled={topic.closed} onClick={() => onPay(m)}>
-                                                            <Banknote /> รับเงิน
-                                                        </Button>
-                                                        {m.remaining > 0 && (
-                                                            <Button
-                                                                size="xs"
-                                                                variant="secondary"
-                                                                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-                                                                disabled={topic.closed || payFull.isPending}
-                                                                onClick={() => payFull.mutate(m)}
-                                                                title={`บันทึกรับยอดคงค้าง ${formatBaht(m.remaining)}`}
-                                                            >
-                                                                {isPayingThis ? <Loader2 className="animate-spin" /> : <CheckCheck />} จ่ายครบ
-                                                            </Button>
+                                                    </td>
+                                                    <td className="px-3 py-2.5">
+                                                        <TargetCell topic={topic} member={m} />
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-right">
+                                                        <PaidCell topic={topic} member={m} />
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            'px-3 py-2.5 text-right tabular-nums',
+                                                            m.remaining > 0 ? 'font-semibold text-warning' : 'text-muted-foreground',
                                                         )}
-                                                        <Button
-                                                            size="icon-xs"
-                                                            variant="ghost"
-                                                            aria-label="ลบคน"
-                                                            title="ลบออกจากหัวข้อ"
-                                                            disabled={topic.closed}
-                                                            onClick={() => void remove(m)}
-                                                        >
-                                                            <Trash2 className="text-destructive" />
-                                                        </Button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                                                    >
+                                                        {m.remaining > 0 ? formatBaht(m.remaining) : '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2.5">
+                                                        <Badge variant="outline" className={STATUS_LABEL()[m.status].className}>
+                                                            {STATUS_LABEL()[m.status].text}
+                                                        </Badge>
+                                                    </td>
+                                                    <td className="px-3 py-2.5">
+                                                        <MemberRowActions
+                                                            member={m}
+                                                            closed={topic.closed}
+                                                            payFullPending={payFull.isPending}
+                                                            isPayingThis={isPayingThis}
+                                                            onPay={onPay}
+                                                            onPayFull={handlePayFull}
+                                                            onRemove={remove}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
+                            <Pagination {...memberPage.pagination} />
                         </>
                     )}
                 </>

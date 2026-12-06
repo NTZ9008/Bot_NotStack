@@ -1,7 +1,9 @@
-import type { WelcomeCard, WelcomeVars } from '@notstack/shared';
+import { tr, byLang } from '../../../../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
+import type { WelcomeCard, WelcomeEvent, WelcomeVars } from '@notstack/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Copy, Loader2, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
+import { Copy, Plus, Send, Trash2 } from '@/components/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
@@ -9,6 +11,7 @@ import { welcomeApi, welcomeAssetsQuery, welcomeCardsQuery, welcomeMetaQuery } f
 import { channelLabel } from '@/components/channel-select';
 import { useConfirm } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
+import { FeatureSwitch, SaveBar } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
 import { WelcomePageSkeleton } from '@/components/skeleton/editor-pages';
 import { EmptyState, ErrorState } from '@/components/states';
@@ -16,16 +19,15 @@ import { UserPicker, type PickedUser } from '@/components/user-picker';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EditorForm, type PatchDraft } from '@/features/welcome/editor-form';
 import { WelcomePreview, type Handle } from '@/features/welcome/preview';
 import { isDirty, pickDraft, type CardDraft, type Section } from '@/features/welcome/types';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useGuildId } from '@/hooks/use-guild';
-import { useSaveShortcut, useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
+import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/welcome')({
     loader: ({ context, params }) =>
@@ -39,14 +41,14 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/welcome')({
     component: WelcomePage,
 });
 
-const SECTIONS: { value: Section; label: string }[] = [
-    { value: 'general', label: 'ทั่วไป' },
-    { value: 'background', label: 'พื้นหลัง' },
-    { value: 'avatar', label: 'รูปโปรไฟล์' },
-    { value: 'texts', label: 'ข้อความบนรูป' },
-];
+const SECTIONS = byLang((): { value: Section; label: string }[] => [
+    { value: 'general', label: tr('welcome.general') },
+    { value: 'background', label: tr('common.background') },
+    { value: 'avatar', label: tr('common.avatar') },
+    { value: 'texts', label: tr('welcome.textOnImage') },
+]);
 
-const toDraft = (card: WelcomeCard): CardDraft => structuredClone({ ...pickDraft(card), id: card.id, enabled: card.enabled });
+const toDraft = (card: WelcomeCard): CardDraft => structuredClone({ ...pickDraft(card), id: card.id, enabled: card.enabled, event: card.event });
 
 // ==========================================
 // 🎉 WELCOME ANNOUNCEMENT — การ์ดต้อนรับแบบรูปภาพ
@@ -66,6 +68,7 @@ function WelcomePage() {
 
     const [saved, setSaved] = useState<CardDraft | null>(null);
     const [draft, setDraft] = useState<CardDraft | null>(null);
+    const [event, setEvent] = useState<WelcomeEvent>('join');
     const [section, setSection] = useState<Section>('general');
     const [openText, setOpenText] = useState(0);
     const [sample, setSample] = useState<PickedUser | null>(null);
@@ -82,7 +85,8 @@ function WelcomePage() {
         });
     }, []);
 
-    const setCards = (update: (list: WelcomeCard[]) => WelcomeCard[]) => queryClient.setQueryData<WelcomeCard[]>(welcomeCardsQuery(guildId).queryKey, (list = []) => update(list));
+    const setCards = (update: (list: WelcomeCard[]) => WelcomeCard[]) =>
+        queryClient.setQueryData<WelcomeCard[]>(welcomeCardsQuery(guildId).queryKey, (list = []) => update(list));
 
     const load = (card: WelcomeCard | undefined) => {
         setSaved(card ? toDraft(card) : null);
@@ -90,16 +94,16 @@ function WelcomePage() {
         setOpenText(card?.design.texts.length ? 0 : -1);
     };
 
-    // เปิดหน้ามาครั้งแรก → เลือกการ์ดใบแรกให้
+    // เปิดหน้ามาครั้งแรก → เลือกการ์ดใบแรกของแท็บที่เปิดอยู่ให้
     useEffect(() => {
-        if (!saved && cards.data?.length) load(cards.data[0]);
+        if (!saved && cards.data?.length) load(cards.data.find((c) => c.event === event));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cards.data]);
 
     const discardDialog = {
-        title: 'ทิ้งการแก้ไขที่ยังไม่บันทึก?',
-        description: `การ์ด "${draft?.name}" มีการแก้ไขที่ยังไม่ได้กดบันทึก`,
-        confirmText: 'ทิ้งการแก้ไข',
+        title: tr('common.discardUnsavedChanges'),
+        description: tr('welcome.cardHasUnsavedChanges', { 0: draft?.name }),
+        confirmText: tr('common.discardChanges'),
         destructive: true,
     };
     const confirmDiscard = async () => !dirty || confirm(discardDialog);
@@ -112,29 +116,34 @@ function WelcomePage() {
         load(cards.data?.find((card) => card.id === id));
     };
 
+    // สลับแท็บ เข้า/ออก — ถ้ามีการแก้ค้างให้ถามก่อน แล้วเลือกการ์ดใบแรกของแท็บนั้น
+    const switchEvent = async (next: WelcomeEvent) => {
+        if (next === event || !(await confirmDiscard())) return;
+        setEvent(next);
+        load((cards.data ?? []).find((c) => c.event === next));
+    };
+
     const save = async () => {
         if (!draft || !dirty) return;
-        if (!draft.name.trim()) return toast.error('บันทึกไม่ได้', { description: 'กรุณาตั้งชื่อการ์ด' });
+        if (!draft.name.trim()) return toast.error(tr('welcome.cantSave'), { description: tr('welcome.pleaseGiveTheCardAName') });
         setBusy('save');
         try {
             const { card, warning } = await welcomeApi.updateCard(guildId, draft.id, pickDraft(draft));
             setCards((list) => list.map((c) => (c.id === card.id ? card : c)));
             // ใช้ค่าที่ server ตรวจแล้ว (อาจถูกบีบให้อยู่ในช่วงที่อนุญาต)
             load(card);
-            if (warning) toast.warning('บันทึกแล้ว แต่ยังส่งการ์ดไม่ได้', { description: warning });
-            else toast.success('บันทึกการ์ดแล้ว');
+            if (warning) toast.warning(tr('welcome.savedButTheCardCantBe'), { description: warning });
+            else toast.success(tr('welcome.cardSaved'));
         } catch (err) {
-            toast.error('บันทึกไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.saveFailed'), { description: errorMessage(err) });
         } finally {
             setBusy(null);
         }
     };
 
-    useSaveShortcut(() => void save());
-
     // เปิด/ปิดบันทึกทันที (ทั้งสวิตช์ในรายการและบนหัวตัวแก้ไข) — ไม่กระทบการแก้ไขอื่นที่ค้างอยู่
     const toggle = async (card: WelcomeCard, enabled: boolean) => {
-        if (enabled && !card.channelId) return toast.error('ยังเปิดใช้งานไม่ได้', { description: 'เลือกห้องที่จะส่งแล้วกด "บันทึก" ก่อนเปิดใช้งาน' });
+        if (enabled && !card.channelId) return toast.error(tr('common.cantEnableYet'), { description: tr('common.pickAChannelAndPressSave') });
         try {
             const { card: updated, warning } = await welcomeApi.updateCard(guildId, card.id, { enabled });
             setCards((list) => list.map((c) => (c.id === updated.id ? { ...c, enabled: updated.enabled } : c)));
@@ -142,47 +151,56 @@ function WelcomePage() {
                 setSaved((s) => s && { ...s, enabled: updated.enabled });
                 setDraft((d) => d && { ...d, enabled: updated.enabled });
             }
-            if (warning) toast.warning('เปิดใช้งานแล้ว แต่ยังส่งการ์ดไม่ได้', { description: warning });
-            else toast.success(enabled ? 'เปิดใช้งานการ์ดแล้ว' : 'ปิดการ์ดแล้ว');
+            if (warning) toast.warning(tr('welcome.enabledButTheCardCantBe'), { description: warning });
+            else toast.success(enabled ? tr('welcome.cardEnabled') : tr('welcome.cardDisabled'));
         } catch (err) {
-            toast.error('เปลี่ยนสถานะไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.failedToChangeStatus'), { description: errorMessage(err) });
         }
     };
 
     const create = async (duplicateOf?: number) => {
         if (!(await confirmDiscard())) return;
         try {
-            const { card } = await welcomeApi.createCard(guildId, duplicateOf ? { duplicateOf } : {});
+            const { card } = await welcomeApi.createCard(guildId, duplicateOf ? { duplicateOf } : { event });
             setCards((list) => [...list, card]);
             load(card);
-            toast.success(duplicateOf ? 'คัดลอกการ์ดแล้ว' : 'สร้างการ์ดใหม่แล้ว', { description: 'การ์ดใหม่ปิดอยู่ — ตั้งค่าเสร็จแล้วค่อยเปิดใช้งาน' });
+            toast.success(duplicateOf ? tr('welcome.cardCopied') : tr('welcome.newCardCreated'), {
+                description: tr('welcome.newCardsStartOffEnableIt'),
+            });
         } catch (err) {
-            toast.error('สร้างการ์ดไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('welcome.failedToCreateCard'), { description: errorMessage(err) });
         }
     };
 
     const remove = async () => {
         if (!draft) return;
-        const ok = await confirm({ title: `ลบการ์ด "${saved?.name}"?`, description: 'ลบแล้วกู้คืนไม่ได้ (รูปในคลังรูปยังอยู่)', confirmText: 'ลบการ์ด', destructive: true });
+        const ok = await confirm({
+            title: tr('welcome.deleteCard2', { 0: saved?.name }),
+            description: tr('welcome.cantBeUndoneImagesInThe'),
+            confirmText: tr('welcome.deleteCard'),
+            destructive: true,
+        });
         if (!ok) return;
         try {
             await welcomeApi.deleteCard(guildId, draft.id);
             const rest = (cards.data ?? []).filter((c) => c.id !== draft.id);
             setCards(() => rest);
-            load(rest[0]);
-            toast.success('ลบการ์ดแล้ว');
+            load(rest.find((c) => c.event === event));
+            toast.success(tr('welcome.cardDeleted'));
         } catch (err) {
-            toast.error('ลบการ์ดไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('welcome.failedToDeleteCard'), { description: errorMessage(err) });
         }
     };
 
     const testSend = async () => {
         if (!draft) return;
-        if (!draft.channelId) return toast.error('ยังส่งทดสอบไม่ได้', { description: 'กรุณาเลือกห้องที่จะส่งในหมวด "ทั่วไป" ก่อน' });
+        if (!draft.channelId) return toast.error(tr('common.cantSendATestYet'), { description: tr('welcome.pleasePickAChannelInGeneral') });
         const ok = await confirm({
-            title: `ส่งการ์ดทดสอบเข้า ${channelLabel(channels, draft.channelId)}?`,
-            description: `ใช้ค่าที่กำลังแก้อยู่ตอนนี้ (แม้ยังไม่บันทึก) โดยใช้ ${vars?.user ?? 'บัญชีของคุณ'} เป็นสมาชิกตัวอย่าง — สมาชิกในห้องนั้นจะเห็นข้อความนี้`,
-            confirmText: 'ส่งทดสอบ',
+            title: tr('welcome.sendATestCardTo', { 0: channelLabel(channels, draft.channelId) }),
+            description: tr('welcome.usesTheValuesYoureEditingNow', {
+                0: vars?.user ?? tr('welcome.yourAccount'),
+            }),
+            confirmText: tr('common.sendTest'),
         });
         if (!ok) return;
         setBusy('test');
@@ -194,9 +212,9 @@ function WelcomePage() {
                 backgroundId: draft.backgroundId,
                 userId: sample?.userId ?? null,
             });
-            toast.success('ส่งทดสอบแล้ว', { description: result.message });
+            toast.success(tr('common.testSent'), { description: result.message });
         } catch (err) {
-            toast.error('ส่งทดสอบไม่สำเร็จ', { description: errorMessage(err) });
+            toast.error(tr('common.failedToSendTest'), { description: errorMessage(err) });
         } finally {
             setBusy(null);
         }
@@ -218,59 +236,75 @@ function WelcomePage() {
     };
 
     if (meta.isLoading || cards.isLoading || assets.isLoading) return <WelcomePageSkeleton />;
-    if (meta.error || cards.error || assets.error) return <ErrorState error={meta.error ?? cards.error ?? assets.error} title="โหลดข้อมูล Welcome ไม่สำเร็จ" />;
+    if (meta.error || cards.error || assets.error)
+        return <ErrorState error={meta.error ?? cards.error ?? assets.error} title={tr('welcome.failedToLoadWelcomeData')} />;
     const cardList = cards.data ?? [];
-    const current = cardList.find((c) => c.id === draft?.id);
+    const visibleCards = cardList.filter((c) => c.event === event);
+    const current = visibleCards.find((c) => c.id === draft?.id);
 
     return (
         <>
             <PageHeader
                 help="welcome"
-                title="ต้อนรับสมาชิกใหม่"
-                description="การ์ดต้อนรับสมาชิกใหม่แบบรูปภาพ — ใส่รูปพื้นหลัง รูปโปรไฟล์ ชื่อ และข้อความ แล้วเลือกห้องที่จะส่ง"
+                title={tr('welcome.pageTitle')}
+                description={tr('welcome.pageDescription')}
                 actions={
                     <Button onClick={() => void create()}>
-                        <Plus /> สร้างการ์ดใหม่
+                        <Plus /> {tr('welcome.createNewCard')}
                     </Button>
                 }
             />
 
             <Card>
                 <CardHeader>
-                    <CardTitle>การ์ดต้อนรับ</CardTitle>
-                    <CardDescription>เปิดได้หลายใบพร้อมกัน — สมาชิกใหม่ 1 คนจะได้ทุกใบที่เปิดอยู่ ส่งเข้าห้องของแต่ละใบ (ทำงานแยกจากข้อความ Welcome เดิม)</CardDescription>
+                    <CardTitle>{event === 'leave' ? tr('welcome.leaveCards') : tr('welcome.welcomeCards')}</CardTitle>
+                    <CardDescription>{event === 'leave' ? tr('welcome.leaveSeveralCanBeOnAtOnce') : tr('welcome.severalCanBeOnAtOnce')}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {cardList.length === 0 ? (
-                        <EmptyState>ยังไม่มีการ์ดต้อนรับ — กด "สร้างการ์ดใหม่" เพื่อเริ่มออกแบบ</EmptyState>
+                    <Tabs value={event} onValueChange={(value) => void switchEvent(value as WelcomeEvent)}>
+                        <TabsList>
+                            <TabsTrigger value="join">
+                                {tr('welcome.onJoin')} ({cardList.filter((c) => c.event === 'join').length})
+                            </TabsTrigger>
+                            <TabsTrigger value="leave">
+                                {tr('welcome.onLeave')} ({cardList.filter((c) => c.event === 'leave').length})
+                            </TabsTrigger>
+                        </TabsList>
+                    </Tabs>
+                    {visibleCards.length === 0 ? (
+                        <EmptyState>{event === 'leave' ? tr('welcome.noLeaveCardsYetPressCreate') : tr('welcome.noWelcomeCardsYetPressCreate')}</EmptyState>
                     ) : (
-                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                            {cardList.map((card) => (
+                        <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            {visibleCards.map((card) => (
                                 <div
                                     key={card.id}
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() => void select(card.id)}
-                                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && void select(card.id)}
                                     className={cn(
                                         'flex items-center gap-3 rounded-lg border p-3 transition-colors hover:border-primary/60',
                                         card.id === draft?.id && 'border-primary bg-primary/10',
                                     )}
                                 >
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate font-medium">{card.name}</p>
-                                        <p className="truncate text-xs">
+                                    <button
+                                        type="button"
+                                        aria-pressed={card.id === draft?.id}
+                                        onClick={() => void select(card.id)}
+                                        className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <span className="block truncate font-medium">{card.name}</span>
+                                        <span className="block truncate text-xs">
                                             {card.channelId ? (
                                                 <span className="text-muted-foreground">{channelLabel(allChannels, card.channelId)}</span>
                                             ) : (
-                                                <span className="text-amber-400">ยังไม่ได้เลือกห้อง</span>
+                                                <span className="text-warning">{tr('common.noChannelSelected')}</span>
                                             )}
-                                        </p>
-                                    </div>
-                                    <Badge variant={card.enabled ? 'default' : 'secondary'}>{card.enabled ? 'เปิดอยู่' : 'ปิดอยู่'}</Badge>
-                                    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                                        <Switch checked={card.enabled} onCheckedChange={(checked) => void toggle(card, checked)} title="เปิด/ปิดการ์ดนี้ (บันทึกทันที)" />
-                                    </span>
+                                        </span>
+                                    </button>
+                                    <Badge variant={card.enabled ? 'success' : 'secondary'}>{card.enabled ? tr('common.on') : tr('common.off')}</Badge>
+                                    <Switch
+                                        checked={card.enabled}
+                                        onCheckedChange={(checked) => void toggle(card, checked)}
+                                        aria-label={`${tr('common.enabled')}: ${card.name}`}
+                                        title={tr('welcome.turnThisCardOnOffSaved')}
+                                    />
                                 </div>
                             ))}
                         </div>
@@ -281,42 +315,50 @@ function WelcomePage() {
             {draft && meta.data && current && (
                 <Card>
                     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <CardTitle className="truncate text-lg">{draft.name || '(ไม่มีชื่อ)'}</CardTitle>
-                            {dirty && <Badge className="bg-amber-500/15 text-amber-300">มีการแก้ไขที่ยังไม่บันทึก</Badge>}
+                        <CardTitle className="min-w-0 truncate text-lg">{draft.name || tr('welcome.untitled')}</CardTitle>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <FeatureSwitch
+                                checked={draft.enabled}
+                                onCheckedChange={(checked) => void toggle(current, checked)}
+                                title={tr('welcome.turnThisCardOnOffSaved')}
+                            />
+                            <Button variant="outline" onClick={() => void create(draft.id)}>
+                                <Copy /> {tr('welcome.copyThisCard')}
+                            </Button>
+                            <Button variant="destructive" onClick={() => void remove()}>
+                                <Trash2 /> {tr('welcome.deleteCard')}
+                            </Button>
                         </div>
-                        <Label className="flex items-center gap-2" title="เปิด/ปิดการ์ดนี้ (บันทึกทันที)">
-                            เปิดใช้งาน
-                            <Switch checked={draft.enabled} onCheckedChange={(checked) => void toggle(current, checked)} />
-                        </Label>
                     </CardHeader>
                     <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                         <div className="space-y-4">
-                            <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
+                            <Tabs value={section} onValueChange={(value) => setSection(value as Section)} className="gap-4">
                                 <TabsList className="w-full">
-                                    {SECTIONS.map((s) => (
+                                    {SECTIONS().map((s) => (
                                         <TabsTrigger key={s.value} value={s.value} className="flex-1">
                                             {s.label}
                                         </TabsTrigger>
                                     ))}
                                 </TabsList>
+                                <TabsContent value={section}>
+                                    <EditorForm
+                                        section={section}
+                                        meta={meta.data}
+                                        draft={draft}
+                                        patch={patch}
+                                        channels={channels}
+                                        assets={assets.data ?? []}
+                                        cards={cardList}
+                                        openText={openText}
+                                        setOpenText={setOpenText}
+                                        onAssetDeleted={onAssetDeleted}
+                                    />
+                                </TabsContent>
                             </Tabs>
-                            <EditorForm
-                                section={section}
-                                meta={meta.data}
-                                draft={draft}
-                                patch={patch}
-                                channels={channels}
-                                assets={assets.data ?? []}
-                                cards={cardList}
-                                openText={openText}
-                                setOpenText={setOpenText}
-                                onAssetDeleted={onAssetDeleted}
-                            />
                         </div>
 
                         <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-                            <p className="text-sm text-muted-foreground">ตัวอย่างใน Discord — ลากรูปโปรไฟล์หรือจุดตัวเลขบนรูปเพื่อย้ายตำแหน่ง</p>
+                            <p className="text-sm text-muted-foreground">{tr('welcome.discordPreviewDragTheAvatarOr')}</p>
                             <WelcomePreview
                                 draft={draft}
                                 patch={patch}
@@ -327,36 +369,25 @@ function WelcomePage() {
                                 onVars={setVars}
                                 onFocusElement={focusElement}
                             />
-                            <Field label="ดูตัวอย่างในนาม" hint="ค่าเริ่มต้นคือบัญชี Discord ของคุณ (หรือตัวบอท ถ้ายังไม่ได้เชื่อม Discord)">
+                            <Field label={tr('welcome.previewAs')} hint={tr('welcome.defaultsToYourDiscordAccountOr')}>
                                 <UserPicker
                                     value={sample}
                                     onSelect={setSample}
                                     onClear={() => setSample(null)}
-                                    placeholder="พิมพ์ชื่อสมาชิกเพื่อดูตัวอย่างในนามคนนั้น..."
+                                    placeholder={tr('welcome.typeAMemberNameToPreview')}
                                 />
                             </Field>
-                            <div className="flex flex-wrap gap-2">
-                                <Button onClick={() => void save()} disabled={!dirty || busy === 'save'} title="Ctrl/⌘ + S">
-                                    {busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />} บันทึก
-                                </Button>
-                                <Button variant="outline" disabled={!dirty} onClick={() => saved && setDraft(structuredClone(saved))}>
-                                    <RotateCcw /> ยกเลิกการแก้ไข
-                                </Button>
-                                <Button variant="secondary" className="text-amber-300" onClick={() => void testSend()} disabled={busy === 'test'}>
-                                    {busy === 'test' ? <Loader2 className="animate-spin" /> : <Send />} ส่งทดสอบ
-                                </Button>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                <Button variant="outline" onClick={() => void create(draft.id)}>
-                                    <Copy /> คัดลอกการ์ดนี้
-                                </Button>
-                                <Button variant="destructive" onClick={() => void remove()}>
-                                    <Trash2 /> ลบการ์ด
-                                </Button>
-                            </div>
                         </div>
                     </CardContent>
                 </Card>
+            )}
+
+            {draft && meta.data && current && (
+                <SaveBar dirty={dirty} saving={busy === 'save'} onSave={() => void save()} onReset={() => saved && setDraft(structuredClone(saved))}>
+                    <Button variant="secondary" onClick={() => void testSend()} disabled={busy === 'test'}>
+                        {busy === 'test' ? <Spinner /> : <Send />} {tr('common.sendTest')}
+                    </Button>
+                </SaveBar>
             )}
         </>
     );

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { useT } from '@/lib/i18n';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Check, ChevronsUpDown, LayoutGrid, Plus } from 'lucide-react';
+import { Check, ChevronsUpDown, LayoutGrid, Plus } from '@/components/icons';
 import { guildQuery, guildsQuery } from '@/api/guilds';
 import { GuildIcon } from '@/components/guild-icon';
 import {
@@ -23,6 +24,7 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
     const routePath = useRouterState({ select: (state) => state.matches[state.matches.length - 1]?.fullPath });
     const navigate = useNavigate();
     const { isMobile, setOpenMobile } = useSidebar();
+    const t = useT();
 
     const go = (id: string) => {
         if (isMobile) setOpenMobile(false);
@@ -35,19 +37,33 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
             <SidebarMenuItem>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <SidebarMenuButton size="lg" className="border bg-sidebar-accent/40 data-[state=open]:bg-sidebar-accent" tooltip="เลือกเซิร์ฟเวอร์">
-                            {current ? <GuildIcon guild={current} /> : <LayoutGrid className="size-8 p-1.5" />}
+                        <SidebarMenuButton
+                            size="lg"
+                            className="h-14 rounded-2xl bg-sidebar-accent/60 ring-1 ring-sidebar-border transition-colors duration-200 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:ring-0"
+                            tooltip={t('layout.selectAServer')}
+                        >
+                            {current ? (
+                                <GuildIcon guild={current} />
+                            ) : (
+                                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+                                    <LayoutGrid />
+                                </span>
+                            )}
                             <div className="grid min-w-0 flex-1 text-left leading-tight">
-                                <span className="truncate text-sm font-medium">{current?.name ?? 'เลือกเซิร์ฟเวอร์'}</span>
+                                <span className="truncate text-sm font-medium">{current?.name ?? t('layout.selectAServer')}</span>
                                 <span className="truncate text-xs text-muted-foreground">
-                                    {current ? (current.access === 'manage' ? 'จัดการได้' : 'ดูอันดับได้อย่างเดียว') : `${list?.guilds.length ?? 0} เซิร์ฟเวอร์`}
+                                    {current
+                                        ? current.access === 'manage'
+                                            ? t('common.canManage')
+                                            : t('common.viewRankingsOnly')
+                                        : t('layout.countServers', { count: list?.guilds.length ?? 0 })}
                                 </span>
                             </div>
                             <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-60" align="start" side={isMobile ? 'bottom' : 'right'}>
-                        <DropdownMenuLabel className="text-xs text-muted-foreground">เซิร์ฟเวอร์</DropdownMenuLabel>
+                        <DropdownMenuLabel className="text-xs text-muted-foreground">{t('layout.server')}</DropdownMenuLabel>
                         {list?.guilds.map((guild) => (
                             <DropdownMenuItem key={guild.id} onSelect={() => go(guild.id)} className="gap-2">
                                 <GuildIcon guild={guild} className="size-6 rounded-lg text-[10px]" />
@@ -55,7 +71,7 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
                                 {guild.id === guildId && <Check className="ml-auto size-4" />}
                             </DropdownMenuItem>
                         ))}
-                        {list && list.guilds.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">ยังไม่มีเซิร์ฟเวอร์ที่เข้าถึงได้</p>}
+                        {list && list.guilds.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t('layout.noServersAvailableYet')}</p>}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             onSelect={() => {
@@ -63,12 +79,12 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
                                 void navigate({ to: '/servers' });
                             }}
                         >
-                            <LayoutGrid /> ดูเซิร์ฟเวอร์ทั้งหมด
+                            <LayoutGrid /> {t('layout.viewAllServers')}
                         </DropdownMenuItem>
                         {list?.inviteUrl && (
                             <DropdownMenuItem asChild>
                                 <a href={list.inviteUrl} target="_blank" rel="noopener noreferrer">
-                                    <Plus /> เชิญบอทเข้าเซิร์ฟเวอร์ของคุณ
+                                    <Plus /> {t('layout.inviteTheBotToYourServer')}
                                 </a>
                             </DropdownMenuItem>
                         )}

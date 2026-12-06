@@ -1,3 +1,4 @@
+import { tr, dateLocale, byLang, trText } from '../../lib/i18n';
 import {
     RELATION_KIND_LABELS,
     RELATION_STATUS_TEXT,
@@ -8,7 +9,7 @@ import {
     type RelationRole,
 } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ListFilter, Maximize, Minus, Plus, RotateCcw } from 'lucide-react';
+import { ListFilter, Maximize, Minus, Plus, RotateCcw } from '@/components/icons';
 import { useMemo, useRef, useState } from 'react';
 import { relationBoardQuery, relationPresenceQuery } from '@/api/relations';
 import { useConfirm } from '@/components/confirm-dialog';
@@ -25,24 +26,24 @@ import { Avatar, LinkSheet, PersonSheet } from './detail-sheets';
 import { BoardCanvas, type BoardHandle, type BoardSelection } from './board-canvas';
 import { assignGroups } from './layout';
 
-const RANGES = [
-    { days: 7, label: '7 วันล่าสุด' },
-    { days: 30, label: '30 วันล่าสุด' },
-    { days: 90, label: '90 วันล่าสุด' },
-    { days: 365, label: 'ทั้งหมดที่เก็บไว้' },
-];
+const RANGES = byLang(() => [
+    { days: 7, label: tr('common.last7Days') },
+    { days: 30, label: tr('common.last30Days') },
+    { days: 90, label: tr('common.last90Days') },
+    { days: 365, label: tr('relations.everythingStored') },
+]);
 
-const LINE_FILTERS = [
-    { tier: 1, label: 'แสดงทุกเส้น' },
-    { tier: 2, label: 'เฉพาะเส้นสี' },
-    { tier: 3, label: 'เฉพาะคนที่สนิท' },
-];
+const LINE_FILTERS = byLang(() => [
+    { tier: 1, label: tr('relations.showAllLinks') },
+    { tier: 2, label: tr('relations.coloredLinksOnly') },
+    { tier: 3, label: tr('relations.closeFriendsOnly') },
+]);
 
-const LEGEND: { kind: RelationKind; color: string; unit: string }[] = [
-    { kind: 'voice', color: 'var(--chart-2)', unit: 'ชั่วโมง' },
-    { kind: 'chat', color: 'var(--chart-4)', unit: 'จำนวนครั้ง' },
-    { kind: 'mod', color: 'var(--chart-5)', unit: 'จำนวนครั้ง' },
-];
+const LEGEND = byLang((): { kind: RelationKind; color: string; unit: string }[] => [
+    { kind: 'voice', color: 'var(--chart-2)', unit: tr('common.hour') },
+    { kind: 'chat', color: 'var(--chart-4)', unit: tr('common.count') },
+    { kind: 'mod', color: 'var(--chart-5)', unit: tr('common.count') },
+]);
 
 function RolePicker({ roles, excluded, onChange }: { roles: RelationRole[]; excluded: ReadonlySet<string>; onChange: (next: Set<string>) => void }) {
     const toggle = (roleId: string, checked: boolean) => {
@@ -56,17 +57,18 @@ function RolePicker({ roles, excluded, onChange }: { roles: RelationRole[]; excl
             <PopoverTrigger asChild>
                 <Button variant="outline">
                     <ListFilter />
-                    เลือก role ({roles.length - roles.filter((role) => excluded.has(role.id)).length}/{roles.length})
+                    {tr('relations.pickRoles')}
+                    {roles.length - roles.filter((role) => excluded.has(role.id)).length}/{roles.length})
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 p-2">
-                <p className="px-1 pb-2 text-xs text-muted-foreground">เรียงจาก role สูงสุด คนที่มีหลาย role จะอยู่กลุ่มที่สูงที่สุดที่เลือกไว้</p>
+                <p className="px-1 pb-2 text-xs text-muted-foreground">{tr('relations.sortedFromTheHighestRolePeople')}</p>
                 <div className="flex gap-1 px-1 pb-2">
                     <Button size="sm" variant="secondary" onClick={() => onChange(new Set())}>
-                        เลือกทั้งหมด
+                        {tr('relations.selectAll')}
                     </Button>
                     <Button size="sm" variant="secondary" onClick={() => onChange(new Set(roles.map((role) => role.id)))}>
-                        ไม่เลือกเลย
+                        {tr('relations.selectNone')}
                     </Button>
                 </div>
                 <ul className="max-h-72 space-y-0.5 overflow-y-auto">
@@ -100,14 +102,14 @@ function Legend({ showPresence }: { showPresence: boolean }) {
     return (
         <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-lg border bg-neutral-900/90 px-3 py-2 text-xs text-neutral-100">
             <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                {LEGEND.map(({ kind, color, unit }) => (
+                {LEGEND().map(({ kind, color, unit }) => (
                     <li key={kind} className="flex items-center gap-1.5">
                         <span
                             className="h-1 w-8 rounded-full"
                             style={{ background: `linear-gradient(90deg, color-mix(in oklch, ${color} 18%, oklch(0.68 0 0)), ${color})` }}
                             aria-hidden="true"
                         />
-                        {RELATION_KIND_LABELS[kind]} ({unit})
+                        {trText(RELATION_KIND_LABELS[kind])} ({unit})
                     </li>
                 ))}
             </ul>
@@ -116,12 +118,12 @@ function Legend({ showPresence }: { showPresence: boolean }) {
                     {PRESENCE_LEGEND.map(({ status, className }) => (
                         <li key={status} className="flex items-center gap-1.5">
                             <span className={`size-2.5 rounded-full ${className}`} aria-hidden="true" />
-                            {RELATION_STATUS_TEXT[status]}
+                            {trText(RELATION_STATUS_TEXT[status])}
                         </li>
                     ))}
                 </ul>
             )}
-            <p className="mt-1 text-neutral-400">สีจางคือน้อย ยิ่งมากสียิ่งสดและเส้นยิ่งหนา ชี้ที่เส้นเพื่อดูตัวเลข</p>
+            <p className="mt-1 text-neutral-400">{tr('relations.faintMeansFewTheMoreThe')}</p>
         </div>
     );
 }
@@ -166,9 +168,9 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
     const selectLink = (link: RelationLink) => setSelection({ type: 'link', link });
     const resetLayout = async () => {
         const accepted = await confirm({
-            title: 'จัดกระดานใหม่?',
-            description: 'ตำแหน่งการ์ดที่ลากไว้ในเบราว์เซอร์นี้จะหายไป และระบบจะจัดวางให้ใหม่',
-            confirmText: 'จัดใหม่',
+            title: tr('relations.rearrangeTheBoard'),
+            description: tr('relations.cardPositionsYouDraggedInThis'),
+            confirmText: tr('relations.rearrange'),
         });
         if (accepted) canvas.current?.resetLayout();
     };
@@ -177,7 +179,7 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
         <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-52 flex-1 sm:max-w-xs">
-                    <SearchInput value={search} onChange={setSearch} placeholder="ค้นหาชื่อคนบนกระดาน" />
+                    <SearchInput value={search} onChange={setSearch} placeholder={tr('relations.searchPeopleOnTheBoard')} />
                     {matches.length > 0 && (
                         <ul className="absolute top-full z-20 mt-1 w-full rounded-lg border bg-popover p-1 shadow-lg">
                             {matches.map((person) => (
@@ -196,11 +198,11 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
                     )}
                 </div>
                 <Select value={String(days)} onValueChange={(value) => setDays(Number(value))}>
-                    <SelectTrigger className="w-40" aria-label="ช่วงเวลา">
+                    <SelectTrigger className="w-40" aria-label={tr('relations.timeRange')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {RANGES.map((range) => (
+                        {RANGES().map((range) => (
                             <SelectItem key={range.days} value={String(range.days)}>
                                 {range.label}
                             </SelectItem>
@@ -208,11 +210,11 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
                     </SelectContent>
                 </Select>
                 <Select value={String(minTier)} onValueChange={(value) => setMinTier(Number(value))}>
-                    <SelectTrigger className="w-40" aria-label="เส้นที่แสดง">
+                    <SelectTrigger className="w-40" aria-label={tr('relations.linksShown')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        {LINE_FILTERS.map((filter) => (
+                        {LINE_FILTERS().map((filter) => (
                             <SelectItem key={filter.tier} value={String(filter.tier)}>
                                 {filter.label}
                             </SelectItem>
@@ -220,32 +222,31 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
                     </SelectContent>
                 </Select>
                 <Select value={grouping} onValueChange={(value) => setGrouping(value as 'none' | 'role')}>
-                    <SelectTrigger className="w-44" aria-label="การจัดกลุ่ม">
+                    <SelectTrigger className="w-44" aria-label={tr('relations.grouping')}>
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="none">ไม่จัดกลุ่ม</SelectItem>
-                        <SelectItem value="role">จัดกลุ่มตาม role สูงสุด</SelectItem>
+                        <SelectItem value="none">{tr('relations.noGrouping')}</SelectItem>
+                        <SelectItem value="role">{tr('relations.groupByHighestRole')}</SelectItem>
                     </SelectContent>
                 </Select>
                 {grouping === 'role' && roles.length > 0 && <RolePicker roles={roles} excluded={excludedRoles} onChange={setExcludedRoles} />}
                 <div className="flex items-center gap-2 px-1">
                     <Switch id="relation-bots" checked={includeBots} onCheckedChange={setIncludeBots} />
-                    <Label htmlFor="relation-bots">แสดงบอท</Label>
+                    <Label htmlFor="relation-bots">{tr('relations.showBots')}</Label>
                 </div>
                 {board.data && (
                     <p className="text-xs text-muted-foreground sm:ml-auto">
-                        {people.length.toLocaleString('th-TH')} คน · {links.length.toLocaleString('th-TH')} เส้น
-                        {goneCount > 0 && ` · ออกไปแล้ว ${goneCount.toLocaleString('th-TH')} คน`}
+                        {people.length.toLocaleString(dateLocale())} {tr('relations.people')} {links.length.toLocaleString(dateLocale())}{' '}
+                        {tr('relations.links')}
+                        {goneCount > 0 && tr('relations.haveLeft', { 0: goneCount.toLocaleString(dateLocale()) })}
                     </p>
                 )}
             </div>
 
             {board.isError && <ErrorState error={board.error} />}
             {board.isPending && <Skeleton className="h-[72svh] min-h-[480px] w-full rounded-xl" />}
-            {board.isSuccess && people.length === 0 && (
-                <EmptyState>ยังไม่มีข้อมูลในช่วงเวลานี้ ลองขยายช่วงเวลา หรือเปิด “บันทึกกิจกรรม” ในหน้าตั้งค่าบันทึกเหตุการณ์</EmptyState>
-            )}
+            {board.isSuccess && people.length === 0 && <EmptyState>{tr('relations.noDataInThisPeriodYet')}</EmptyState>}
             {board.isSuccess && people.length > 0 && (
                 <div className="relative h-[72svh] min-h-[480px] overflow-hidden rounded-xl border">
                     <BoardCanvas
@@ -262,30 +263,27 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
                         onSelectLink={selectLink}
                     />
                     <div className="absolute top-3 right-3 flex flex-col gap-1">
-                        <Button size="icon" variant="secondary" aria-label="ซูมเข้า" onClick={() => canvas.current?.zoom(1.25)}>
+                        <Button size="icon" variant="secondary" aria-label={tr('relations.zoomIn')} onClick={() => canvas.current?.zoom(1.25)}>
                             <Plus />
                         </Button>
-                        <Button size="icon" variant="secondary" aria-label="ซูมออก" onClick={() => canvas.current?.zoom(0.8)}>
+                        <Button size="icon" variant="secondary" aria-label={tr('relations.zoomOut')} onClick={() => canvas.current?.zoom(0.8)}>
                             <Minus />
                         </Button>
-                        <Button size="icon" variant="secondary" aria-label="ดูทั้งกระดาน" onClick={() => canvas.current?.fit()}>
+                        <Button size="icon" variant="secondary" aria-label={tr('relations.fitBoard')} onClick={() => canvas.current?.fit()}>
                             <Maximize />
                         </Button>
-                        <Button size="icon" variant="secondary" aria-label="จัดกระดานใหม่" onClick={() => void resetLayout()}>
+                        <Button size="icon" variant="secondary" aria-label={tr('relations.rearrangeBoard')} onClick={() => void resetLayout()}>
                             <RotateCcw />
                         </Button>
                     </div>
                     <Legend showPresence={presence.data?.available === true} />
                 </div>
             )}
-            {presence.data?.available === false && (
-                <p className="text-xs text-muted-foreground">
-                    ยังแสดงสถานะออนไลน์ไม่ได้ ผู้ดูแลบอทต้องเปิด Presence Intent และตั้ง DISCORD_PRESENCE_INTENT=true ก่อน
-                </p>
-            )}
+            {presence.data?.available === false && <p className="text-xs text-muted-foreground">{tr('relations.onlineStatusIsntAvailableYetThe')}</p>}
             {board.data && board.data.hiddenPeople > 0 && (
                 <p className="text-xs text-muted-foreground">
-                    แสดงเฉพาะคนที่มีความสัมพันธ์มากที่สุด ยังมีอีก {board.data.hiddenPeople.toLocaleString('th-TH')} คนที่ไม่ได้ขึ้นกระดาน
+                    {tr('relations.showingOnlyTheMostConnectedPeople')} {board.data.hiddenPeople.toLocaleString(dateLocale())}{' '}
+                    {tr('relations.morePeopleNotOnTheBoard')}
                 </p>
             )}
 

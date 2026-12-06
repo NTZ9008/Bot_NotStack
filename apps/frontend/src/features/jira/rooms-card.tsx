@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { JIRA_LIMITS, type GuildChannel, type GuildRole } from '@notstack/shared';
 import { ChannelSelect } from '@/components/channel-select';
 import { Field } from '@/components/field';
@@ -18,34 +19,36 @@ export function JiraRoomsCard({
     return (
         <Card>
             <CardHeader>
-                <CardTitle>3. ห้องและสิทธิ์</CardTitle>
-                <CardDescription>ห้องส่วนตัวที่สร้างขึ้นเห็นเฉพาะคนเปิด บอท และยศทีมงานที่เลือก (ผู้มีสิทธิ์ Administrator เห็นทุกห้องเสมอ)</CardDescription>
+                <CardTitle>{tr('jira.n3ChannelsAndPermissions')}</CardTitle>
+                <CardDescription>{tr('jira.privateChannelsAreVisibleOnlyTo')}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
-                <Field label="ห้องแผง" hint="ห้องที่มีปุ่ม “เปิด Jira card” ให้สมาชิกกด">
+                <Field label={tr('jira.panelChannel')} hint={tr('jira.channelWithTheOpenJiraCard')}>
                     <ChannelSelect channels={textChannels} value={draft.panelChannelId} onChange={(panelChannelId) => patch({ panelChannelId })} />
                 </Field>
-                <Field label="ห้อง log" hint="แจ้งว่าใครเปิด card อะไร พร้อมลิงก์ (ไม่แท็กใคร)">
+                <Field label={tr('jira.logChannel')} hint={tr('jira.announcesWhoOpenedWhichCardWith')}>
                     <ChannelSelect
                         channels={textChannels}
                         value={draft.logChannelId}
                         onChange={(logChannelId) => patch({ logChannelId })}
-                        noneLabel="— ไม่ส่ง log —"
+                        noneLabel={tr('jira.noLog')}
                     />
                 </Field>
-                <Field label="หมวดหมู่ของห้องส่วนตัว" hint="ห้องส่วนตัวจะถูกสร้างในหมวดหมู่นี้">
+                <Field label={tr('jira.privateChannelCategory')} hint={tr('jira.privateChannelsAreCreatedInThis')}>
                     <ChannelSelect
                         channels={categories}
                         showCategories
                         value={draft.categoryId}
                         onChange={(categoryId) => patch({ categoryId })}
-                        noneLabel="— ไม่อยู่ในหมวดหมู่ —"
+                        noneLabel={tr('jira.noCategory')}
                     />
                 </Field>
                 <Field
-                    label="ปิดห้องอัตโนมัติหลังสร้าง card (วินาที)"
+                    label={tr('jira.autoCloseChannelAfterCreatingA')}
                     htmlFor="jira-auto-close"
-                    hint={`0 = ไม่ปิดเอง (คนเปิด/ทีมงานกดปุ่มปิดห้องเอง) · สูงสุด ${JIRA_LIMITS.maxAutoCloseSeconds} วินาที — ในห้องจะขึ้นเวลานับถอยหลังให้เห็น`}
+                    hint={tr('jira.n0NeverTheOpenerStaffClose', {
+                        0: JIRA_LIMITS.maxAutoCloseSeconds,
+                    })}
                 >
                     <Input
                         id="jira-auto-close"
@@ -59,11 +62,11 @@ export function JiraRoomsCard({
                     />
                 </Field>
                 <IdChoices
-                    title="ยศทีมงานที่เห็นทุกห้อง"
+                    title={tr('jira.staffRolesThatSeeEveryChannel')}
                     options={roles}
                     values={draft.options.staffRoleIds}
                     onChange={(staffRoleIds) => patchOptions({ staffRoleIds: staffRoleIds.slice(0, JIRA_LIMITS.maxStaffRoles) })}
-                    emptyHint="ไม่เลือก = เห็นเฉพาะคนเปิด (และผู้มีสิทธิ์ Administrator) — ทีมงานยังปิดห้องได้ถ้ามีสิทธิ์ Manage Channels"
+                    emptyHint={tr('jira.noneOnlyTheOpenerAndAdministrators')}
                 />
             </CardContent>
         </Card>

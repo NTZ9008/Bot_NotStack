@@ -1,12 +1,14 @@
+import { tr, byLang } from '../../lib/i18n';
 import type {
     CustomSummaryChannelGroup,
     CustomSummaryChannelRow,
     CustomSummaryContributorRow,
     CustomSummaryLogRow,
     CustomSummaryResponse,
+    PluginId,
 } from '@notstack/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ChevronDown, ChevronUp, FileSpreadsheet, ListTree, Search, Trophy, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileSpreadsheet, ListTree, Search, Trophy, Volume2 } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { DataTable } from '@/components/data-table';
 import { RankBadge } from '@/components/rank-badge';
@@ -18,42 +20,64 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { formatBangkokShortTime, formatThaiDuration } from './timezone';
 
-const KIND_BADGE: Record<CustomSummaryChannelGroup, { label: string; className: string }> = {
-    text: { label: 'ข้อความ', className: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300' },
-    voice: { label: 'ห้องเสียง', className: 'border-sky-500/30 bg-sky-500/15 text-sky-300' },
-    devops: { label: 'DevOps', className: 'border-purple-500/30 bg-purple-500/15 text-purple-300' },
-};
+const KIND_BADGE = byLang((): Record<CustomSummaryChannelGroup, { label: string; className: string }> => ({
+    text: { label: tr('common.messages'), className: 'border-highlight/30 bg-highlight/15 text-highlight' },
+    voice: { label: tr('common.voiceChannels'), className: 'border-info/30 bg-info/15 text-info' },
+    devops: { label: 'DevOps', className: 'border-purple-500/30 bg-purple-500/15 text-purple-700 dark:text-purple-300' },
+}));
 
 const SOURCE_BADGE: Record<CustomSummaryLogRow['source'], { label: string; className: string }> = {
-    activity: { label: 'Discord', className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300' },
-    pr: { label: 'GitHub PR', className: 'border-purple-500/30 bg-purple-500/15 text-purple-300' },
-    grafana: { label: 'Grafana', className: 'border-sky-500/30 bg-sky-500/15 text-sky-300' },
-    jira: { label: 'Jira', className: 'border-amber-500/30 bg-amber-500/15 text-amber-300' },
+    activity: { label: 'Discord', className: 'border-success/30 bg-success/15 text-success' },
+    pr: { label: 'GitHub PR', className: 'border-purple-500/30 bg-purple-500/15 text-purple-700 dark:text-purple-300' },
+    grafana: { label: 'Grafana', className: 'border-info/30 bg-info/15 text-info' },
+    jira: { label: 'Jira', className: 'border-warning/30 bg-warning/15 text-warning' },
 };
 
 /** ตารางสรุปแยกตามห้อง, อันดับผู้ใช้งานสูงสุด และตัวอย่างรายการ Log รายบรรทัด */
-export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
+export function SummaryTables({ summary, installedPlugins }: { summary: CustomSummaryResponse; installedPlugins?: PluginId[] }) {
     const [channelSearch, setChannelSearch] = useState('');
     const [userSearch, setUserSearch] = useState('');
     const [showDetailedPreview, setShowDetailedPreview] = useState(false);
+
+    const pluginSource = installedPlugins ?? summary.installedPlugins;
+    const hasPlugin = (id: PluginId) => (pluginSource ? pluginSource.includes(id) : true);
+    const prInstalled = hasPlugin('github-pr');
+    const grafanaInstalled = hasPlugin('grafana-alert');
+    const jiraInstalled = hasPlugin('jira-card');
+    const anyPluginInstalled = prInstalled || grafanaInstalled || jiraInstalled;
+
+    const contributorRows = useMemo(
+        () => (prInstalled ? summary.topContributors : summary.topContributors.filter((c) => !c.userId.startsWith('github:'))),
+        [summary.topContributors, prInstalled],
+    );
+
+    const channelExtraHeader = anyPluginInstalled
+        ? [
+              ...(prInstalled ? ['PR'] : []),
+              ...(grafanaInstalled ? ['Alert'] : []),
+              ...(jiraInstalled ? ['Jira'] : []),
+              tr('customSummary.other'),
+          ].join(' / ')
+        : tr('customSummary.otherEventsCol');
 
     const channelColumns = useMemo<ColumnDef<CustomSummaryChannelRow>[]>(
         () => [
             {
                 accessorKey: 'channelName',
-                header: 'ชื่อห้อง',
+                header: tr('customSummary.channel'),
                 cell: ({ row }) => (
                     <div className="min-w-0">
-                        <div className="font-medium text-slate-100">#{row.original.channelName}</div>
-                        <div className="text-[11px] text-slate-500">{row.original.channelId}</div>
+                        <div className="font-medium text-foreground">#{row.original.channelName}</div>
+                        <div className="text-[11px] text-muted-foreground">{row.original.channelId}</div>
                     </div>
                 ),
             },
             {
                 accessorKey: 'kind',
-                header: 'ประเภท',
+                header: tr('common.type'),
                 cell: ({ row }) => {
-                    const meta = KIND_BADGE[row.original.kind];
+                    const displayKind = !anyPluginInstalled && row.original.kind === 'devops' ? 'text' : row.original.kind;
+                    const meta = KIND_BADGE()[displayKind];
                     return (
                         <Badge variant="outline" className={meta.className}>
                             {meta.label}
@@ -63,140 +87,167 @@ export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
             },
             {
                 accessorKey: 'messages',
-                header: 'จำนวนข้อความ',
+                header: tr('customSummary.messages'),
                 cell: ({ row }) => (
-                    <span className={row.original.messages > 0 ? 'font-medium text-slate-100 tabular-nums' : 'text-slate-500'}>
+                    <span className={row.original.messages > 0 ? 'font-medium text-foreground tabular-nums' : 'text-muted-foreground'}>
                         {row.original.messages > 0 ? row.original.messages.toLocaleString('en-US') : '-'}
                     </span>
                 ),
             },
             {
                 accessorKey: 'voiceSeconds',
-                header: 'เวลาคุยรวม',
+                header: tr('customSummary.totalTalkTime'),
                 cell: ({ row }) =>
                     row.original.voiceSeconds > 0 ? (
-                        <span className="inline-flex items-center gap-1.5 font-medium text-sky-400">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-info">
                             <Volume2 className="size-3.5 shrink-0" />
                             {formatThaiDuration(row.original.voiceSeconds)}
                         </span>
                     ) : (
-                        <span className="text-slate-500">-</span>
+                        <span className="text-muted-foreground">-</span>
                     ),
             },
             {
                 id: 'prAndAlerts',
-                header: 'PR / Alert / Jira',
-                accessorFn: (row) => row.prEvents + row.grafanaAlerts + row.jiraCards + row.otherEvents,
+                header: channelExtraHeader,
+                accessorFn: (row) =>
+                    (prInstalled ? row.prEvents : 0) +
+                    (grafanaInstalled ? row.grafanaAlerts : 0) +
+                    (jiraInstalled ? row.jiraCards : 0) +
+                    row.otherEvents,
                 cell: ({ row }) => {
                     const r = row.original;
-                    const total = r.prEvents + r.grafanaAlerts + r.jiraCards + r.otherEvents;
-                    if (total === 0) return <span className="text-slate-500">-</span>;
+                    const prCount = prInstalled ? r.prEvents : 0;
+                    const grafanaCount = grafanaInstalled ? r.grafanaAlerts : 0;
+                    const jiraCount = jiraInstalled ? r.jiraCards : 0;
+                    const total = prCount + grafanaCount + jiraCount + r.otherEvents;
+                    if (total === 0) return <span className="text-muted-foreground">-</span>;
                     return (
                         <div className="flex flex-wrap gap-1.5 text-xs">
-                            {r.prEvents > 0 && (
-                                <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-300">PR {r.prEvents}</span>
+                            {prCount > 0 && (
+                                <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-700 dark:text-purple-300">PR {prCount}</span>
                             )}
-                            {r.grafanaAlerts > 0 && (
-                                <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">Alert {r.grafanaAlerts}</span>
+                            {grafanaCount > 0 && (
+                                <span className="rounded bg-info/15 px-1.5 py-0.5 text-info">Alert {grafanaCount}</span>
                             )}
-                            {r.jiraCards > 0 && (
-                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">Jira {r.jiraCards}</span>
+                            {jiraCount > 0 && (
+                                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">Jira {jiraCount}</span>
                             )}
                             {r.otherEvents > 0 && (
-                                <span className="rounded bg-slate-700/60 px-1.5 py-0.5 text-slate-300">อื่นๆ {r.otherEvents}</span>
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
+                                    {tr('customSummary.other')} {r.otherEvents}
+                                </span>
                             )}
                         </div>
                     );
                 },
             },
         ],
-        [],
+        [anyPluginInstalled, channelExtraHeader, grafanaInstalled, jiraInstalled, prInstalled],
     );
 
     const contributorColumns = useMemo<ColumnDef<CustomSummaryContributorRow>[]>(
         () => [
             {
                 id: 'rank',
-                header: 'อันดับ',
+                header: tr('common.rank'),
                 enableSorting: false,
                 cell: ({ row }) => <RankBadge rank={row.index + 1} />,
             },
             {
                 accessorKey: 'userName',
-                header: 'ผู้ใช้งาน / User ID',
+                header: tr('customSummary.userUserId'),
                 cell: ({ row }) => (
                     <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium text-slate-100">{row.original.userName}</span>
+                            <span className="truncate font-medium text-foreground">{row.original.userName}</span>
                             {row.original.isBot && (
-                                <Badge variant="outline" className="border-slate-700 bg-slate-800 px-1.5 text-[10px] text-slate-300">
+                                <Badge variant="outline" className="border-border bg-muted px-1.5 text-[10px] text-muted-foreground">
                                     BOT
                                 </Badge>
                             )}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">{row.original.userId}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{row.original.userId}</div>
                     </div>
                 ),
             },
             {
                 accessorKey: 'voiceSeconds',
-                header: 'เวลาในห้องเสียงรวม',
+                header: tr('customSummary.totalVoiceTime'),
                 cell: ({ row }) =>
                     row.original.voiceSeconds > 0 ? (
                         <div>
-                            <div className="font-medium text-sky-400">{formatThaiDuration(row.original.voiceSeconds)}</div>
-                            <div className="text-[11px] text-slate-400">{row.original.voiceSessions} เซสชัน</div>
+                            <div className="font-medium text-info">{formatThaiDuration(row.original.voiceSeconds)}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                                {row.original.voiceSessions} {tr('customSummary.sessions')}
+                            </div>
                         </div>
                     ) : (
-                        <span className="text-slate-500">-</span>
+                        <span className="text-muted-foreground">-</span>
                     ),
             },
             {
                 accessorKey: 'messages',
-                header: 'ข้อความที่ส่ง',
+                header: tr('common.messagesSent'),
                 cell: ({ row }) => (
-                    <span className={row.original.messages > 0 ? 'font-medium text-slate-100 tabular-nums' : 'text-slate-500'}>
+                    <span className={row.original.messages > 0 ? 'font-medium text-foreground tabular-nums' : 'text-muted-foreground'}>
                         {row.original.messages > 0 ? row.original.messages.toLocaleString('en-US') : '-'}
                     </span>
                 ),
             },
             {
-                id: 'prJira',
-                header: 'กิจกรรม PR / Jira',
-                accessorFn: (row) => row.prActivity + row.jiraTickets,
-                cell: ({ row }) => {
-                    const { prActivity, jiraTickets } = row.original;
-                    if (prActivity + jiraTickets === 0) return <span className="text-slate-500">-</span>;
-                    return (
-                        <div className="flex flex-wrap gap-1.5 text-xs">
-                            {prActivity > 0 && (
-                                <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-300">{prActivity} PR</span>
-                            )}
-                            {jiraTickets > 0 && (
-                                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">{jiraTickets} Jira</span>
-                            )}
-                        </div>
-                    );
-                },
+                accessorKey: 'commandsUsed',
+                header: tr('common.command'),
+                cell: ({ row }) => (
+                    <span className={row.original.commandsUsed > 0 ? 'font-medium text-foreground tabular-nums' : 'text-muted-foreground'}>
+                        {row.original.commandsUsed > 0 ? row.original.commandsUsed.toLocaleString('en-US') : '-'}
+                    </span>
+                ),
             },
+            ...(prInstalled || jiraInstalled
+                ? [
+                      {
+                          id: 'prJira',
+                          header: prInstalled && jiraInstalled ? tr('customSummary.prJiraActivity') : prInstalled ? 'GitHub PR' : 'Jira Card',
+                          accessorFn: (row) => (prInstalled ? row.prActivity : 0) + (jiraInstalled ? row.jiraTickets : 0),
+                          cell: ({ row }) => {
+                              const prActivity = prInstalled ? row.original.prActivity : 0;
+                              const jiraTickets = jiraInstalled ? row.original.jiraTickets : 0;
+                              if (prActivity + jiraTickets === 0) return <span className="text-muted-foreground">-</span>;
+                              return (
+                                  <div className="flex flex-wrap gap-1.5 text-xs">
+                                      {prActivity > 0 && (
+                                          <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-700 dark:text-purple-300">
+                                              {prActivity} PR
+                                          </span>
+                                      )}
+                                      {jiraTickets > 0 && (
+                                          <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">
+                                              {jiraTickets} Jira
+                                          </span>
+                                      )}
+                                  </div>
+                              );
+                          },
+                      } satisfies ColumnDef<CustomSummaryContributorRow>,
+                  ]
+                : []),
         ],
-        [],
+        [jiraInstalled, prInstalled],
     );
 
     const logColumns = useMemo<ColumnDef<CustomSummaryLogRow>[]>(
         () => [
             {
                 accessorKey: 'createdAt',
-                header: 'เวลา',
+                header: tr('common.time'),
                 cell: ({ row }) => (
-                    <span className="whitespace-nowrap font-mono text-xs text-slate-400">
-                        {formatBangkokShortTime(row.original.createdAt)}
-                    </span>
+                    <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">{formatBangkokShortTime(row.original.createdAt)}</span>
                 ),
             },
             {
                 accessorKey: 'eventLabel',
-                header: 'เหตุการณ์',
+                header: tr('common.event'),
                 cell: ({ row }) => {
                     const badge = SOURCE_BADGE[row.original.source];
                     return (
@@ -204,31 +255,25 @@ export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
                             <Badge variant="outline" className={cn('text-[10px]', badge.className)}>
                                 {badge.label}
                             </Badge>
-                            <span className="text-xs font-medium text-slate-200">{row.original.eventLabel}</span>
+                            <span className="text-xs font-medium text-foreground">{row.original.eventLabel}</span>
                         </div>
                     );
                 },
             },
             {
                 accessorKey: 'userName',
-                header: 'ผู้กระทำ',
-                cell: ({ row }) => (
-                    <span className="text-xs text-slate-200">{row.original.userName || row.original.userId || '-'}</span>
-                ),
+                header: tr('common.actor'),
+                cell: ({ row }) => <span className="text-xs text-foreground">{row.original.userName || row.original.userId || '-'}</span>,
             },
             {
                 accessorKey: 'channelName',
-                header: 'ห้อง',
-                cell: ({ row }) => (
-                    <span className="text-xs text-slate-300">
-                        {row.original.channelName ? `#${row.original.channelName}` : '-'}
-                    </span>
-                ),
+                header: tr('common.channel'),
+                cell: ({ row }) => <span className="text-xs text-muted-foreground">{row.original.channelName ? `#${row.original.channelName}` : '-'}</span>,
             },
             {
                 accessorKey: 'summary',
-                header: 'รายละเอียด',
-                cell: ({ row }) => <span className="line-clamp-2 text-xs text-slate-400">{row.original.summary}</span>,
+                header: tr('common.details'),
+                cell: ({ row }) => <span className="line-clamp-2 text-xs text-muted-foreground">{row.original.summary}</span>,
             },
         ],
         [],
@@ -237,90 +282,93 @@ export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
     return (
         <div className="space-y-4">
             {/* ตารางที่ 1: สรุปตามห้อง */}
-            <Card className="rounded-xl border-[#1e2638] bg-[#111625]">
+            <Card className="rounded-xl border-border bg-card">
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="flex items-center gap-2 text-base text-slate-100">
-                            <FileSpreadsheet className="size-4 text-emerald-400" />
-                            ตารางที่ 1: สรุปตามห้อง
+                        <CardTitle className="flex items-center gap-2 text-base text-foreground">
+                            <FileSpreadsheet className="size-4 text-success" />
+
+                            {tr('customSummary.table1SummaryByChannel')}
                         </CardTitle>
-                        <CardDescription className="text-xs text-slate-400">
-                            แสดงชื่อห้อง ประเภท จำนวนข้อความ เวลาคุยรวม และกิจกรรม DevOps ในขอบเขตที่เลือก
+                        <CardDescription className="text-xs text-muted-foreground">
+                            {anyPluginInstalled ? tr('customSummary.channelNameTypeMessageCountTotal') : tr('customSummary.channelTableDescCore')}
                         </CardDescription>
                     </div>
                     <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             value={channelSearch}
                             onChange={(e) => setChannelSearch(e.target.value)}
-                            placeholder="กรองชื่อห้องในตาราง..."
-                            className="h-8 border-[#1e2638] bg-[#0b0e17] pl-8 text-xs text-slate-100"
+                            placeholder={tr('customSummary.filterChannelsInTheTable')}
+                            className="h-8 border-border bg-background pl-8 text-xs text-foreground"
                         />
                     </div>
                 </CardHeader>
                 <CardContent>
                     {summary.channelBreakdown.length === 0 ? (
-                        <EmptyState>ไม่พบกิจกรรมแยกตามห้องในเงื่อนไขที่เลือก</EmptyState>
+                        <EmptyState>{tr('customSummary.noPerChannelActivityForThe')}</EmptyState>
                     ) : (
                         <DataTable
                             columns={channelColumns}
                             data={summary.channelBreakdown}
                             globalFilter={channelSearch}
-                            className="border-[#1e2638] bg-[#0b0e17]/40"
-                            empty="ไม่พบห้องที่ตรงกับคำค้นหา"
+                            className="border-border bg-background/40"
+                            empty={tr('customSummary.noChannelsMatchYourSearch')}
                         />
                     )}
                 </CardContent>
             </Card>
 
             {/* ตารางที่ 2: อันดับผู้ใช้งานสูงสุด */}
-            <Card className="rounded-xl border-[#1e2638] bg-[#111625]">
+            <Card className="rounded-xl border-border bg-card">
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="flex items-center gap-2 text-base text-slate-100">
-                            <Trophy className="size-4 text-amber-400" />
-                            ตารางที่ 2: อันดับผู้ใช้งานสูงสุด
+                        <CardTitle className="flex items-center gap-2 text-base text-foreground">
+                            <Trophy className="size-4 text-warning" />
+
+                            {tr('customSummary.table2TopUsers')}
                         </CardTitle>
-                        <CardDescription className="text-xs text-slate-400">
-                            จัดอันดับตามเวลาในห้องเสียง จำนวนข้อความ และกิจกรรม GitHub PR / Jira ที่เชื่อมโยงกับผู้ใช้
+                        <CardDescription className="text-xs text-muted-foreground">
+                            {prInstalled || jiraInstalled ? tr('customSummary.rankedByVoiceTimeMessageCount') : tr('customSummary.contributorTableDescCore')}
                         </CardDescription>
                     </div>
                     <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             value={userSearch}
                             onChange={(e) => setUserSearch(e.target.value)}
-                            placeholder="ค้นหาชื่อผู้ใช้ หรือ User ID..."
-                            className="h-8 border-[#1e2638] bg-[#0b0e17] pl-8 text-xs text-slate-100"
+                            placeholder={tr('customSummary.searchUsernameOrUserId')}
+                            className="h-8 border-border bg-background pl-8 text-xs text-foreground"
                         />
                     </div>
                 </CardHeader>
                 <CardContent>
-                    {summary.topContributors.length === 0 ? (
-                        <EmptyState>ไม่พบผู้ใช้งานที่มีกิจกรรมในขอบเขตที่เลือก</EmptyState>
+                    {contributorRows.length === 0 ? (
+                        <EmptyState>{tr('customSummary.noUsersWithActivityInThe')}</EmptyState>
                     ) : (
                         <DataTable
                             columns={contributorColumns}
-                            data={summary.topContributors}
+                            data={contributorRows}
                             globalFilter={userSearch}
-                            className="border-[#1e2638] bg-[#0b0e17]/40"
-                            empty="ไม่พบผู้ใช้งานที่ตรงกับคำค้นหา"
+                            className="border-border bg-background/40"
+                            empty={tr('customSummary.noUsersMatchYourSearch')}
                         />
                     )}
                 </CardContent>
             </Card>
 
             {/* ตารางที่ 3: รายการ Log รายบรรทัด (ย่อ/ขยายได้) */}
-            <Card className="rounded-xl border-[#1e2638] bg-[#111625]">
+            <Card className="rounded-xl border-border bg-card">
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="flex items-center gap-2 text-base text-slate-100">
-                            <ListTree className="size-4 text-indigo-400" />
-                            รายการ Log รายบรรทัด ({summary.detailedLogs.length} รายการล่าสุด)
+                        <CardTitle className="flex items-center gap-2 text-base text-foreground">
+                            <ListTree className="size-4 text-highlight" />
+                            {tr('customSummary.lineByLineLog')}
+                            {summary.detailedLogs.length} {tr('customSummary.mostRecent')}
                         </CardTitle>
-                        <CardDescription className="text-xs text-slate-400">
-                            ใช้เป็นข้อมูลท้ายรายงานเมื่อส่งออก PDF แบบ Full Detailed Report
-                            {summary.detailedLogsTruncated && ' • แสดงสูงสุด 200 รายการล่าสุด'}
+                        <CardDescription className="text-xs text-muted-foreground">
+                            {tr('customSummary.usedAsTheAppendixWhenExporting')}
+                            {summary.detailedLogsTruncated && tr('customSummary.showingUpToTheLatest200')}
                         </CardDescription>
                     </div>
                     <Button
@@ -328,17 +376,19 @@ export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
                         size="sm"
                         variant="outline"
                         onClick={() => setShowDetailedPreview((prev) => !prev)}
-                        className="border-[#1e2638] bg-[#0b0e17] text-xs text-slate-200 hover:bg-slate-800"
+                        className="border-border bg-background text-xs text-foreground hover:bg-muted"
                     >
                         {showDetailedPreview ? (
                             <>
                                 <ChevronUp className="mr-1.5 size-3.5" />
-                                ซ่อนตารางรายบรรทัด
+
+                                {tr('customSummary.hideLineByLineTable')}
                             </>
                         ) : (
                             <>
                                 <ChevronDown className="mr-1.5 size-3.5" />
-                                ดูตัวอย่าง Log รายบรรทัด
+
+                                {tr('customSummary.previewLineByLineLog')}
                             </>
                         )}
                     </Button>
@@ -346,13 +396,9 @@ export function SummaryTables({ summary }: { summary: CustomSummaryResponse }) {
                 {showDetailedPreview && (
                     <CardContent>
                         {summary.detailedLogs.length === 0 ? (
-                            <EmptyState>ไม่มีรายการ Log รายบรรทัดในขอบเขตนี้</EmptyState>
+                            <EmptyState>{tr('customSummary.noLogEntriesInThisScope')}</EmptyState>
                         ) : (
-                            <DataTable
-                                columns={logColumns}
-                                data={summary.detailedLogs}
-                                className="border-[#1e2638] bg-[#0b0e17]/40"
-                            />
+                            <DataTable columns={logColumns} data={summary.detailedLogs} className="border-border bg-background/40" />
                         )}
                     </CardContent>
                 )}

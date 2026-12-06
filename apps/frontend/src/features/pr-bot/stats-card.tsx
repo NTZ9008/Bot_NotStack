@@ -1,6 +1,7 @@
+import { tr, byLang } from '../../lib/i18n';
 import type { PrBotStatsDays } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/components/icons';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { prBotStatsQuery } from '@/api/bot';
@@ -12,11 +13,14 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatNumber } from '@/lib/format';
 
-const config = {
-    sent: { label: 'ส่งแจ้งเตือน', color: '#38bdf8' },
-    merged: { label: 'อัปเดต Merge', color: '#a78bfa' },
-    closed: { label: 'อัปเดตปิด PR', color: '#f59e0b' },
-} satisfies ChartConfig;
+const config = byLang(
+    () =>
+        ({
+            sent: { label: tr('prBot.alertsSent'), color: '#38bdf8' },
+            merged: { label: tr('prBot.mergeUpdates'), color: '#a78bfa' },
+            closed: { label: tr('prBot.closeUpdates'), color: '#f59e0b' },
+        }) satisfies ChartConfig,
+);
 const kinds = ['sent', 'merged', 'closed'] as const;
 
 export function PrBotStatsCard({ guildId }: { guildId: string }) {
@@ -28,8 +32,8 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>ความถี่การแจ้งเตือน PR</CardTitle>
-                <CardDescription>นับการส่งแจ้งเตือนและอัปเดตข้อความที่สำเร็จ ตามเวลาไทย (Asia/Bangkok) เริ่มเก็บข้อมูลหลังเปิดใช้สถิติ</CardDescription>
+                <CardTitle>{tr('prBot.prAlertFrequency')}</CardTitle>
+                <CardDescription>{tr('prBot.countsSuccessfulAlertsAndMessageUpdates')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -37,14 +41,14 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
                         type="single"
                         variant="outline"
                         value={String(days)}
-                        aria-label="ช่วงเวลาของสถิติ"
+                        aria-label={tr('prBot.statisticsPeriod')}
                         onValueChange={(value) => {
                             if (value) setDays(Number(value) as PrBotStatsDays);
                         }}
                     >
                         {[7, 30, 90].map((value) => (
                             <ToggleGroupItem key={value} value={String(value)}>
-                                {value} วัน
+                                {value} {tr('common.days')}
                             </ToggleGroupItem>
                         ))}
                     </ToggleGroup>
@@ -53,15 +57,15 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
                             type="single"
                             variant="outline"
                             value={view}
-                            aria-label="รูปแบบกราฟ"
+                            aria-label={tr('prBot.chartType')}
                             onValueChange={(value) => {
                                 if (value === 'daily' || value === 'hourly') setView(value);
                             }}
                         >
-                            <ToggleGroupItem value="daily">รายวัน</ToggleGroupItem>
-                            <ToggleGroupItem value="hourly">แยกตามชั่วโมง</ToggleGroupItem>
+                            <ToggleGroupItem value="daily">{tr('common.daily')}</ToggleGroupItem>
+                            <ToggleGroupItem value="hourly">{tr('prBot.byHour')}</ToggleGroupItem>
                         </ToggleGroup>
-                        <Button variant="outline" size="icon" aria-label="รีเฟรชสถิติ PR" disabled={isFetching} onClick={() => void refetch()}>
+                        <Button variant="outline" size="icon" aria-label={tr('prBot.refreshPrStatistics')} disabled={isFetching} onClick={() => void refetch()}>
                             <RefreshCw className={isFetching ? 'animate-spin' : undefined} />
                         </Button>
                     </div>
@@ -75,8 +79,8 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
                         <>
                             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                                 {[
-                                    { label: 'รวมทั้งหมด (ครั้ง)', value: total },
-                                    ...kinds.map((kind) => ({ label: config[kind].label, value: data.totals[kind] })),
+                                    { label: tr('prBot.totalTimes'), value: total },
+                                    ...kinds.map((kind) => ({ label: config()[kind].label, value: data.totals[kind] })),
                                 ].map((tile) => (
                                     <div key={tile.label} className="rounded-xl border p-4">
                                         <p className="text-2xl font-semibold tabular-nums">{formatNumber(tile.value)}</p>
@@ -85,15 +89,14 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
                                 ))}
                             </div>
                             <p className="text-sm text-muted-foreground">
-                                {view === 'daily'
-                                    ? `จำนวนครั้งในแต่ละวัน ย้อนหลัง ${days} วันรวมวันนี้`
-                                    : `จำนวนครั้งรวมในแต่ละชั่วโมง (00–23 น.) จาก ${days} วันรวมวันนี้`}
-                                {' · '}วันนี้นับถึงเวลาที่โหลดข้อมูล
+                                {view === 'daily' ? tr('prBot.countPerDayOverTheLast', { 0: days }) : tr('prBot.totalPerHour0023Over', { 0: days })}
+                                {' · '}
+                                {tr('prBot.todayCountsUpToWhenThe')}
                             </p>
                             {total === 0 ? (
-                                <EmptyState>ยังไม่มีการแจ้งเตือน PR ในช่วงเวลานี้ สถิติจะปรากฏเมื่อบอทส่งหรืออัปเดตข้อความสำเร็จ</EmptyState>
+                                <EmptyState>{tr('prBot.noPrAlertsInThisPeriod')}</EmptyState>
                             ) : (
-                                <ChartContainer config={config} className="aspect-auto h-72 w-full">
+                                <ChartContainer config={config()} className="aspect-auto h-72 w-full">
                                     <BarChart accessibilityLayer data={data[view]} margin={{ left: 0, right: 8 }}>
                                         <CartesianGrid vertical={false} />
                                         <XAxis
@@ -112,9 +115,7 @@ export function PrBotStatsCard({ guildId }: { guildId: string }) {
                                     </BarChart>
                                 </ChartContainer>
                             )}
-                            <p className="text-xs text-muted-foreground">
-                                ส่งแจ้งเตือนรวมการเปิด PR, เปิดอีกครั้ง และพร้อมรีวิว · Merge/ปิด PR นับเมื่อแก้ข้อความเดิมสำเร็จ · PR เดียวอาจมีหลายเหตุการณ์
-                            </p>
+                            <p className="text-xs text-muted-foreground">{tr('prBot.alertsIncludePrOpenedReopenedAnd')}</p>
                         </>
                     )
                 )}

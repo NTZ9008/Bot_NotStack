@@ -1,6 +1,10 @@
-import { formatBaht, roundMoney, type FundMemberView, type FundPaymentView, type FundTopicDetail } from '@notstack/shared';
+import { tr } from '../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
+import { roundMoney, type FundMemberView, type FundPaymentView, type FundTopicDetail } from '@notstack/shared';
+import { formatBaht } from './money';
+import { DateTimeInput } from '@/components/date-time-input';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowRight, Calendar, CheckCircle2, Loader2 } from 'lucide-react';
+import { ArrowRight, Calendar, CheckCircle2 } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { fundApi } from '@/api/fund';
@@ -128,11 +132,11 @@ export function PaymentDialog({
     const quickAmounts = useMemo(() => {
         const list: { label: string; value: number }[] = [];
         if (selected && selected.remaining > 0) {
-            list.push({ label: `ยอดค้าง (${formatBaht(selected.remaining)})`, value: selected.remaining });
+            list.push({ label: tr('funds.outstanding4', { 0: formatBaht(selected.remaining) }), value: selected.remaining });
             if (selected.remaining >= 20) {
                 const half = roundMoney(selected.remaining / 2);
                 if (half > 0 && half !== selected.remaining) {
-                    list.push({ label: `ครึ่งหนึ่ง (${formatBaht(half)})`, value: half });
+                    list.push({ label: tr('funds.half', { 0: formatBaht(half) }), value: half });
                 }
             }
         }
@@ -140,7 +144,7 @@ export function PaymentDialog({
             for (const d of [1, 7, 15, 30]) {
                 const val = roundMoney(dailyRate * d);
                 if (!list.some((item) => item.value === val)) {
-                    list.push({ label: `${d} วัน (${formatBaht(val)})`, value: val });
+                    list.push({ label: tr('funds.days2', { 0: d, 1: formatBaht(val) }), value: val });
                 }
             }
         }
@@ -160,7 +164,7 @@ export function PaymentDialog({
             return payment ? fundApi.updatePayment(guildId, topic.id, payment.id, payload) : fundApi.addPayment(guildId, topic.id, payload);
         },
         onSuccess: () => {
-            toast.success(payment ? 'แก้ไขรายการรับเงินแล้ว' : 'บันทึกการรับเงินแล้ว');
+            toast.success(payment ? tr('funds.paymentUpdated') : tr('funds.paymentRecorded2'));
             void refresh();
             onOpenChange(false);
         },
@@ -171,7 +175,7 @@ export function PaymentDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{payment ? 'แก้ไขรายการรับเงิน' : 'บันทึกการรับเงิน'}</DialogTitle>
+                    <DialogTitle>{payment ? tr('funds.editPayment') : tr('funds.recordPayment')}</DialogTitle>
                     <DialogDescription>{topic.name}</DialogDescription>
                 </DialogHeader>
                 <form
@@ -183,15 +187,15 @@ export function PaymentDialog({
                         save.mutate();
                     }}
                 >
-                    <Field label="คนที่จ่าย">
+                    <Field label={tr('funds.paidBy')}>
                         <Select value={memberId} onValueChange={handleMemberSelect}>
                             <SelectTrigger className="w-full">
-                                <SelectValue placeholder="-- เลือกคน --" />
+                                <SelectValue placeholder={tr('funds.pickAPerson')} />
                             </SelectTrigger>
                             <SelectContent className="max-h-80">
                                 {topic.members.map((m) => (
                                     <SelectItem key={m.id} value={String(m.id)}>
-                                        {m.displayName} {m.remaining > 0 ? `(ค้าง ${formatBaht(m.remaining)})` : '(จ่ายครบแล้ว)'}
+                                        {m.displayName} {m.remaining > 0 ? tr('funds.owes', { 0: formatBaht(m.remaining) }) : tr('funds.fullyPaid')}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -202,7 +206,8 @@ export function PaymentDialog({
                         <div className="flex items-center justify-between">
                             <Label htmlFor="toggle-period" className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
                                 <Calendar className="size-3.5 text-primary" />
-                                บันทึกตามห้วงวันที่ (ย้อนหลัง / รายวัน)
+
+                                {tr('funds.recordByDateRangeBackdatedDaily')}
                             </Label>
                             <Checkbox
                                 id="toggle-period"
@@ -232,11 +237,15 @@ export function PaymentDialog({
                     </div>
 
                     <Field
-                        label="จำนวนเงิน (บาท)"
+                        label={tr('funds.amountThb')}
                         htmlFor="fund-pay-amount"
                         hint={
                             selected
-                                ? `เป้าหมาย ${formatBaht(selected.target)} · จ่ายแล้ว ${formatBaht(selected.paid)} · ค้าง ${formatBaht(selected.remaining)}`
+                                ? tr('funds.targetPaidOwes', {
+                                      0: formatBaht(selected.target),
+                                      1: formatBaht(selected.paid),
+                                      2: formatBaht(selected.remaining),
+                                  })
                                 : undefined
                         }
                     >
@@ -270,36 +279,46 @@ export function PaymentDialog({
                     </Field>
 
                     {balancePreview && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/25 bg-success/5 px-3 py-2 text-xs">
                             <div className="flex items-center gap-1.5 tabular-nums">
-                                <span className="text-muted-foreground">จ่ายสะสม: {formatBaht(balancePreview.basePaid)}</span>
+                                <span className="text-muted-foreground">
+                                    {tr('funds.paidSoFar')} {formatBaht(balancePreview.basePaid)}
+                                </span>
                                 <ArrowRight className="size-3 text-muted-foreground" />
-                                <span className="font-semibold text-emerald-400">{formatBaht(balancePreview.nextPaid)}</span>
+                                <span className="font-semibold text-success">{formatBaht(balancePreview.nextPaid)}</span>
                             </div>
                             {balancePreview.willComplete ? (
-                                <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/15 text-[11px] text-emerald-400">
-                                    <CheckCircle2 className="size-3" /> จ่ายครบตามเป้า!
+                                <Badge variant="outline" className="border-success/40 bg-success/15 text-[11px] text-success">
+                                    <CheckCircle2 className="size-3" /> {tr('funds.targetReached2')}
                                 </Badge>
                             ) : (
-                                <span className="font-medium text-amber-400 tabular-nums">คงค้างเหลือ {formatBaht(balancePreview.nextRemaining)}</span>
+                                <span className="font-medium text-warning tabular-nums">
+                                    {tr('funds.stillOutstanding')} {formatBaht(balancePreview.nextRemaining)}
+                                </span>
                             )}
                         </div>
                     )}
 
-                    <Field label="วันเวลาที่รับเงิน" htmlFor="fund-pay-at">
-                        <Input id="fund-pay-at" type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+                    <Field label={tr('funds.paymentDateTime2')} htmlFor="fund-pay-at">
+                        <DateTimeInput mode="datetime" id="fund-pay-at" value={paidAt} onValueChange={(v) => setPaidAt(v)} />
                     </Field>
-                    <Field label="หมายเหตุ (ไม่บังคับ)" htmlFor="fund-pay-note">
-                        <Input id="fund-pay-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="เช่น โอนผ่าน PromptPay" />
+                    <Field label={tr('funds.noteOptional')} htmlFor="fund-pay-note">
+                        <Input
+                            id="fund-pay-note"
+                            value={note}
+                            onChange={(e) => setNote(e.target.value)}
+                            maxLength={200}
+                            placeholder={tr('funds.eGTransferredViaPromptpay')}
+                        />
                     </Field>
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        ยกเลิก
+                        {tr('common.cancel')}
                     </Button>
                     <Button type="submit" form="fund-payment-form" disabled={save.isPending || !memberId || !(numAmount > 0) || invalidPeriod}>
-                        {save.isPending && <Loader2 className="animate-spin" />}
-                        {payment ? 'บันทึกการแก้ไข' : 'บันทึกการรับเงิน'}
+                        {save.isPending && <Spinner />}
+                        {payment ? tr('funds.saveChanges') : tr('funds.recordPayment')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

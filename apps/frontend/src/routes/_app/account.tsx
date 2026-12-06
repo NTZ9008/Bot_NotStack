@@ -1,11 +1,13 @@
+import { tr, byLang, trText } from '../../lib/i18n';
+import { Spinner } from '@/components/ui/spinner';
 import { stringSearch } from '@/lib/search-params';
 import { replaceSession } from '@/lib/session';
 import { DISCORD_LINK_ERRORS, passwordFieldSchema } from '@notstack/shared';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { KeyRound, Loader2, LogOut, Unlink } from 'lucide-react';
-import { useEffect } from 'react';
+import { Eye, EyeOff, KeyRound, LogOut, Unlink } from '@/components/icons';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { authApi, meQuery } from '@/api/auth';
@@ -25,40 +27,44 @@ export const Route = createFileRoute('/_app/account')({
     component: AccountPage,
 });
 
-const passwordFormSchema = z
-    .object({
-        currentPassword: z.string().min(1, 'กรุณากรอกรหัสผ่านปัจจุบัน'),
-        newPassword: passwordFieldSchema,
-        confirm: z.string(),
-    })
-    .refine((value) => value.newPassword === value.confirm, { message: 'รหัสผ่านใหม่ไม่ตรงกัน', path: ['confirm'] });
+const passwordFormSchema = byLang(() =>
+    z
+        .object({
+            currentPassword: z.string().min(1, tr('account.pleaseEnterYourCurrentPassword')),
+            newPassword: passwordFieldSchema,
+            confirm: z.string(),
+        })
+        .refine((value) => value.newPassword === value.confirm, { message: tr('account.theNewPasswordsDontMatch'), path: ['confirm'] }),
+);
 
 function PasswordForm() {
     const queryClient = useQueryClient();
+    const [showPasswords, setShowPasswords] = useState(false);
     const form = useForm({
         defaultValues: { currentPassword: '', newPassword: '', confirm: '' },
-        validators: { onSubmit: passwordFormSchema },
+        validators: { onSubmit: passwordFormSchema() },
         onSubmit: async ({ value, formApi }) => {
             try {
                 await authApi.changePassword({ currentPassword: value.currentPassword, newPassword: value.newPassword });
                 formApi.reset();
+                setShowPasswords(false);
                 await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
-                toast.success('เปลี่ยนรหัสผ่านแล้ว', { description: 'อุปกรณ์อื่นถูกออกจากระบบเรียบร้อย' });
+                toast.success(tr('account.passwordChanged'), { description: tr('account.otherDevicesHaveBeenLoggedOut') });
             } catch (err) {
-                toast.error('เปลี่ยนรหัสผ่านไม่สำเร็จ', { description: errorMessage(err) });
+                toast.error(tr('account.failedToChangePassword'), { description: errorMessage(err) });
             }
         },
     });
 
     const fields = [
-        { name: 'currentPassword', placeholder: 'รหัสผ่านปัจจุบัน', autoComplete: 'current-password' },
-        { name: 'newPassword', placeholder: 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)', autoComplete: 'new-password' },
-        { name: 'confirm', placeholder: 'ยืนยันรหัสผ่านใหม่', autoComplete: 'new-password' },
+        { name: 'currentPassword', id: 'acct-current-pwd', label: tr('account.currentPassword'), placeholder: tr('account.currentPassword'), autoComplete: 'current-password' },
+        { name: 'newPassword', id: 'acct-new-pwd', label: tr('account.newPasswordAtLeast8Characters'), placeholder: tr('users.atLeast8Characters'), autoComplete: 'new-password' },
+        { name: 'confirm', id: 'acct-confirm-pwd', label: tr('account.confirmNewPassword'), placeholder: tr('account.confirmNewPassword'), autoComplete: 'new-password' },
     ] as const;
 
     return (
         <form
-            className="space-y-3"
+            className="space-y-4"
             onSubmit={(e) => {
                 e.preventDefault();
                 void form.handleSubmit();
@@ -67,9 +73,10 @@ function PasswordForm() {
             {fields.map((config) => (
                 <form.Field key={config.name} name={config.name}>
                     {(field) => (
-                        <Field error={field.state.meta.errors[0]?.message}>
+                        <Field label={config.label} htmlFor={config.id} error={field.state.meta.errors[0]?.message}>
                             <Input
-                                type="password"
+                                id={config.id}
+                                type={showPasswords ? 'text' : 'password'}
                                 placeholder={config.placeholder}
                                 autoComplete={config.autoComplete}
                                 value={field.state.value}
@@ -80,14 +87,19 @@ function PasswordForm() {
                     )}
                 </form.Field>
             ))}
-            <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? <Loader2 className="animate-spin" /> : <KeyRound />} เปลี่ยนรหัสผ่าน
-                    </Button>
-                )}
-            </form.Subscribe>
-            <p className="text-xs text-muted-foreground">อุปกรณ์อื่นที่เข้าสู่ระบบค้างไว้จะถูกออกจากระบบทันที</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                    {(isSubmitting) => (
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting ? <Spinner /> : <KeyRound />} {tr('account.changePassword')}
+                        </Button>
+                    )}
+                </form.Subscribe>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowPasswords((v) => !v)}>
+                    {showPasswords ? <EyeOff /> : <Eye />} {showPasswords ? tr('common.hidePassword') : tr('common.showPassword')}
+                </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{tr('account.otherDevicesStillLoggedInWill')}</p>
         </form>
     );
 }
@@ -103,10 +115,12 @@ function AccountPage() {
     useEffect(() => {
         if (!search.discord && !search.discord_error) return;
         if (search.discord === 'linked') {
-            toast.success('เชื่อมต่อ Discord สำเร็จ', { description: 'ต่อไปเข้าสู่ระบบด้วย Discord ได้เลย' });
+            toast.success(tr('account.discordConnected'), { description: tr('account.youCanNowLogInWith') });
             void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
         } else {
-            toast.error('เชื่อมต่อ Discord ไม่สำเร็จ', { description: DISCORD_LINK_ERRORS[search.discord_error ?? ''] ?? 'เกิดข้อผิดพลาด' });
+            toast.error(tr('account.failedToConnectDiscord'), {
+                description: trText(DISCORD_LINK_ERRORS[search.discord_error ?? '']) ?? tr('common.somethingWentWrong'),
+            });
         }
         void navigate({ to: '/account', search: {}, replace: true });
     }, [search.discord, search.discord_error, navigate, queryClient]);
@@ -114,17 +128,17 @@ function AccountPage() {
     const unlink = useMutation({
         mutationFn: authApi.unlinkDiscord,
         onSuccess: () => {
-            toast.success('ยกเลิกการเชื่อมต่อ Discord แล้ว');
+            toast.success(tr('account.discordDisconnected'));
             void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
         },
-        onError: (err) => toast.error('ไม่สำเร็จ', { description: errorMessage(err) }),
+        onError: (err) => toast.error(tr('common.failed'), { description: errorMessage(err) }),
     });
 
     const logoutAll = async () => {
         const ok = await confirm({
-            title: 'ออกจากระบบทุกอุปกรณ์?',
-            description: 'ทุกเครื่องที่เข้าสู่ระบบบัญชีนี้อยู่ (รวมเครื่องนี้) จะต้องเข้าสู่ระบบใหม่',
-            confirmText: 'ออกจากระบบทั้งหมด',
+            title: tr('account.logOutOfEveryDevice2'),
+            description: tr('account.everyDeviceLoggedInToThis'),
+            confirmText: tr('common.logOutEverywhere'),
             destructive: true,
         });
         if (!ok) return;
@@ -135,23 +149,27 @@ function AccountPage() {
 
     return (
         <>
-            <PageHeader help="account" title="บัญชีของฉัน" description="ข้อมูลบัญชี การเชื่อมต่อ Discord และความปลอดภัย" />
+            <PageHeader help="account" title={tr('common.myAccount')} description={tr('account.accountDetailsDiscordConnectionAndSecurity')} />
             <div className="grid gap-6 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
-                        <CardTitle>โปรไฟล์</CardTitle>
+                        <CardTitle>{tr('account.profile')}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <div className="flex items-center gap-4">
-                            <img src={user.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-16 rounded-full border border-white/10" />
+                            <img src={user.avatarUrl ?? DEFAULT_AVATAR} alt="" className="size-16 rounded-full border border-border" />
                             <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <p className="truncate text-lg font-semibold">{user.displayName}</p>
                                     <RoleBadge role={user.role} />
                                 </div>
                                 <p className="text-sm text-muted-foreground">username: {user.username ?? '—'}</p>
-                                <p className="text-xs text-muted-foreground">สมัครเมื่อ {formatDateTime(user.createdAt)}</p>
-                                <p className="text-xs text-muted-foreground">เข้าสู่ระบบล่าสุด {formatDateTime(user.lastLoginAt)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {tr('account.joined')} {formatDateTime(user.createdAt)}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    {tr('account.lastLogin')} {formatDateTime(user.lastLoginAt)}
+                                </p>
                             </div>
                         </div>
                     </CardContent>
@@ -161,9 +179,7 @@ function AccountPage() {
                     <CardHeader>
                         <CardTitle>Discord</CardTitle>
                         <CardDescription>
-                            {user.discordId
-                                ? `เชื่อมต่อกับ @${user.discordUsername} แล้ว — เข้าสู่ระบบด้วยปุ่ม Discord ได้`
-                                : 'ผูกบัญชี Discord เพื่อจัดการเซิร์ฟเวอร์ที่คุณมีสิทธิ์ Manage Server และเข้าสู่ระบบด้วยปุ่ม Discord ได้โดยไม่ต้องพิมพ์รหัสผ่าน'}
+                            {user.discordId ? tr('account.connectedToYouCanLogIn', { 0: user.discordUsername }) : tr('account.linkYourDiscordAccountToManage')}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -174,57 +190,47 @@ function AccountPage() {
                                     disabled={unlink.isPending}
                                     onClick={async () => {
                                         const ok = await confirm({
-                                            title: 'ยกเลิกการเชื่อมต่อ Discord?',
-                                            description: 'หลังจากนี้ต้องเข้าสู่ระบบด้วย username/รหัสผ่านเท่านั้น',
-                                            confirmText: 'ยกเลิกการเชื่อมต่อ',
-                                            cancelText: 'ไม่ใช่ตอนนี้',
+                                            title: tr('account.disconnectDiscord'),
+                                            description: tr('account.afterThisYouCanOnlyLog'),
+                                            confirmText: tr('account.disconnect'),
+                                            cancelText: tr('account.notNow'),
                                             destructive: true,
                                         });
                                         if (ok) unlink.mutate();
                                     }}
                                 >
-                                    <Unlink /> ยกเลิกการเชื่อมต่อ
+                                    <Unlink /> {tr('account.disconnect')}
                                 </Button>
                             ) : (
-                                <p className="text-sm text-muted-foreground">
-                                    บัญชีนี้ไม่มีรหัสผ่าน จึงยกเลิกการเชื่อมต่อไม่ได้ (จะไม่เหลือช่องทางเข้าสู่ระบบ)
-                                </p>
+                                <p className="text-sm text-muted-foreground">{tr('account.thisAccountHasNoPasswordSo')}</p>
                             )
                         ) : discordEnabled ? (
                             <Button asChild className="bg-[#5865F2] text-white hover:bg-[#4752C4]">
-                                <a href={apiUrl('/auth/discord/link')}>เชื่อมต่อบัญชี Discord</a>
+                                <a href={apiUrl('/auth/discord/link')}>{tr('common.connectDiscordAccount')}</a>
                             </Button>
                         ) : (
-                            <p className="text-sm text-muted-foreground">ผู้ดูแลระบบยังไม่ได้ตั้งค่า Discord OAuth</p>
+                            <p className="text-sm text-muted-foreground">{tr('common.theSystemAdminHasntSetUp')}</p>
                         )}
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>รหัสผ่าน</CardTitle>
+                        <CardTitle>{tr('account.password')}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        {user.hasPassword ? (
-                            <PasswordForm />
-                        ) : (
-                            <p className="text-sm text-muted-foreground">
-                                บัญชีนี้เข้าสู่ระบบด้วย Discord เท่านั้น — ถ้าต้องการใช้รหัสผ่าน ให้ผู้ดูแลระบบตั้ง username/รหัสผ่านให้ในหน้า Users
-                            </p>
-                        )}
+                        {user.hasPassword ? <PasswordForm /> : <p className="text-sm text-muted-foreground">{tr('account.thisAccountLogsInWithDiscord')}</p>}
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="ring-destructive/30">
                     <CardHeader>
-                        <CardTitle>Sessions</CardTitle>
-                        <CardDescription>
-                            ลืมออกจากระบบที่เครื่องอื่น หรือสงสัยว่ามีคนแอบใช้บัญชี? ออกจากระบบทุกอุปกรณ์ได้ที่นี่ (รวมเครื่องนี้)
-                        </CardDescription>
+                        <CardTitle className="text-destructive">Sessions</CardTitle>
+                        <CardDescription>{tr('account.forgotToLogOutOnAnother')}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Button variant="destructive" onClick={() => void logoutAll()}>
-                            <LogOut /> ออกจากระบบทุกอุปกรณ์
+                            <LogOut /> {tr('account.logOutOfEveryDevice')}
                         </Button>
                     </CardContent>
                 </Card>

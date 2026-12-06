@@ -1,3 +1,4 @@
+import { tr } from '../../../lib/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { auditActionsQuery, auditLogsQuery } from '@/api/admin';
 import { PageHeader } from '@/components/page-header';
@@ -17,11 +18,7 @@ export const Route = createFileRoute('/_app/_admin/audit-logs')({
 function SystemAuditPage() {
     return (
         <>
-            <PageHeader
-                help="systemAudit"
-                title="ประวัติทั้งระบบ"
-                description="ทุกการกระทำบน Dashboard ทั้งระบบ — การเข้าสู่ระบบ จัดการผู้ใช้ และการตั้งค่าของทุกเซิร์ฟเวอร์"
-            />
+            <PageHeader help="systemAudit" title={tr('common.systemHistory')} description={tr('auditLogs.everyDashboardActionSystemWideLogins')} />
             <Card>
                 <CardContent>
                     <DashboardAudit />

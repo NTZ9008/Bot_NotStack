@@ -1,11 +1,13 @@
+import { tr } from '../../lib/i18n';
 import type { MyRankCardResponse, RankBackgroundType, RankCardMeta, RankMemberStyle, RankPreviewKind } from '@notstack/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Info, RotateCcw, Save } from 'lucide-react';
+import { Check, Info, RotateCcw } from '@/components/icons';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { memberBackgroundUrl, myRankCardQuery, rankCardApi, rankCardKey, rankMetaQuery } from '@/api/rank-card';
 import { ColorField } from '@/components/color-field';
 import { useConfirm } from '@/components/confirm-dialog';
+import { SaveBar } from '@/components/page-controls';
 import { Field } from '@/components/field';
 import { RankEditorSkeleton } from '@/components/skeleton/levels';
 import { ErrorState } from '@/components/states';
@@ -30,7 +32,7 @@ export function MyRankCardPanel({ guildId }: { guildId: string }) {
             <Card>
                 <CardContent className="flex items-start gap-3 text-sm text-muted-foreground">
                     <Info className="mt-0.5 size-4 shrink-0" />
-                    {mine.data.reason ?? 'ยังแต่งการ์ดไม่ได้'}
+                    {mine.data.reason ?? tr('levels.youCantCustomizeTheCardYet')}
                 </CardContent>
             </Card>
         );
@@ -49,12 +51,12 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
 
     const background: BackgroundChoice = draft.background ? draft.background.type : 'theme';
     const backgroundOptions: Partial<Record<BackgroundChoice, string>> = {
-        theme: 'ของเซิร์ฟเวอร์',
-        ...(rules.colors ? { color: 'สีเดียว', gradient: 'ไล่สี' } : {}),
-        ...(rules.backgrounds && rules.backgroundIds.length ? { image: 'รูป' } : {}),
+        theme: tr('levels.serverDefault'),
+        ...(rules.colors ? { color: tr('levels.solid'), gradient: tr('levels.gradient') } : {}),
+        ...(rules.backgrounds && rules.backgroundIds.length ? { image: tr('levels.image') } : {}),
     };
 
-    useUnsavedChangesGuard(dirty, { title: 'ทิ้งการแก้ไขการ์ดที่ยังไม่บันทึก?', destructive: true });
+    useUnsavedChangesGuard(dirty, { title: tr('levels.discardUnsavedCardChanges'), destructive: true });
 
     const apply = (data: MyRankCardResponse, message: string) => {
         setSaved(data);
@@ -64,13 +66,13 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
     };
     const save = useMutation({
         mutationFn: () => rankCardApi.saveMine(guildId, draft),
-        onSuccess: (data) => apply(data, 'บันทึกการ์ดของคุณแล้ว'),
-        onError: (err) => toast.error('บันทึกไม่สำเร็จ', { description: errorMessage(err) }),
+        onSuccess: (data) => apply(data, tr('levels.yourCardIsSaved')),
+        onError: (err) => toast.error(tr('common.saveFailed'), { description: errorMessage(err) }),
     });
     const reset = useMutation({
         mutationFn: () => rankCardApi.resetMine(guildId),
-        onSuccess: (data) => apply(data, 'กลับไปใช้ธีมของเซิร์ฟเวอร์แล้ว'),
-        onError: (err) => toast.error('รีเซ็ตไม่สำเร็จ', { description: errorMessage(err) }),
+        onSuccess: (data) => apply(data, tr('levels.backToTheServerTheme')),
+        onError: (err) => toast.error(tr('levels.resetFailed'), { description: errorMessage(err) }),
     });
     const busy = save.isPending || reset.isPending;
 
@@ -90,35 +92,21 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted-foreground">การ์ดของคุณในเซิร์ฟเวอร์นี้ — แสดงเมื่อใช้ /rank และตอนประกาศเลเวลอัป (แต่งใน Discord ได้ด้วย /rankcard)</p>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        disabled={busy || !Object.keys(saved.style).length}
-                        onClick={async () => {
-                            if (await confirm({ title: 'กลับไปใช้ธีมของเซิร์ฟเวอร์?', description: 'ค่าที่แต่งไว้ทั้งหมดจะถูกลบ' })) reset.mutate();
-                        }}
-                    >
-                        <RotateCcw />
-                        ใช้ธีมของเซิร์ฟเวอร์
-                    </Button>
-                    <Button disabled={!dirty || busy} onClick={() => save.mutate()}>
-                        <Save />
-                        {save.isPending ? 'กำลังบันทึก...' : 'บันทึก'}
-                    </Button>
-                </div>
-            </div>
+            <p className="text-sm text-muted-foreground">{tr('levels.yourCardInThisServerShown')}</p>
 
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <fieldset disabled={busy} className="min-w-0 space-y-5">
                     {rules.layout && (
                         <Card>
                             <CardHeader>
-                                <CardTitle>แบบการ์ด</CardTitle>
+                                <CardTitle>{tr('levels.cardLayout')}</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <LayoutPicker meta={meta} value={draft.layout ?? themeStyle.layout} onChange={(layout) => setDraft((old) => ({ ...old, layout }))} />
+                                <LayoutPicker
+                                    meta={meta}
+                                    value={draft.layout ?? themeStyle.layout}
+                                    onChange={(layout) => setDraft((old) => ({ ...old, layout }))}
+                                />
                             </CardContent>
                         </Card>
                     )}
@@ -126,11 +114,11 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                     {rules.colors && (
                         <Card>
                             <CardHeader>
-                                <CardTitle>สี</CardTitle>
-                                <CardDescription>ไม่ตั้ง = ใช้สีของธีมเซิร์ฟเวอร์</CardDescription>
+                                <CardTitle>{tr('common.colors')}</CardTitle>
+                                <CardDescription>{tr('levels.unsetUseTheServerThemeColor')}</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Field label="สีหลัก" hint="หลอด XP / ตัวเลขเลเวล / ขอบรูปโปรไฟล์">
+                                <Field label={tr('levels.accentColor')} hint={tr('levels.xpBarLevelNumberAvatarRing')}>
                                     <div className="flex flex-wrap gap-1.5 pb-1">
                                         {meta.colorPresets.map((preset) => (
                                             <button
@@ -139,26 +127,37 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                                                 title={preset.name}
                                                 aria-label={preset.name}
                                                 onClick={() => setDraft((old) => ({ ...old, accentColor: preset.value }))}
-                                                className={cn('size-7 rounded-full border-2', (draft.accentColor ?? themeStyle.accentColor) === preset.value ? 'border-foreground' : 'border-transparent')}
+                                                className={cn(
+                                                    'size-7 rounded-full border-2',
+                                                    (draft.accentColor ?? themeStyle.accentColor) === preset.value ? 'border-foreground' : 'border-transparent',
+                                                )}
                                                 style={{ background: preset.value }}
                                             />
                                         ))}
                                     </div>
                                     <div className="flex gap-2">
-                                        <ColorField className="flex-1" value={draft.accentColor ?? themeStyle.accentColor} onChange={(accentColor) => setDraft((old) => ({ ...old, accentColor }))} />
+                                        <ColorField
+                                            className="flex-1"
+                                            value={draft.accentColor ?? themeStyle.accentColor}
+                                            onChange={(accentColor) => setDraft((old) => ({ ...old, accentColor }))}
+                                        />
                                         {draft.accentColor && (
                                             <Button type="button" variant="ghost" size="sm" onClick={() => unset('accentColor')}>
-                                                ใช้ของธีม
+                                                {tr('levels.useTheme')}
                                             </Button>
                                         )}
                                     </div>
                                 </Field>
-                                <Field label="สีตัวอักษร">
+                                <Field label={tr('common.textColor')}>
                                     <div className="flex gap-2">
-                                        <ColorField className="flex-1" value={draft.textColor ?? themeStyle.textColor} onChange={(textColor) => setDraft((old) => ({ ...old, textColor }))} />
+                                        <ColorField
+                                            className="flex-1"
+                                            value={draft.textColor ?? themeStyle.textColor}
+                                            onChange={(textColor) => setDraft((old) => ({ ...old, textColor }))}
+                                        />
                                         {draft.textColor && (
                                             <Button type="button" variant="ghost" size="sm" onClick={() => unset('textColor')}>
-                                                ใช้ของธีม
+                                                {tr('levels.useTheme')}
                                             </Button>
                                         )}
                                     </div>
@@ -170,20 +169,20 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                     {Object.keys(backgroundOptions).length > 1 && (
                         <Card>
                             <CardHeader>
-                                <CardTitle>พื้นหลัง</CardTitle>
+                                <CardTitle>{tr('common.background')}</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <Segmented value={background} options={backgroundOptions as Record<BackgroundChoice, string>} onChange={setBackground} />
                                 {draft.background && draft.background.type !== 'image' && (
                                     <div className="grid gap-4 sm:grid-cols-2">
-                                        <Field label={draft.background.type === 'gradient' ? 'สีเริ่มต้น' : 'สีพื้น'}>
+                                        <Field label={draft.background.type === 'gradient' ? tr('levels.startColor') : tr('common.backgroundColor')}>
                                             <ColorField
                                                 value={draft.background.color}
                                                 onChange={(color) => setDraft((old) => ({ ...old, background: { ...old.background!, color } }))}
                                             />
                                         </Field>
                                         {draft.background.type === 'gradient' && (
-                                            <Field label="สีปลายทาง">
+                                            <Field label={tr('levels.endColor')}>
                                                 <ColorField
                                                     value={draft.background.color2}
                                                     onChange={(color2) => setDraft((old) => ({ ...old, background: { ...old.background!, color2 } }))}
@@ -200,11 +199,23 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                                                 <button
                                                     key={id}
                                                     type="button"
-                                                    onClick={() => setDraft((old) => ({ ...old, background: { ...old.background!, type: 'image', imageId: id } }))}
-                                                    className={cn('relative overflow-hidden rounded-md border', on ? 'border-primary ring-2 ring-primary/40' : 'opacity-70 hover:opacity-100')}
+                                                    onClick={() =>
+                                                        setDraft((old) => ({ ...old, background: { ...old.background!, type: 'image', imageId: id } }))
+                                                    }
+                                                    className={cn(
+                                                        'relative overflow-hidden rounded-md border',
+                                                        on ? 'border-primary ring-2 ring-primary/40' : 'opacity-70 hover:opacity-100',
+                                                    )}
                                                 >
-                                                    <img src={memberBackgroundUrl(guildId, id)} alt="" loading="lazy" className="aspect-video w-full object-cover" />
-                                                    {on && <Check className="absolute top-1 right-1 size-4 rounded-full bg-primary p-0.5 text-primary-foreground" />}
+                                                    <img
+                                                        src={memberBackgroundUrl(guildId, id)}
+                                                        alt=""
+                                                        loading="lazy"
+                                                        className="aspect-video w-full object-cover"
+                                                    />
+                                                    {on && (
+                                                        <Check className="absolute top-1 right-1 size-4 rounded-full bg-primary p-0.5 text-primary-foreground" />
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -216,7 +227,7 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
 
                     {!rules.layout && !rules.colors && Object.keys(backgroundOptions).length <= 1 && (
                         <Card>
-                            <CardContent className="text-sm text-muted-foreground">แอดมินยังไม่ได้เปิดให้แต่งส่วนใดของการ์ด</CardContent>
+                            <CardContent className="text-sm text-muted-foreground">{tr('levels.adminsHaventEnabledAnyCardCustomization')}</CardContent>
                         </Card>
                     )}
                 </fieldset>
@@ -232,6 +243,18 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                     />
                 </div>
             </div>
+            <SaveBar dirty={dirty} saving={busy} onSave={() => save.mutate()} onReset={() => setDraft(saved.style)}>
+                <Button
+                    variant="outline"
+                    disabled={busy || !Object.keys(saved.style).length}
+                    onClick={async () => {
+                        if (await confirm({ title: tr('levels.useTheServerThemeAgain'), description: tr('levels.allYourCustomizationsWillBeRemoved') }))
+                            reset.mutate();
+                    }}
+                >
+                    <RotateCcw /> {tr('levels.useServerTheme')}
+                </Button>
+            </SaveBar>
         </div>
     );
 }

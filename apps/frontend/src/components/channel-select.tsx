@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 import type { GuildChannel } from '@notstack/shared';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -13,12 +14,13 @@ export function ChannelSelect({
     channels,
     value,
     onChange,
-    placeholder = 'เลือกห้อง ..',
+    placeholder = tr('common.selectAChannel'),
     noneLabel,
     showCategories = false,
     className,
     id,
     disabled,
+    'aria-label': ariaLabel,
 }: {
     channels: GuildChannel[];
     value: string;
@@ -31,18 +33,19 @@ export function ChannelSelect({
     className?: string;
     id?: string;
     disabled?: boolean;
+    'aria-label'?: string;
 }) {
     const byCategory = new Map<string, GuildChannel[]>();
     for (const channel of channels) {
         if (channel.isCategory && !showCategories) continue;
-        const key = channel.isCategory ? '📂 หมวดหมู่' : channel.category;
+        const key = channel.isCategory ? tr('common.category') : channel.category;
         byCategory.set(key, [...(byCategory.get(key) ?? []), channel]);
     }
     const missing = value && !channels.some((channel) => channel.id === value);
 
     return (
         <Select value={value || (noneLabel ? NONE : '')} onValueChange={(next) => onChange(next === NONE ? '' : next)} disabled={disabled}>
-            <SelectTrigger id={id} className={cn('w-full', className)}>
+            <SelectTrigger id={id} aria-label={ariaLabel} className={cn('w-full', className)}>
                 <SelectValue placeholder={placeholder} />
             </SelectTrigger>
             <SelectContent className="max-h-80">
@@ -52,12 +55,16 @@ export function ChannelSelect({
                         <SelectLabel>{category}</SelectLabel>
                         {list.map((channel) => (
                             <SelectItem key={channel.id} value={channel.id}>
-                                {channel.isCategory ? `📂 ${channel.name} (ทั้งหมวด)` : `#${channel.name}`}
+                                {channel.isCategory ? tr('common.wholeCategory', { 0: channel.name }) : `#${channel.name}`}
                             </SelectItem>
                         ))}
                     </SelectGroup>
                 ))}
-                {missing && <SelectItem value={value}>ID: {value} (ไม่พบห้องนี้)</SelectItem>}
+                {missing && (
+                    <SelectItem value={value}>
+                        ID: {value} {tr('common.channelNotFound')}
+                    </SelectItem>
+                )}
             </SelectContent>
         </Select>
     );

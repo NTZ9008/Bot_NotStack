@@ -1,10 +1,13 @@
+import { tr } from '../../../../../lib/i18n';
 import { positiveSearchId } from '@/lib/search-params';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
+import { Plus } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { fundQuery, fundsQuery } from '@/api/fund';
 import { PageHeader } from '@/components/page-header';
+import { Pagination, usePagedItems } from '@/components/pagination';
+import { PluginRouteGuard } from '@/components/plugin-gate';
 import { SearchInput } from '@/components/search-input';
 import { FundsBodySkeleton } from '@/components/skeleton/editor-pages';
 import { ErrorState } from '@/components/states';
@@ -19,10 +22,11 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/funds')({
     validateSearch: (search: Record<string, unknown>): { topic?: number } => ({ topic: positiveSearchId(search.topic) }),
     // เริ่มโหลดรายการหัวข้อ (และหัวข้อที่เลือกอยู่ใน URL) พร้อมกับโค้ดของหน้า — ไม่รอให้หน้า render ก่อน
     loaderDeps: ({ search }) => ({ topic: search.topic }),
-    loader: ({ context: { queryClient }, params, deps, preload }) => {
+    loader: ({ context, params, deps, preload }) => {
+        if (!context.guild.installedPlugins?.includes('savings-goal')) return;
         const loading = Promise.all([
-            queryClient.prefetchQuery(fundsQuery(params.guildId)),
-            deps.topic ? queryClient.prefetchQuery(fundQuery(params.guildId, deps.topic)) : undefined,
+            context.queryClient.prefetchQuery(fundsQuery(params.guildId)),
+            deps.topic ? context.queryClient.prefetchQuery(fundQuery(params.guildId, deps.topic)) : undefined,
         ]);
         return preload ? loading : undefined;
     },
@@ -35,6 +39,19 @@ type TopicStatusFilter = 'all' | 'open' | 'closed';
 // 💰 เก็บเงินตามเป้า — รายการหัวข้อด้านซ้าย + แผงจัดการหัวข้อที่เลือก (?topic=id)
 // ==========================================
 function FundsPage() {
+    return (
+        <PluginRouteGuard
+            pluginId="savings-goal"
+            help="funds"
+            title={tr('common.fundCollection')}
+            description={tr('funds.createTopicsSetAFixedOr')}
+        >
+            {() => <FundsPageContent />}
+        </PluginRouteGuard>
+    );
+}
+
+function FundsPageContent() {
     const guildId = useGuildId();
     const { topic: selectedId } = Route.useSearch();
     const navigate = useNavigate();
@@ -59,6 +76,7 @@ function FundsPage() {
             return true;
         });
     }, [topics, topicSearch, topicFilter]);
+    const topicPage = usePagedItems(filteredTopics, { pageSize: 10, resetKey: `${topicFilter}:${topicSearch}` });
 
     const current = topics.find((t) => t.id === selectedId) ?? filteredTopics[0] ?? topics[0];
 
@@ -76,11 +94,11 @@ function FundsPage() {
         <>
             <PageHeader
                 help="funds"
-                title="เก็บเงินตามเป้า"
-                description="สร้างหัวข้อ ตั้งยอดคงที่หรือรายวัน จัดการสมาชิก บันทึกรับเงิน ดูสรุป และส่งรายงานเข้า Discord"
+                title={tr('common.fundCollection')}
+                description={tr('funds.createTopicsSetAFixedOr')}
                 actions={
                     <Button onClick={openCreateBlank}>
-                        <Plus /> สร้างหัวข้อ
+                        <Plus /> {tr('funds.createTopic')}
                     </Button>
                 }
             />
@@ -97,18 +115,20 @@ function FundsPage() {
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
                         <aside className="min-w-0 space-y-3 rounded-xl border bg-card/50 p-3">
                             <div className="flex items-center justify-between gap-2 px-1">
-                                <h2 className="text-sm font-semibold">หัวข้อเก็บเงิน</h2>
-                                <span className="text-xs text-muted-foreground">ทั้งหมด {topics.length}</span>
+                                <h2 className="text-sm font-semibold">{tr('funds.fundTopics')}</h2>
+                                <span className="text-xs text-muted-foreground">
+                                    {tr('common.total')} {topics.length}
+                                </span>
                             </div>
-                            {topics.length > 2 && <SearchInput value={topicSearch} onChange={setTopicSearch} placeholder="ค้นหาหัวข้อเก็บเงิน..." />}
+                            {topics.length > 2 && <SearchInput value={topicSearch} onChange={setTopicSearch} placeholder={tr('funds.searchFundTopics')} />}
 
                             {closedCount > 0 && (
                                 <div className="grid grid-cols-3 gap-1 rounded-lg border bg-muted/30 p-1">
                                     {(
                                         [
-                                            ['all', `ทั้งหมด ${topics.length}`],
-                                            ['open', `เปิดอยู่ ${openCount}`],
-                                            ['closed', `ปิดแล้ว ${closedCount}`],
+                                            ['all', tr('funds.all3', { 0: topics.length })],
+                                            ['open', tr('funds.open', { 0: openCount })],
+                                            ['closed', tr('funds.closed2', { 0: closedCount })],
                                         ] as const
                                     ).map(([val, label]) => (
                                         <Button
@@ -128,14 +148,15 @@ function FundsPage() {
                             <div className="space-y-2">
                                 {filteredTopics.length === 0 ? (
                                     <div className="rounded-xl border border-dashed py-6 text-center text-xs text-muted-foreground">
-                                        ไม่พบหัวข้อตามเงื่อนไขที่เลือก
+                                        {tr('funds.noTopicsMatchTheSelectedFilters')}
                                     </div>
                                 ) : (
-                                    filteredTopics.map((topic) => (
+                                    topicPage.pageItems.map((topic) => (
                                         <TopicListItem key={topic.id} topic={topic} active={topic.id === current?.id} onSelect={() => select(topic.id)} />
                                     ))
                                 )}
                             </div>
+                            <Pagination {...topicPage.pagination} />
                         </aside>
                         {current && <TopicPanel key={current.id} topicId={current.id} onDeleted={() => select(undefined)} />}
                     </div>

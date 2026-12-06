@@ -1,3 +1,4 @@
+import { tr } from '../../lib/i18n';
 import { CONFIG_GROUPS, CONFIG_KEYS } from '@notstack/shared';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
@@ -30,7 +31,7 @@ import {
 // ตัวเลข 8 กล่อง + กราฟ 4 ใบ + ตาราง 3 ใบ (ส่วนที่รอข้อมูลสถิติ)
 export function OverviewStatsSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดสถิติ">
+        <SkeletonStack label={tr('common.loadingStatistics')}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {Array.from({ length: 8 }, (_, i) => (
                     <StatTileSkeleton key={i} />
@@ -103,7 +104,7 @@ function OverviewFilterSkeleton() {
 
 export function OverviewPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดภาพรวม">
+        <SkeletonStack label={tr('common.loadingOverview')}>
             <PageHeaderSkeleton />
             <GettingStartedSkeleton />
             <OverviewFilterSkeleton />
@@ -116,7 +117,7 @@ export function OverviewPageSkeleton() {
 // จำนวนแถวตามรายการตั้งค่าจริงในแต่ละกลุ่ม (ห้อง = dropdown, ความสามารถ = สวิตช์)
 export function ConfigBodySkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดการตั้งค่า">
+        <SkeletonStack label={tr('common.loadingSettings')}>
             {CONFIG_GROUPS.map((group) => (
                 <CardSkeleton key={group} contentClassName="grid gap-4">
                     {CONFIG_KEYS.filter((field) => field.group === group).map((field) =>
@@ -140,7 +141,7 @@ export function ConfigBodySkeleton() {
 
 export function ConfigPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดการตั้งค่า">
+        <SkeletonStack label={tr('common.loadingSettings')}>
             <PageHeaderSkeleton />
             <ConfigBodySkeleton />
         </SkeletonStack>
@@ -150,37 +151,103 @@ export function ConfigPageSkeleton() {
 // ---------- ส่งประกาศ ----------
 export function NewsPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดหน้าประกาศ">
+        <SkeletonStack label={tr('common.loadingAnnouncements')}>
             <PageHeaderSkeleton />
-            <div className="grid gap-6 xl:grid-cols-2">
+            <TabsBone count={3} />
+            <div className="grid items-start gap-6 xl:grid-cols-2">
                 <Card>
                     <CardContent className="space-y-4">
-                        <Line size="sm" className="w-72 max-w-full" />
+                        <Bone className="h-12 w-full rounded-xl" />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldBone hint />
+                            <FieldBone />
+                        </div>
                         <FieldBone />
                         <FieldBone hint />
                         <FieldBone hint>
                             <div>
                                 <Bone className="h-9 w-full rounded-t-lg rounded-b-none" />
-                                <Bone className="mt-px h-[15.5rem] w-full rounded-t-none rounded-b-lg" />
+                                <Bone className="mt-px h-[14.5rem] w-full rounded-t-none rounded-b-lg" />
                             </div>
                         </FieldBone>
                         <Bone className="h-11 w-full rounded-lg" />
-                        <ButtonBone className="w-full" />
+                        <Bone className="h-14 w-full rounded-xl" />
+                        <div className="flex gap-2">
+                            <ButtonBone className="flex-1" />
+                            <ButtonBone className="w-36" />
+                        </div>
                     </CardContent>
                 </Card>
-                <div className="space-y-2">
-                    <Line size="sm" className="w-44" />
-                    <DiscordPreviewSkeleton>
-                        <div className="max-w-lg space-y-2 rounded border-l-4 border-white/10 bg-[#2b2d31] p-3">
-                            <Bone className="h-4 w-1/2 bg-white/10" />
-                            <Bone className="h-3 w-full bg-white/10" />
-                            <Bone className="h-3 w-5/6 bg-white/10" />
-                            <Bone className="h-3 w-2/3 bg-white/10" />
-                        </div>
-                    </DiscordPreviewSkeleton>
-                </div>
+                <Card>
+                    <CardHeader className="border-b">
+                        <Line size="sm" className="w-44" />
+                    </CardHeader>
+                    <CardContent>
+                        <DiscordPreviewSkeleton>
+                            <div className="dark max-w-lg space-y-2 rounded border-l-4 border-white/10 bg-[#2b2d31] p-3">
+                                <Bone className="h-4 w-1/2 bg-white/10" />
+                                <Bone className="h-3 w-full bg-white/10" />
+                                <Bone className="h-3 w-5/6 bg-white/10" />
+                                <Bone className="h-3 w-2/3 bg-white/10" />
+                            </div>
+                        </DiscordPreviewSkeleton>
+                    </CardContent>
+                </Card>
             </div>
         </SkeletonStack>
+    );
+}
+
+export function NewsHistoryListSkeleton() {
+    return (
+        <div className="space-y-3" aria-busy="true">
+            {Array.from({ length: 3 }, (_, i) => (
+                <Card key={i} className="overflow-hidden py-0">
+                    <div className="flex">
+                        <div className="w-1.5 shrink-0 bg-muted" />
+                        <CardContent className="flex-1 space-y-2.5 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <BadgeBone className="w-16" />
+                                    <BadgeBone className="w-28" />
+                                    <BadgeBone className="w-20" />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <ButtonBone className="h-8 w-20" />
+                                    <ButtonBone className="h-8 w-24" />
+                                </div>
+                            </div>
+                            <Line size="sm" className="w-2/3" />
+                            <Line size="xs" className="w-full" />
+                            <Line size="xs" className="w-40" />
+                        </CardContent>
+                    </div>
+                </Card>
+            ))}
+        </div>
+    );
+}
+
+export function NewsTemplatesSkeleton() {
+    return (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            {Array.from({ length: 3 }, (_, i) => (
+                <Card key={i} className="flex flex-col overflow-hidden pt-0">
+                    <div className="h-1.5 w-full bg-muted" />
+                    <CardHeader className="pb-2">
+                        <div className="flex items-center justify-between gap-2">
+                            <Line size="sm" className="w-32" />
+                            <BadgeBone className="w-24" />
+                        </div>
+                    </CardHeader>
+                    <CardContent className="flex-1 space-y-2">
+                        <Line size="sm" className="w-3/4" />
+                        <Line size="xs" className="w-full" />
+                        <Line size="xs" className="w-2/3" />
+                    </CardContent>
+                </Card>
+            ))}
+        </div>
     );
 }
 
@@ -190,7 +257,7 @@ export const RoomAccessTableSkeleton = () => <TableSkeleton columns={5} rows={4}
 
 export function RoomAccessPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดสิทธิ์เข้าห้อง">
+        <SkeletonStack label={tr('common.loadingRoomAccess')}>
             <PageHeaderSkeleton />
             <CardSkeleton contentClassName="space-y-3">
                 <div className="flex flex-wrap gap-2">
@@ -222,7 +289,7 @@ export function RoomAccessPageSkeleton() {
 // การ์ดของแต่ละห้อง (สวิตช์ + ช่องเพิ่มสมาชิก + รายชื่อ)
 export function VoiceGuardCardsSkeleton() {
     return (
-        <div className="grid gap-4 md:grid-cols-2" role="status" aria-busy="true" aria-label="กำลังโหลดห้องเสียง">
+        <div className="grid gap-4 md:grid-cols-2" role="status" aria-busy="true" aria-label={tr('common.loadingVoiceChannels')}>
             {Array.from({ length: 2 }, (_, i) => (
                 <Card key={i}>
                     <CardHeader className="flex-row items-center justify-between gap-2">
@@ -256,7 +323,7 @@ export function VoiceGuardCardsSkeleton() {
 
 export function VoiceGuardPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดห้องเสียง">
+        <SkeletonStack label={tr('common.loadingVoiceChannels')}>
             <PageHeaderSkeleton actions={<ToggleGroupBone count={2} />} />
             <NoticeBone />
             <Card>
@@ -282,7 +349,7 @@ export function AuditTableSkeleton() {
 
 export function AuditPanelSkeleton() {
     return (
-        <div className="space-y-4" role="status" aria-busy="true" aria-label="กำลังโหลดประวัติ">
+        <div className="space-y-4" role="status" aria-busy="true" aria-label={tr('common.loadingHistory')}>
             <div className="flex flex-wrap items-center gap-2">
                 <InputBone className="w-64" />
                 <InputBone className="w-44" />
@@ -296,7 +363,7 @@ export function AuditPanelSkeleton() {
 
 export function AuditLogsPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดประวัติ">
+        <SkeletonStack label={tr('common.loadingHistory')}>
             <PageHeaderSkeleton />
             <Card>
                 <CardContent>
@@ -312,7 +379,7 @@ export function AuditLogsPageSkeleton() {
 // การ์ดสถิติ (ตัวเลือกช่วงเวลา + ตัวเลข 4 กล่อง + กราฟ)
 export function PrStatsBodySkeleton() {
     return (
-        <div className="space-y-5" role="status" aria-busy="true" aria-label="กำลังโหลดสถิติ PR">
+        <div className="space-y-5" role="status" aria-busy="true" aria-label={tr('common.loadingPrStatistics')}>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {Array.from({ length: 4 }, (_, i) => (
                     <div key={i} className="rounded-xl border p-4">
@@ -362,7 +429,7 @@ function MapEditorSkeleton({ rows }: { rows: number }) {
 
 export function PrBotBodySkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดการตั้งค่า PR">
+        <SkeletonStack label={tr('common.loadingPrSettings')}>
             <PrStatsCardSkeleton />
             <CardSkeleton contentClassName="grid gap-4">
                 <FieldBone>
@@ -396,7 +463,7 @@ export function PrBotBodySkeleton() {
 
 export function PrBotPageSkeleton() {
     return (
-        <SkeletonStack label="กำลังโหลดการตั้งค่า PR">
+        <SkeletonStack label={tr('common.loadingPrSettings')}>
             <PageHeaderSkeleton />
             <PrBotBodySkeleton />
         </SkeletonStack>

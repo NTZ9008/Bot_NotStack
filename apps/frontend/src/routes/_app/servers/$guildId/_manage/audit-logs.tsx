@@ -1,3 +1,4 @@
+import { tr } from '../../../../../lib/i18n';
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { activityMetaQuery, activityQuery, auditActionsQuery, auditLogsQuery } from '@/api/admin';
@@ -46,11 +47,7 @@ function AuditLogsPage() {
     const prioritize = usePreloadTasks(tasks);
     return (
         <>
-            <PageHeader
-                help="audit"
-                title="ประวัติเซิร์ฟเวอร์"
-                description="ประวัติของเซิร์ฟเวอร์นี้ — ทั้งการตั้งค่าที่แก้ผ่าน Dashboard และเหตุการณ์ที่เกิดในเซิร์ฟเวอร์ Discord"
-            />
+            <PageHeader help="audit" title={tr('common.serverHistory')} description={tr('auditLogs.thisServersHistorySettingsChangedIn')} />
             <Card>
                 <CardContent>
                     <Tabs
@@ -66,7 +63,7 @@ function AuditLogsPage() {
                                 onFocus={() => prioritize(`${guildId}:audit:dashboard`)}
                                 onTouchStart={() => prioritize(`${guildId}:audit:dashboard`)}
                             >
-                                การตั้งค่าบน Dashboard
+                                {tr('auditLogs.dashboardSettings')}
                             </TabsTrigger>
                             <TabsTrigger
                                 value="discord"
@@ -74,7 +71,7 @@ function AuditLogsPage() {
                                 onFocus={() => prioritize(`${guildId}:audit:discord`)}
                                 onTouchStart={() => prioritize(`${guildId}:audit:discord`)}
                             >
-                                เหตุการณ์ในเซิร์ฟเวอร์ Discord
+                                {tr('auditLogs.discordServerEvents')}
                             </TabsTrigger>
                         </TabsList>
                         <TabsContent value="dashboard">
