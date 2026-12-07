@@ -32,6 +32,7 @@ import { RelationsModule } from './relations/relations.module';
 import { MetricsService } from './monitoring/metrics.service';
 import { NewsModule } from './news/news.module';
 import { PluginsModule } from './plugins/plugins.module';
+import { Pm25Module } from './pm25/pm25.module';
 import { PrBotModule } from './pr-bot/pr-bot.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RankModule } from './rank/rank.module';
@@ -108,6 +109,7 @@ import { WelcomeModule } from './welcome/welcome.module';
         JiraModule,
         FundModule,
         UptimeModule,
+        Pm25Module,
         RemindersModule,
         ReactionRolesModule,
         TicketsModule,
