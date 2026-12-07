@@ -76,6 +76,13 @@ export const PAGE_GUIDES = byLang(
                 saving: tr('tickets.guideSaving'),
                 tip: tr('tickets.guideTip'),
             },
+            pm25: {
+                title: tr('pm25.pageTitle'),
+                summary: tr('pm25.pageDescription'),
+                steps: [tr('pm25.guideStep1'), tr('pm25.guideStep2'), tr('pm25.guideStep3')],
+                saving: tr('pm25.guideSaving'),
+                tip: tr('pm25.guideTip'),
+            },
             config: {
                 title: tr('common.botSettings'),
                 summary: tr('common.pickTargetChannelsAndTurnOn'),

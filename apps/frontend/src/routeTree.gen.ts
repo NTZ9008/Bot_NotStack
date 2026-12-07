@@ -36,6 +36,7 @@ import { Route as AppServersGuildIdManageLogManagerRouteImport } from './routes/
 import { Route as AppServersGuildIdManageNewsRouteImport } from './routes/_app/servers/$guildId/_manage/news'
 import { Route as AppServersGuildIdManageOverviewRouteImport } from './routes/_app/servers/$guildId/_manage/overview'
 import { Route as AppServersGuildIdManagePluginsRouteImport } from './routes/_app/servers/$guildId/_manage/plugins'
+import { Route as AppServersGuildIdManagePm25RouteImport } from './routes/_app/servers/$guildId/_manage/pm25'
 import { Route as AppServersGuildIdManagePrBotRouteImport } from './routes/_app/servers/$guildId/_manage/pr-bot'
 import { Route as AppServersGuildIdManageReactionRolesRouteImport } from './routes/_app/servers/$guildId/_manage/reaction-roles'
 import { Route as AppServersGuildIdManageRelationsRouteImport } from './routes/_app/servers/$guildId/_manage/relations'
@@ -191,6 +192,12 @@ const AppServersGuildIdManagePluginsRoute =
     path: '/plugins',
     getParentRoute: () => AppServersGuildIdManageRoute,
   } as any)
+const AppServersGuildIdManagePm25Route =
+  AppServersGuildIdManagePm25RouteImport.update({
+    id: '/pm25',
+    path: '/pm25',
+    getParentRoute: () => AppServersGuildIdManageRoute,
+  } as any)
 const AppServersGuildIdManagePrBotRoute =
   AppServersGuildIdManagePrBotRouteImport.update({
     id: '/pr-bot',
@@ -283,6 +290,7 @@ export interface FileRoutesByFullPath {
   '/servers/$guildId/news': typeof AppServersGuildIdManageNewsRoute
   '/servers/$guildId/overview': typeof AppServersGuildIdManageOverviewRoute
   '/servers/$guildId/plugins': typeof AppServersGuildIdManagePluginsRoute
+  '/servers/$guildId/pm25': typeof AppServersGuildIdManagePm25Route
   '/servers/$guildId/pr-bot': typeof AppServersGuildIdManagePrBotRoute
   '/servers/$guildId/reaction-roles': typeof AppServersGuildIdManageReactionRolesRoute
   '/servers/$guildId/relations': typeof AppServersGuildIdManageRelationsRoute
@@ -319,6 +327,7 @@ export interface FileRoutesByTo {
   '/servers/$guildId/news': typeof AppServersGuildIdManageNewsRoute
   '/servers/$guildId/overview': typeof AppServersGuildIdManageOverviewRoute
   '/servers/$guildId/plugins': typeof AppServersGuildIdManagePluginsRoute
+  '/servers/$guildId/pm25': typeof AppServersGuildIdManagePm25Route
   '/servers/$guildId/pr-bot': typeof AppServersGuildIdManagePrBotRoute
   '/servers/$guildId/reaction-roles': typeof AppServersGuildIdManageReactionRolesRoute
   '/servers/$guildId/relations': typeof AppServersGuildIdManageRelationsRoute
@@ -360,6 +369,7 @@ export interface FileRoutesById {
   '/_app/servers/$guildId/_manage/news': typeof AppServersGuildIdManageNewsRoute
   '/_app/servers/$guildId/_manage/overview': typeof AppServersGuildIdManageOverviewRoute
   '/_app/servers/$guildId/_manage/plugins': typeof AppServersGuildIdManagePluginsRoute
+  '/_app/servers/$guildId/_manage/pm25': typeof AppServersGuildIdManagePm25Route
   '/_app/servers/$guildId/_manage/pr-bot': typeof AppServersGuildIdManagePrBotRoute
   '/_app/servers/$guildId/_manage/reaction-roles': typeof AppServersGuildIdManageReactionRolesRoute
   '/_app/servers/$guildId/_manage/relations': typeof AppServersGuildIdManageRelationsRoute
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/servers/$guildId/news'
     | '/servers/$guildId/overview'
     | '/servers/$guildId/plugins'
+    | '/servers/$guildId/pm25'
     | '/servers/$guildId/pr-bot'
     | '/servers/$guildId/reaction-roles'
     | '/servers/$guildId/relations'
@@ -435,6 +446,7 @@ export interface FileRouteTypes {
     | '/servers/$guildId/news'
     | '/servers/$guildId/overview'
     | '/servers/$guildId/plugins'
+    | '/servers/$guildId/pm25'
     | '/servers/$guildId/pr-bot'
     | '/servers/$guildId/reaction-roles'
     | '/servers/$guildId/relations'
@@ -475,6 +487,7 @@ export interface FileRouteTypes {
     | '/_app/servers/$guildId/_manage/news'
     | '/_app/servers/$guildId/_manage/overview'
     | '/_app/servers/$guildId/_manage/plugins'
+    | '/_app/servers/$guildId/_manage/pm25'
     | '/_app/servers/$guildId/_manage/pr-bot'
     | '/_app/servers/$guildId/_manage/reaction-roles'
     | '/_app/servers/$guildId/_manage/relations'
@@ -687,6 +700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppServersGuildIdManagePluginsRouteImport
       parentRoute: typeof AppServersGuildIdManageRoute
     }
+    '/_app/servers/$guildId/_manage/pm25': {
+      id: '/_app/servers/$guildId/_manage/pm25'
+      path: '/pm25'
+      fullPath: '/servers/$guildId/pm25'
+      preLoaderRoute: typeof AppServersGuildIdManagePm25RouteImport
+      parentRoute: typeof AppServersGuildIdManageRoute
+    }
     '/_app/servers/$guildId/_manage/pr-bot': {
       id: '/_app/servers/$guildId/_manage/pr-bot'
       path: '/pr-bot'
@@ -795,6 +815,7 @@ interface AppServersGuildIdManageRouteChildren {
   AppServersGuildIdManageNewsRoute: typeof AppServersGuildIdManageNewsRoute
   AppServersGuildIdManageOverviewRoute: typeof AppServersGuildIdManageOverviewRoute
   AppServersGuildIdManagePluginsRoute: typeof AppServersGuildIdManagePluginsRoute
+  AppServersGuildIdManagePm25Route: typeof AppServersGuildIdManagePm25Route
   AppServersGuildIdManagePrBotRoute: typeof AppServersGuildIdManagePrBotRoute
   AppServersGuildIdManageReactionRolesRoute: typeof AppServersGuildIdManageReactionRolesRoute
   AppServersGuildIdManageRelationsRoute: typeof AppServersGuildIdManageRelationsRoute
@@ -825,6 +846,7 @@ const AppServersGuildIdManageRouteChildren: AppServersGuildIdManageRouteChildren
     AppServersGuildIdManageNewsRoute: AppServersGuildIdManageNewsRoute,
     AppServersGuildIdManageOverviewRoute: AppServersGuildIdManageOverviewRoute,
     AppServersGuildIdManagePluginsRoute: AppServersGuildIdManagePluginsRoute,
+    AppServersGuildIdManagePm25Route: AppServersGuildIdManagePm25Route,
     AppServersGuildIdManagePrBotRoute: AppServersGuildIdManagePrBotRoute,
     AppServersGuildIdManageReactionRolesRoute:
       AppServersGuildIdManageReactionRolesRoute,

@@ -43,6 +43,7 @@ const GROUP_TONE: Record<string, string> = {
     welcome: 'bg-pink-500/15 text-pink-700 dark:text-pink-300',
     weather: 'bg-orange-500/15 text-orange-800 dark:text-orange-300',
     jira: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+    pm25: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
 };
 
 // สีของป้ายชนิดเหตุการณ์ อิงจากหมวดของ Log Manager

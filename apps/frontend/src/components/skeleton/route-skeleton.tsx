@@ -38,6 +38,7 @@ const GUILD_PAGES: Record<string, ComponentType> = {
     reminders: GenericPageSkeleton,
     'reaction-roles': GenericPageSkeleton,
     tickets: JiraPageSkeleton,
+    pm25: PrBotPageSkeleton,
 };
 
 const APP_PAGES: Record<string, ComponentType> = {
