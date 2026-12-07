@@ -942,7 +942,9 @@ test('PM2.5 edge cases: chart empty fallback, Air4Thai TLS extra-CA loader, moni
         };
     };
     a4t.fetchImpl = async (url) => {
-        if (String(url).includes('letsencrypt.org')) {
+        const parsedUrl = url instanceof URL ? url : new URL(String(url));
+        const host = parsedUrl.hostname;
+        if (host === 'letsencrypt.org' || host.endsWith('.letsencrypt.org')) {
             return {
                 ok: true,
                 status: 200,
