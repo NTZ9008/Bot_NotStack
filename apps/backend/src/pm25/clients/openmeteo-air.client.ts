@@ -44,7 +44,7 @@ interface RawGeocodingResponse {
 
 function toBangkokIso(localStr: string): string {
     // Open-Meteo ส่งเวลาท้องถิ่นในรูป "2026-12-06T17:00" เมื่อระบุ timezone=Asia/Bangkok
-    if (/[zZ]|[+-]\d{2}:\d{2}$/.test(localStr)) return localStr;
+    if (/(?:[zZ]|[+-]\d{2}:\d{2})$/.test(localStr)) return localStr;
     return `${localStr.length === 16 ? `${localStr}:00` : localStr}+07:00`;
 }
 

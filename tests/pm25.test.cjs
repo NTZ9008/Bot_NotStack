@@ -4,7 +4,7 @@ const { createRequire } = require('node:module');
 const req = createRequire(require('node:path').resolve('apps/backend/package.json'));
 req('reflect-metadata');
 
-const { pm25LevelInfo, pm25MonitorInputSchema, updatePm25MonitorSchema, PM25_LIMITS } = req('@notstack/shared');
+const { pm25LevelInfo, pm25MonitorInputSchema, updatePm25MonitorSchema, PM25_LIMITS, auditLabel } = req('@notstack/shared');
 
 const { Air4ThaiClient, haversineKm } = require('../apps/backend/dist/pm25/clients/air4thai.client');
 const { OpenMeteoAirClient } = require('../apps/backend/dist/pm25/clients/openmeteo-air.client');
@@ -857,4 +857,280 @@ test('Pm25Command and Pm25InteractionListener enforce plugin gate, cooldown, and
     });
     assert.equal(btnReplies.length, 2);
     assert.match(btnReplies[1].content, /เฉพาะในเซิร์ฟเวอร์/);
+
+    // Plugin disabled + toggle error paths on listener
+    installed = false;
+    await listener.onInteraction({
+        isButton: () => true,
+        customId,
+        guildId: GUILD_A,
+        user: { id: USER_A },
+        message: { embeds: [] },
+        async reply(payload) {
+            btnReplies.push(payload);
+        },
+    });
+    assert.equal(btnReplies.length, 3);
+
+    installed = true;
+    const failingListener = new Pm25InteractionListener(
+        {
+            async toggleUserSubscription() {
+                throw new Error('limit reached');
+            },
+        },
+        fakePlugins,
+    );
+    await failingListener.onInteraction({
+        isButton: () => true,
+        customId,
+        guildId: GUILD_A,
+        user: { id: USER_A },
+        message: { embeds: [] },
+        async reply(payload) {
+            btnReplies.push(payload);
+        },
+    });
+    assert.equal(btnReplies.length, 4);
+    assert.match(btnReplies[3].content, /limit reached/);
+
+    // Command error fallback path
+    const errorCommand = new Pm25Command(
+        {
+            async buildCommandReport() {
+                throw new Error('upstream boom');
+            },
+        },
+        fakePlugins,
+    );
+    await errorCommand.execute(makeInteraction('กรุงเทพ'));
+    assert.match(edits[2].content, /ไม่สำเร็จ/);
+});
+
+test('PM2.5 edge cases: chart empty fallback, Air4Thai TLS extra-CA loader, monitor limits, DM recovery & task errors', async () => {
+    // Audit labels for PM2.5 actions
+    assert.match(auditLabel('pm25.monitor_create'), /PM2\.5/);
+    assert.match(auditLabel('pm25.unknown_action'), /PM2\.5/);
+
+    // Chart renderer fallback with empty forecast points & no station name
+    const emptyChart = renderPm25ForecastChart({
+        locationName: 'พื้นที่ทดสอบ',
+        stationName: null,
+        currentPm25: null,
+        threshold: 37.5,
+        points: [],
+    });
+    assert.ok(Buffer.isBuffer(emptyChart) && emptyChart.length > 1_000);
+
+    // Air4ThaiClient normalization edge cases & HTTPS extra-CA retry branch
+    const a4t = new Air4ThaiClient();
+    let extraCaCalledWith = null;
+    a4t.fetchWithExtraCa = async (url, extraCa) => {
+        extraCaCalledWith = { url, count: extraCa.length };
+        return {
+            stations: [
+                { stationID: '', lat: '13.7', long: '100.5' },
+                { stationID: 'zero', lat: '0', long: '0' },
+                {
+                    stationID: 'ok1',
+                    nameTH: 'ทดสอบ',
+                    lat: '13.75',
+                    long: '100.50',
+                    AQILast: { date: 'bad-date', time: 'bad', PM25: { value: 'N/A' }, PM10: { value: '-' } },
+                },
+            ],
+        };
+    };
+    a4t.fetchImpl = async (url) => {
+        if (String(url).includes('letsencrypt.org')) {
+            return {
+                ok: true,
+                status: 200,
+                async text() {
+                    return '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+                },
+            };
+        }
+        const err = new Error('TLS leaf error');
+        err.cause = { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' };
+        throw err;
+    };
+    const tlsRes = await a4t.getAllStations();
+    assert.equal(extraCaCalledWith?.count, 2);
+    assert.equal(tlsRes.stations.length, 1);
+    assert.equal(tlsRes.stations[0].pm25, null);
+    assert.equal(tlsRes.stations[0].updatedAt, null);
+
+    // Pm25Service edge cases: unsendable channel, max monitors, null reading, webhook failure, DM unsubscribe & recovery
+    const prisma = createPm25Prisma();
+    const discord = createMockDiscord();
+    const air4thai = new Air4ThaiClient();
+    const openMeteo = new OpenMeteoAirClient();
+    air4thai.fetchImpl = async () => ({ ok: false, status: 503 });
+    openMeteo.fetchImpl = async () => ({ ok: false, status: 503 });
+
+    const service = new Pm25Service(prisma, discord, air4thai, openMeteo);
+    service.lookupImpl = async () => [{ address: '93.184.216.34', family: 4 }];
+    service.fetchImpl = async () => {
+        throw new Error('webhook timeout');
+    };
+
+    // Invalid (unsendable) channel rejected on create
+    discord.fetchGuildChannel = async () => ({ id: CHANNEL_A, isSendable: () => false });
+    await assert.rejects(
+        () =>
+            service.create(GUILD_A, {
+                name: 'NoSend',
+                lat: 13.7,
+                lon: 100.5,
+                source: 'auto',
+                threshold: 37.5,
+                intervalMinutes: 30,
+                channelId: CHANNEL_A,
+                enabled: true,
+            }),
+        /ไม่พบห้องแจ้งเตือน|ไม่สามารถส่งข้อความ/,
+    );
+
+    // Restore sendable channel; create succeeds even when both upstream APIs fail (null reading)
+    discord.fetchGuildChannel = async (guildId, channelId) => ({
+        id: channelId,
+        guildId,
+        isSendable: () => true,
+        async send(payload) {
+            discord.sentMessages.push({ guildId, channelId, payload });
+        },
+    });
+    const m1 = await service.create(GUILD_A, {
+        name: 'Offline Test',
+        lat: 13.7,
+        lon: 100.5,
+        source: 'auto',
+        threshold: 37.5,
+        intervalMinutes: 30,
+        channelId: CHANNEL_A,
+        webhookUrl: 'https://hooks.example.com/fail',
+        enabled: true,
+    });
+    assert.equal(m1.lastPm25, null);
+
+    // Test alert when webhook fails and discord is not ready
+    discord.ready = false;
+    const failedAlert = await service.sendTestAlert(GUILD_A, m1.id);
+    assert.equal(failedAlert.discordSent, false);
+    assert.equal(failedAlert.webhookSent, false);
+    discord.ready = true;
+
+    // Unknown location or upstream down returns null command report
+    assert.equal(await service.buildCommandReport(GUILD_A, 'ไม่พบแน่นอน', USER_A), null);
+    assert.equal(await service.buildCommandReport(GUILD_A, null, USER_A), null);
+
+    // Max monitors per guild enforcement
+    for (let i = 1; i < PM25_LIMITS.maxMonitorsPerGuild; i++) {
+        await prisma.pm25Monitor.create({
+            data: { guildId: GUILD_A, name: `M${i}`, lat: 13.7, lon: 100.5, channelId: CHANNEL_A },
+        });
+    }
+    await assert.rejects(
+        () =>
+            service.create(GUILD_A, {
+                name: 'Overflow',
+                lat: 13.7,
+                lon: 100.5,
+                source: 'auto',
+                threshold: 37.5,
+                intervalMinutes: 30,
+                channelId: CHANNEL_A,
+                enabled: true,
+            }),
+        /สูงสุด/,
+    );
+
+    // Personal DM subscriptions: max 5 limit, unsubscribe toggle, and recovery DM
+    for (let i = 0; i < 5; i++) {
+        const res = await service.toggleUserSubscription({
+            guildId: GUILD_A,
+            userId: USER_A,
+            locationName: `จุดที่ ${i}`,
+            stationId: null,
+            lat: 13.0 + i * 0.1,
+            lon: 100.0 + i * 0.1,
+            threshold: 37.5,
+        });
+        assert.equal(res.subscribed, true);
+    }
+    await assert.rejects(
+        () =>
+            service.toggleUserSubscription({
+                guildId: GUILD_A,
+                userId: USER_A,
+                locationName: 'จุดที่ 6',
+                stationId: null,
+                lat: 14.0,
+                lon: 101.0,
+                threshold: 37.5,
+            }),
+        /สูงสุด 5 พื้นที่/,
+    );
+    const unsub = await service.toggleUserSubscription({
+        guildId: GUILD_A,
+        userId: USER_A,
+        locationName: 'จุดที่ 0',
+        stationId: null,
+        lat: 13.0,
+        lon: 100.0,
+        threshold: 37.5,
+    });
+    assert.equal(unsub.subscribed, false);
+
+    // Recovery DM when alert state drops back to NORMAL
+    const sub = prisma.subs[0];
+    sub.lastAlertState = 'ALERT';
+    openMeteo.fetchImpl = async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+            return { current: { pm2_5: 18.0, pm10: 30, us_aqi: 45, time: '2026-12-06T17:00' }, hourly: { time: [], pm2_5: [], pm10: [] } };
+        },
+    });
+    openMeteo.clearCache();
+    await service.evaluateUserSubscription(sub);
+    assert.equal(discord.sentDms.length, 1);
+    // Re-evaluating at same NORMAL value sends no duplicate DM
+    await service.evaluateUserSubscription({ ...sub, lastAlertState: 'NORMAL' });
+    assert.equal(discord.sentDms.length, 1);
+
+    // Pm25MonitorTask handles errors in executeCheck & evaluateUserSubscription gracefully
+    const errPrisma = createPm25Prisma();
+    const past = new Date(Date.now() - 60_000);
+    await errPrisma.pm25Monitor.create({
+        data: { guildId: GUILD_A, name: 'ErrM', lat: 13.7, lon: 100.5, channelId: CHANNEL_A, nextCheckAt: past },
+    });
+    errPrisma.subs.push({
+        id: 1,
+        guildId: GUILD_A,
+        userId: USER_A,
+        locationName: 'ErrSub',
+        stationId: null,
+        lat: 13.7,
+        lon: 100.5,
+        threshold: 37.5,
+        lastAlertState: 'NORMAL',
+        enabled: true,
+    });
+    let subEvaluated = 0;
+    const errTask = new Pm25MonitorTask(errPrisma, {
+        async executeCheck() {
+            throw new Error('check failed');
+        },
+        async evaluateUserSubscription() {
+            subEvaluated++;
+            throw new Error('sub failed');
+        },
+        async pruneOldLogs() {
+            return 0;
+        },
+    });
+    await errTask.tick();
+    assert.equal(subEvaluated, 1);
 });

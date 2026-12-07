@@ -1,12 +1,11 @@
-import { X509Certificate } from 'node:crypto';
 import https from 'node:https';
 import tls from 'node:tls';
 import { Injectable, Logger } from '@nestjs/common';
 import { pm25LevelInfo, roundPm25, type Pm25StationInfo, type Pm25ThailandSnapshot } from '@notstack/shared';
 
 const AIR4THAI_URL = 'https://air4thai.pcd.go.th/services/getNewAQI_JSON.php';
-// Air4Thai ส่ง leaf cert ของ Let's Encrypt YR1 มาไม่ครบ chain — เสริม AIA intermediate เพื่อให้ Node ตรวจไปถึง ISRG Root X1 ได้ครบโดยไม่ปิด TLS verification
-const LETSENCRYPT_AIA_URLS = ['http://yr1.i.lencr.org/', 'http://yr.i.lencr.org/'] as const;
+// Air4Thai ส่ง leaf cert ของ Let's Encrypt YR1 มาไม่ครบ chain — เสริม intermediate PEM ผ่าน HTTPS เพื่อให้ Node ตรวจไปถึง ISRG Root X1 ได้ครบโดยไม่ปิด TLS verification
+const LETSENCRYPT_GEN_Y_PEM_URLS = ['https://letsencrypt.org/certs/gen-y/int-yr1.pem', 'https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem'] as const;
 const TIMEOUT_MS = 10_000;
 const CACHE_MS = 10 * 60 * 1000;
 const OVER_STANDARD_THRESHOLD = 37.5;
@@ -126,11 +125,11 @@ export class Air4ThaiClient {
     private async loadExtraCaPems(): Promise<string[]> {
         if (this.extraCaPems) return this.extraCaPems;
         const pems: string[] = [];
-        for (const url of LETSENCRYPT_AIA_URLS) {
-            const res = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+        for (const url of LETSENCRYPT_GEN_Y_PEM_URLS) {
+            const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
             if (!res.ok) continue;
-            const der = Buffer.from(await res.arrayBuffer());
-            pems.push(new X509Certificate(der).toString());
+            const pem = (await res.text()).trim();
+            if (pem.includes('BEGIN CERTIFICATE')) pems.push(pem);
         }
         if (pems.length > 0) this.extraCaPems = pems;
         return pems;
