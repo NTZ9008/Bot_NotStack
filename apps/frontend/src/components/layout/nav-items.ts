@@ -32,6 +32,7 @@ import {
     UserPlus,
     Users,
     Waypoints,
+    Wind,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -238,6 +239,15 @@ const GUILD_GROUPS = byLang((): NavGroup[] => [
                 guild: 'manage',
                 pluginId: 'ticket-system',
                 keywords: 'ticket system support helpdesk transcript claim เปิดตั๋ว แจ้งปัญหา ติดต่อทีมงาน ห้องส่วนตัว ประวัติแชท',
+            },
+            {
+                to: '/servers/$guildId/pm25',
+                label: PAGE_GUIDES().pm25.title,
+                guide: 'pm25',
+                icon: Wind,
+                guild: 'manage',
+                pluginId: 'pm25-monitor',
+                keywords: 'pm25 pm2.5 air4thai aqi dust air quality ฝุ่น คุณภาพอากาศ กรมควบคุมมลพิษ แจ้งเตือนฝุ่น พยากรณ์',
             },
         ],
     },

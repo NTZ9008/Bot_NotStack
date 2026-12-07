@@ -847,3 +847,78 @@ model NewsTemplate {
   @@index([guildId])
   @@map("news_templates")
 }
+
+// ==========================================
+// 🌫️ PM2.5 AIR QUALITY MONITOR — ติดตามค่าฝุ่น PM2.5 แยกตามเซิร์ฟเวอร์ (Air4Thai + Open-Meteo)
+// ==========================================
+model Pm25Monitor {
+  id              Int       @id @default(autoincrement())
+  guildId         String    @map("guild_id")
+  name            String
+  stationId       String?   @map("station_id")
+  lat             Float
+  lon             Float
+  source          String    @default("auto")
+  threshold       Float     @default(37.5)
+  intervalMinutes Int       @default(30) @map("interval_minutes")
+  channelId       String    @map("channel_id")
+  mentionRoleId   String?   @map("mention_role_id")
+  webhookUrl      String?   @map("webhook_url")
+  enabled         Boolean   @default(true)
+  lastPm25        Float?    @map("last_pm25")
+  lastPm10        Float?    @map("last_pm10")
+  lastAqi         Int?      @map("last_aqi")
+  lastSource      String?   @map("last_source")
+  lastStationName String?   @map("last_station_name")
+  // NORMAL | ALERT
+  lastAlertState  String    @default("NORMAL") @map("last_alert_state")
+  lastAlertAt     DateTime? @map("last_alert_at") @db.Timestamptz(3)
+  lastCheckedAt   DateTime? @map("last_checked_at") @db.Timestamptz(3)
+  nextCheckAt     DateTime  @default(now()) @map("next_check_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  logs Pm25ReadingLog[]
+
+  @@index([guildId])
+  @@index([enabled, nextCheckAt])
+  @@map("pm25_monitors")
+}
+
+model Pm25ReadingLog {
+  id          Int      @id @default(autoincrement())
+  monitorId   Int      @map("monitor_id")
+  pm25        Float
+  pm10        Float?
+  aqi         Int?
+  source      String
+  stationName String?  @map("station_name")
+  checkedAt   DateTime @default(now()) @map("checked_at") @db.Timestamptz(3)
+
+  monitor Pm25Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, checkedAt])
+  @@index([checkedAt])
+  @@map("pm25_reading_logs")
+}
+
+model Pm25UserSubscription {
+  id             Int       @id @default(autoincrement())
+  guildId        String    @map("guild_id")
+  userId         String    @map("user_id")
+  locationName   String    @map("location_name")
+  stationId      String?   @map("station_id")
+  lat            Float
+  lon            Float
+  threshold      Float     @default(37.5)
+  lastAlertState String    @default("NORMAL") @map("last_alert_state")
+  lastAlertAt    DateTime? @map("last_alert_at") @db.Timestamptz(3)
+  enabled        Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([guildId, userId, locationName])
+  @@index([enabled, guildId])
+  @@index([userId])
+  @@map("pm25_user_subscriptions")
+}

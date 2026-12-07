@@ -6,6 +6,7 @@ import { HelpCommand } from './slash/help.command';
 import { GrafanaCommand } from './slash/grafana.command';
 import { LeaderboardCommand } from './slash/leaderboard.command';
 import { PingCommand } from './slash/ping.command';
+import { Pm25Command } from './slash/pm25.command';
 import { PollCommand } from './slash/poll.command';
 import { RandomCommand } from './slash/random.command';
 import { RankCommand } from './slash/rank.command';
@@ -27,6 +28,7 @@ export const COMMANDS = [
     GrafanaCommand,
     LeaderboardCommand,
     PingCommand,
+    Pm25Command,
     PollCommand,
     RandomCommand,
     RankCommand,

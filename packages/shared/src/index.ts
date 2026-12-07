@@ -28,3 +28,4 @@ export * from './uptime';
 export * from './reminders';
 export * from './reaction-roles';
 export * from './tickets';
+export * from './pm25';

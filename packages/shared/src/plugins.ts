@@ -4,13 +4,13 @@ import { z } from 'zod';
 // 🧩 PLUGINS — แคตตาล็อกปลั๊กอินเสริมแยกตามเซิร์ฟเวอร์ (Per-Guild)
 // ==========================================
 
-export const PLUGIN_IDS = ['github-pr', 'grafana-alert', 'jira-card', 'savings-goal', 'uptime-monitor', 'scheduled-reminders', 'reaction-roles', 'ticket-system'] as const;
+export const PLUGIN_IDS = ['github-pr', 'grafana-alert', 'jira-card', 'savings-goal', 'uptime-monitor', 'scheduled-reminders', 'reaction-roles', 'ticket-system', 'pm25-monitor'] as const;
 export type PluginId = (typeof PLUGIN_IDS)[number];
 
 export const PLUGIN_CATEGORIES = ['devops', 'productivity', 'finance', 'community'] as const;
 export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
 
-export type PluginIconName = 'GitPullRequest' | 'Activity' | 'Ticket' | 'Coins' | 'HeartPulse' | 'CalendarClock' | 'Sparkles' | 'LifeBuoy';
+export type PluginIconName = 'GitPullRequest' | 'Activity' | 'Ticket' | 'Coins' | 'HeartPulse' | 'CalendarClock' | 'Sparkles' | 'LifeBuoy' | 'Wind';
 
 export const PLUGIN_NOT_INSTALLED_CODE = 'PLUGIN_NOT_INSTALLED' as const;
 export const PLUGIN_BOT_DISABLED_MESSAGE = 'ฟีเจอร์นี้ยังไม่ถูกเปิดใช้งาน กรุณาติดตั้งปลั๊กอินผ่าน Dashboard ก่อน';
@@ -23,7 +23,8 @@ export type PluginRoutePath =
     | '/servers/$guildId/uptime'
     | '/servers/$guildId/reminders'
     | '/servers/$guildId/reaction-roles'
-    | '/servers/$guildId/tickets';
+    | '/servers/$guildId/tickets'
+    | '/servers/$guildId/pm25';
 
 export interface PluginDefinition {
     id: PluginId;
@@ -108,6 +109,16 @@ export const PLUGIN_REGISTRY: readonly PluginDefinition[] = [
         category: 'community',
         version: '1.0.0',
         routePath: '/servers/$guildId/tickets',
+    },
+    {
+        id: 'pm25-monitor',
+        name: 'ติดตามฝุ่น PM2.5 & คุณภาพอากาศ',
+        description:
+            'ดึงค่าฝุ่น PM2.5 จากสถานีจริงกรมควบคุมมลพิษ (Air4Thai) และพยากรณ์ 24 ชม. จาก Open-Meteo แจ้งเตือนเข้าห้อง Discord เมื่อฝุ่นเกินเกณฑ์ พร้อมคำสั่ง /pm25 และ Outgoing Webhook',
+        icon: 'Wind',
+        category: 'community',
+        version: '1.0.0',
+        routePath: '/servers/$guildId/pm25',
     },
 ] as const;
 
