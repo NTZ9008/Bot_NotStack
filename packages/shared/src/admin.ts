@@ -148,6 +148,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
     'tickets.config_update': 'ตั้งค่าระบบ Ticket',
     'tickets.panel_publish': 'ส่ง/อัปเดตแผงเปิด Ticket เข้า Discord',
     'tickets.ticket_close': 'ปิดห้อง Ticket จาก Dashboard',
+    'pm25.monitor_create': 'เพิ่มพื้นที่ติดตามฝุ่น PM2.5',
+    'pm25.monitor_update': 'แก้ไขพื้นที่ติดตามฝุ่น PM2.5',
+    'pm25.monitor_delete': 'ลบพื้นที่ติดตามฝุ่น PM2.5',
+    'pm25.monitor_check': 'สั่งตรวจค่าฝุ่น PM2.5 ทันที',
+    'pm25.test_alert': 'ทดสอบส่งแจ้งเตือนฝุ่น PM2.5',
 };
 
 export const AUDIT_GROUP_LABELS: Record<string, string> = {
@@ -171,6 +176,7 @@ export const AUDIT_GROUP_LABELS: Record<string, string> = {
     reminder: 'แจ้งเตือนและนัดหมายตามเวลา',
     reaction_roles: 'รับยศด้วยปุ่มกด & เมนูเลือก',
     tickets: 'ระบบเปิด Ticket แจ้งปัญหา',
+    pm25: 'ติดตามฝุ่น PM2.5',
 };
 
 export function auditLabel(action: string): string {

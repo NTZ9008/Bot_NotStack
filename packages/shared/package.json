@@ -46,6 +46,11 @@
       "source": "./src/tickets.ts",
       "types": "./dist/tickets.d.ts",
       "default": "./dist/tickets.js"
+    },
+    "./pm25": {
+      "source": "./src/pm25.ts",
+      "types": "./dist/pm25.d.ts",
+      "default": "./dist/pm25.js"
     }
   },
   "files": [
