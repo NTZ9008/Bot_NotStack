@@ -1,4 +1,4 @@
-import type { ActivityStats } from '@notstack/shared';
+import type { ActivityInspectMetric, ActivityInspectVoiceSession, ActivityStats, ActivityVoiceSessionEndReason } from '@notstack/shared';
 
 // จัดกลุ่มเหตุการณ์สำหรับกราฟหน้า Overview
 export const SERVER_JOIN_KEYS = ['memberJoin'];
@@ -8,6 +8,105 @@ export const VOICE_LEAVE_KEYS = ['voiceLeave', 'voiceDisconnected'];
 // ย้ายห้อง = ออกจากห้องเดิมแล้วเข้าห้องใหม่ทันที (ใช้ตอนคำนวณเวลาอยู่ในห้องเสียง)
 export const VOICE_SWITCH_KEYS = ['voiceSwitch', 'voiceMoved'];
 export const VOICE_KEYS = [...VOICE_JOIN_KEYS, ...VOICE_LEAVE_KEYS, ...VOICE_SWITCH_KEYS];
+export const VOICE_ALL_KEYS = [...VOICE_KEYS, 'voiceStateChange'];
+
+// แมปกลุ่มตัวชี้วัดจากการ์ด KPI หน้า Overview → eventKey ที่ใช้เจาะลึก
+export function metricEventKeys(metric?: ActivityInspectMetric): string[] | undefined {
+    switch (metric) {
+        case 'messages':
+            return ['messageSent'];
+        case 'voice':
+            return VOICE_ALL_KEYS;
+        case 'memberChange':
+            return [...SERVER_JOIN_KEYS, ...SERVER_LEAVE_KEYS];
+        case 'activeUsers':
+        default:
+            return undefined;
+    }
+}
+
+// รวมยอดรายชั่วโมง (0..23) สำหรับ Heatmap 24 ชั่วโมง
+export function buildHourlyDistribution(rows: { hour: number; total: number }[]): number[] {
+    const hours = new Array<number>(24).fill(0);
+    for (const row of rows) {
+        const h = Number(row.hour);
+        if (Number.isInteger(h) && h >= 0 && h < 24) hours[h] = (hours[h] ?? 0) + Number(row.total);
+    }
+    return hours;
+}
+
+// รวมยอดตามป้ายช่วงเวลา (labels) สำหรับกราฟย่อยใน Inspect Modal
+export function buildScopedSeries(labels: string[], rows: { bucket: string; total: number }[]): number[] {
+    const index = new Map(labels.map((label, i) => [label, i]));
+    const values = new Array<number>(labels.length).fill(0);
+    for (const row of rows) {
+        const i = index.get(row.bucket);
+        if (i !== undefined) values[i]! += Number(row.total);
+    }
+    return values;
+}
+
+export function mapVoiceEndReason(nextEventKey: string | null): ActivityVoiceSessionEndReason {
+    if (!nextEventKey) return 'ongoing';
+    if (nextEventKey === 'voiceDisconnected') return 'disconnected';
+    if (nextEventKey === 'voiceMoved') return 'moved';
+    if (nextEventKey === 'voiceSwitch') return 'switched';
+    return 'left';
+}
+
+export interface VoiceSessionRawRow {
+    userId: string;
+    userName: string | null;
+    channelId: string | null;
+    channelName: string | null;
+    startedAt: Date;
+    endedAt: Date;
+    nextEventKey: string | null;
+    ms: number;
+}
+
+export function summarizeVoiceSessions(rows: VoiceSessionRawRow[], maxSessions = 40) {
+    const minutesByUser = new Map<string, number>();
+    const minutesByChannel = new Map<string, number>();
+    const valid: ActivityInspectVoiceSession[] = [];
+    let totalMs = 0;
+    let longestMs = 0;
+
+    for (const row of rows) {
+        const ms = Number(row.ms) || 0;
+        if (ms <= 0) continue;
+        totalMs += ms;
+        if (ms > longestMs) longestMs = ms;
+        const durationMinutes = Math.max(1, Math.round(ms / 60000));
+        minutesByUser.set(row.userId, (minutesByUser.get(row.userId) ?? 0) + ms);
+        if (row.channelId) minutesByChannel.set(row.channelId, (minutesByChannel.get(row.channelId) ?? 0) + ms);
+        valid.push({
+            userId: row.userId,
+            userName: row.userName || row.userId,
+            channelId: row.channelId,
+            channelName: row.channelName || row.channelId || '—',
+            startedAt: new Date(row.startedAt).toISOString(),
+            endedAt: new Date(row.endedAt).toISOString(),
+            durationMinutes,
+            endReason: mapVoiceEndReason(row.nextEventKey),
+        });
+    }
+
+    const sessionCount = valid.length;
+    const totalMinutes = Math.round(totalMs / 60000);
+    const avgMinutes = sessionCount > 0 ? Math.round(totalMs / sessionCount / 60000) : 0;
+    const longestMinutes = Math.round(longestMs / 60000);
+
+    return {
+        sessions: valid.slice(0, maxSessions),
+        totalMinutes,
+        sessionCount,
+        avgMinutes,
+        longestMinutes,
+        minutesByUser: new Map([...minutesByUser.entries()].map(([id, ms]) => [id, Math.round(ms / 60000)])),
+        minutesByChannel: new Map([...minutesByChannel.entries()].map(([id, ms]) => [id, Math.round(ms / 60000)])),
+    };
+}
 
 const MAX_BUCKETS = 2000;
 
