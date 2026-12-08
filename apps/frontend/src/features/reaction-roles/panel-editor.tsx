@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { renderDiscordMarkdown } from '@/lib/discord-markdown';
+import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -120,12 +121,23 @@ export function PanelEditor({ panel, channels, roles, saving, publishing, deleti
     const [draft, setDraft] = useState<PanelDraft>(() => makeDraftFromPanel(panel, channels));
     const [isDirty, setIsDirty] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
+    const defaultChannelId = sendableChannels[0]?.id ?? '';
+
+    useUnsavedChangesGuard(isDirty, { title: t('common.discardChanges'), destructive: true });
 
     useEffect(() => {
         setDraft(makeDraftFromPanel(panel, channels));
         setIsDirty(false);
         setFormError(null);
-    }, [panel, channels]);
+        // Intentionally omit channels so background channel refetches never discard unsaved edits
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [panel?.id, panel?.updatedAt]);
+
+    useEffect(() => {
+        if (!panel && !draft.channelId && defaultChannelId) {
+            setDraft((prev) => (prev.channelId ? prev : { ...prev, channelId: defaultChannelId }));
+        }
+    }, [panel, draft.channelId, defaultChannelId]);
 
     const patchDraft = (patch: Partial<PanelDraft>) => {
         setDraft((prev) => ({ ...prev, ...patch }));

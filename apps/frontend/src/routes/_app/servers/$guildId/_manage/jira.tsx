@@ -32,7 +32,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/jira')({
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('jira-card')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(jiraSettingsQuery(params.guildId)),
+            context.queryClient.ensureQueryData(jiraSettingsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]);

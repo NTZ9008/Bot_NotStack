@@ -30,7 +30,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/grafana-ale
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('grafana-alert')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(grafanaQuery(params.guildId)),
+            context.queryClient.ensureQueryData(grafanaQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
         ]);
     },
@@ -130,11 +130,17 @@ function GrafanaSettingsCards({ settings }: { settings: GrafanaSettings }) {
     const [defaultChannel, setDefaultChannel] = useState(settings.defaultChannelId);
     const [rows, setRows] = useState(() => toRouteRows(settings));
     const webhookUrl = `${API_BASE || window.location.origin}${settings.webhookPath}`;
+    const routeSignature = JSON.stringify({ defaultChannelId: settings.defaultChannelId, labelChannels: settings.labelChannels });
     const reset = () => {
         setDefaultChannel(settings.defaultChannelId);
         setRows(toRouteRows(settings));
     };
-    useEffect(reset, [settings]);
+    useEffect(() => {
+        setDefaultChannel(settings.defaultChannelId);
+        setRows(toRouteRows(settings));
+        // Only sync when routing fields actually change — secret rotation must not discard unsaved edits
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [routeSignature]);
     const input = toGrafanaInput(defaultChannel, rows);
     const dirty = JSON.stringify(input) !== JSON.stringify(toGrafanaInput(settings.defaultChannelId, toRouteRows(settings)));
     useUnsavedChangesGuard(dirty, { title: tr('common.discardChanges'), destructive: true });

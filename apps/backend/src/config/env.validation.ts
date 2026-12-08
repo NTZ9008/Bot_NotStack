@@ -79,6 +79,8 @@ export const envSchema = z.object({
     // Dashboard login
     JWT_SECRET: optionalString,
     SESSION_SECRET: optionalString,
+    // กุญแจเข้ารหัสข้อมูลลับในฐานข้อมูลแยกจาก JWT_SECRET (Jira API token / Guild Gemini key) — รองรับการหมุนเวียน JWT_SECRET โดยไม่ทำข้อมูลเดิมพัง
+    DATA_ENCRYPTION_KEY: optionalString,
     // URL หน้า Dashboard (ใช้กัน CSRF และเป็นปลายทาง redirect หลัง login ด้วย Discord)
     DASHBOARD_URL: optionalString,
     // origin ของหน้าเว็บที่อยู่คนละ origin กับ API (คั่นด้วย ,) — ว่าง = หน้าเว็บกับ API อยู่ origin เดียวกัน

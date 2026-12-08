@@ -24,7 +24,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/reaction-ro
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('reaction-roles')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(reactionRolePanelsQuery(params.guildId)),
+            context.queryClient.ensureQueryData(reactionRolePanelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]);

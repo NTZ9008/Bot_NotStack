@@ -63,7 +63,8 @@ function LoginPage() {
                 replaceSession(queryClient, me);
                 await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
                 toast.success(tr('login.loggedIn'));
-                await navigate({ to: search.redirect?.startsWith('/') ? search.redirect : '/dashboard' });
+                const safeRedirect = search.redirect?.startsWith('/') && !search.redirect.startsWith('//') ? search.redirect : '/dashboard';
+                await navigate({ to: safeRedirect });
             } catch (err) {
                 toast.error(tr('login.loginFailed2'), { description: errorMessage(err) });
             }

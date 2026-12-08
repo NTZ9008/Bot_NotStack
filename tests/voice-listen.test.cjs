@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
 const { PcmMixer } = require('../apps/backend/dist/voice-listen/pcm-mixer');
 const { VoiceListenService } = require('../apps/backend/dist/voice-listen/voice-listen.service');
+const { VoiceListenController } = require('../apps/backend/dist/voice-listen/voice-listen.controller');
 
 const FRAME = 960; // 480 samples × 2 ไบต์
 
@@ -77,4 +79,135 @@ test('service clock sends mixed frames and a keepalive to listeners', () => {
     service.detach(session);
     assert.equal(closed, true);
     assert.throws(() => service.subscribe('1', { write() {}, close() {} }));
+});
+
+test('VoiceListenController delegates status/join/leave, does not emit 200 headers on 404 subscribe, and revalidates sessions', async (t) => {
+    const intervals = [];
+    t.mock.method(globalThis, 'setInterval', (fn) => {
+        const handle = { fn, cleared: false, unref() {} };
+        intervals.push(handle);
+        return handle;
+    });
+    t.mock.method(globalThis, 'clearInterval', (handle) => {
+        if (handle) handle.cleared = true;
+    });
+
+    let capturedSink = null;
+    let subscribeShouldThrow = false;
+    let unsubscribed = 0;
+    const voiceStub = {
+        status: (gid) => ({ guildId: gid, connected: true, channelId: 'c1', speakers: [], listeners: 1 }),
+        join: async (gid, cid) => ({ guildId: gid, connected: true, channelId: cid, speakers: [], listeners: 0 }),
+        leave: () => {},
+        subscribe(_gid, sink) {
+            if (subscribeShouldThrow) throw new Error('Not in voice channel');
+            capturedSink = sink;
+            return () => {
+                unsubscribed++;
+            };
+        },
+    };
+    let accessLevel = 'manage';
+    let sessionValid = true;
+    const controller = new VoiceListenController(
+        voiceStub,
+        { resolve: async () => accessLevel },
+        { validateSession: async () => (sessionValid ? { id: 10, role: 'USER', tokenVersion: 1 } : null) },
+    );
+
+    assert.equal(controller.status('g1').connected, true);
+    const joinAudit = {};
+    assert.equal((await controller.join('g1', { channelId: 'c2' }, joinAudit)).channelId, 'c2');
+    assert.equal(joinAudit.action, 'voice_listen.join');
+    const leaveAudit = {};
+    assert.deepEqual(controller.leave('g1', leaveAudit), { success: true });
+    assert.equal(leaveAudit.action, 'voice_listen.leave');
+
+    const makeReqRes = () => {
+        const req = Object.assign(new EventEmitter(), { authSessionId: 's1' });
+        const writes = [];
+        const res = Object.assign(new EventEmitter(), {
+            destroyed: false,
+            writableEnded: false,
+            writableLength: 0,
+            statusCode: 0,
+            headers: {},
+            status(c) {
+                this.statusCode = c;
+                return this;
+            },
+            setHeader(k, v) {
+                this.headers[k] = v;
+            },
+            flushHeaders() {},
+            write(buf) {
+                writes.push(buf);
+            },
+            end() {
+                this.writableEnded = true;
+            },
+            destroy() {
+                this.destroyed = true;
+            },
+        });
+        return { req, res, writes };
+    };
+
+    // Subscribe throwing before headers sent leaves res untouched and releases connection slot
+    subscribeShouldThrow = true;
+    const failRR = makeReqRes();
+    assert.throws(() => controller.stream('g1', { id: 10, tokenVersion: 1 }, failRR.req, failRR.res), /Not in voice channel/);
+    assert.equal(failRR.res.statusCode, 0);
+    assert.equal(failRR.res.writableEnded, false);
+    subscribeShouldThrow = false;
+
+    // Happy stream + writing frame + slow consumer check + access revocation
+    const okRR = makeReqRes();
+    controller.stream('g1', { id: 10, tokenVersion: 1 }, okRR.req, okRR.res);
+    assert.equal(okRR.res.statusCode, 200);
+    capturedSink.write(Buffer.from([1, 2, 3, 4]));
+    assert.equal(okRR.writes.length, 1);
+
+    // Recheck while valid keeps stream open
+    intervals.at(-1).fn();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(okRR.res.writableEnded, false);
+
+    // Recheck when access downgraded closes stream
+    accessLevel = 'view';
+    intervals.at(-1).fn();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(okRR.res.writableEnded, true);
+    assert.equal(unsubscribed, 1);
+
+    // Recheck when session invalidated closes stream
+    accessLevel = 'manage';
+    sessionValid = false;
+    const okRR2 = makeReqRes();
+    controller.stream('g1', { id: 10, tokenVersion: 1 }, okRR2.req, okRR2.res);
+    intervals.at(-1).fn();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(okRR2.res.writableEnded, true);
+
+    // Slow consumer destroys response
+    sessionValid = true;
+    const slowRR = makeReqRes();
+    controller.stream('g1', { id: 10, tokenVersion: 1 }, slowRR.req, slowRR.res);
+    slowRR.res.writableLength = 512 * 1024;
+    assert.throws(() => capturedSink.write(Buffer.from([0])), /slow consumer/);
+    assert.equal(slowRR.res.destroyed, true);
+    slowRR.req.emit('close');
+
+    // Enforces MAX_PER_USER = 3
+    const rr1 = makeReqRes();
+    const rr2 = makeReqRes();
+    const rr3 = makeReqRes();
+    const rr4 = makeReqRes();
+    controller.stream('g1', { id: 11, tokenVersion: 1 }, rr1.req, rr1.res);
+    controller.stream('g1', { id: 11, tokenVersion: 1 }, rr2.req, rr2.res);
+    controller.stream('g1', { id: 11, tokenVersion: 1 }, rr3.req, rr3.res);
+    assert.throws(() => controller.stream('g1', { id: 11, tokenVersion: 1 }, rr4.req, rr4.res));
+    rr1.req.emit('close');
+    rr2.req.emit('close');
+    rr3.req.emit('close');
 });

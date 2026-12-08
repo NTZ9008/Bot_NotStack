@@ -88,6 +88,7 @@ model RoomAccess {
 
   @@index([userId, roomId])
   @@index([guildId])
+  @@index([expireAt])
   @@map("room_access")
 }
 
@@ -169,6 +170,7 @@ model PrMessage {
 
   @@id([guildId, repoFullName, prNumber])
   @@index([guildId, repoFullName, headSha])
+  @@index([guildId, messageId])
   @@map("pr_messages")
 }
 
@@ -229,6 +231,7 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -377,6 +380,7 @@ model XpProgress {
   earned        Int      @default(0)
 
   @@id([guildId, userId, ruleId])
+  @@index([lastAttemptAt])
   @@map("xp_progress")
 }
 
@@ -618,6 +622,9 @@ model WebhookDelivery {
   @@unique([guildId, deliveryId])
   @@unique([guildId, digest])
   @@index([status, availableAt])
+  @@index([guildId, status])
+  @@index([status, completedAt])
+  @@index([status, createdAt])
   @@map("webhook_deliveries")
 }
 

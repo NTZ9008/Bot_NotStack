@@ -8,35 +8,49 @@ import crypto from 'node:crypto';
 const VERSION = 'v1';
 
 export class TokenCipher {
-    private readonly key: Buffer | null;
+    private readonly keys: Buffer[];
 
-    constructor(secret: string | undefined) {
-        this.key = secret && secret.length >= 32 ? crypto.createHash('sha256').update(`jira-api-token:${secret}`).digest() : null;
+    constructor(secret: string | undefined, ...fallbackSecrets: Array<string | undefined>) {
+        const seen = new Set<string>();
+        const derived: Buffer[] = [];
+        for (const candidate of [secret, ...fallbackSecrets]) {
+            if (!candidate || candidate.length < 32 || seen.has(candidate)) continue;
+            seen.add(candidate);
+            derived.push(crypto.createHash('sha256').update(`jira-api-token:${candidate}`).digest());
+        }
+        this.keys = derived;
     }
 
     get available(): boolean {
-        return this.key !== null;
+        return this.keys.length > 0;
     }
 
     encrypt(plain: string): string {
-        if (!this.key) throw new Error('ไม่มีกุญแจเข้ารหัส');
+        const primary = this.keys[0];
+        if (!primary) throw new Error('ไม่มีกุญแจเข้ารหัส');
         const iv = crypto.randomBytes(12);
-        const cipher = crypto.createCipheriv('aes-256-gcm', this.key, iv);
+        const cipher = crypto.createCipheriv('aes-256-gcm', primary, iv);
         const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
         return [VERSION, iv, cipher.getAuthTag(), data].map((part) => (typeof part === 'string' ? part : part.toString('base64url'))).join('.');
     }
 
-    // ถอดไม่ได้ (กุญแจเปลี่ยน / ข้อมูลเสีย) = null
+    // ถอดไม่ได้ (กุญแจเปลี่ยน / ข้อมูลเสีย) = null — ลองถอดด้วยกุญแจหลักก่อนแล้ว fallback กุญแจเดิมเพื่อรองรับการ rotate JWT_SECRET
     decrypt(stored: string): string | null {
-        if (!this.key || !stored) return null;
+        if (this.keys.length === 0 || !stored) return null;
         const [version, iv, tag, data] = stored.split('.');
         if (version !== VERSION || !iv || !tag || data === undefined) return null;
-        try {
-            const decipher = crypto.createDecipheriv('aes-256-gcm', this.key, Buffer.from(iv, 'base64url'));
-            decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-            return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
-        } catch {
-            return null;
+        const ivBuf = Buffer.from(iv, 'base64url');
+        const tagBuf = Buffer.from(tag, 'base64url');
+        const dataBuf = Buffer.from(data, 'base64url');
+        for (const key of this.keys) {
+            try {
+                const decipher = crypto.createDecipheriv('aes-256-gcm', key, ivBuf);
+                decipher.setAuthTag(tagBuf);
+                return Buffer.concat([decipher.update(dataBuf), decipher.final()]).toString('utf8');
+            } catch {
+                // try next fallback key
+            }
         }
+        return null;
     }
 }

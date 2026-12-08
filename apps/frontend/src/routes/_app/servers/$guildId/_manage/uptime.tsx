@@ -31,7 +31,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/uptime')({
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('uptime-monitor')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(uptimeOverviewQuery(params.guildId)),
+            context.queryClient.ensureQueryData(uptimeOverviewQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]);

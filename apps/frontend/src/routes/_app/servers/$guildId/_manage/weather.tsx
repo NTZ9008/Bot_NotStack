@@ -31,8 +31,8 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/weather')({
         Promise.all([
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
-            context.queryClient.ensureQueryData(weatherMetaQuery(params.guildId)),
-            context.queryClient.ensureQueryData(weatherSettingsQuery(params.guildId)),
+            context.queryClient.ensureQueryData(weatherMetaQuery(params.guildId)).catch(() => undefined),
+            context.queryClient.ensureQueryData(weatherSettingsQuery(params.guildId)).catch(() => undefined),
         ]),
     component: WeatherPage,
 });

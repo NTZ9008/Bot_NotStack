@@ -1,6 +1,8 @@
 import { trimChar } from '@notstack/shared';
 import { lookup } from 'node:dns/promises';
 import type { LookupAddress } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
 
 // ==========================================
@@ -161,7 +163,12 @@ function normalizeHost(hostname: string): string {
     return trimChar(stripIpv6Brackets(hostname), '.', 'end').toLowerCase();
 }
 
-export async function assertSafeExternalUrl(rawUrl: string, lookupImpl: DnsLookupAll = defaultLookup): Promise<URL> {
+export interface SafeExternalTarget {
+    url: URL;
+    addresses: LookupAddress[];
+}
+
+export async function resolveSafeExternalUrl(rawUrl: string, lookupImpl: DnsLookupAll = defaultLookup): Promise<SafeExternalTarget> {
     let parsed: URL;
     try {
         parsed = new URL(rawUrl);
@@ -187,7 +194,7 @@ export async function assertSafeExternalUrl(rawUrl: string, lookupImpl: DnsLooku
         if (isForbiddenIp(host)) {
             throw new SsrfBlockedError('ไม่อนุญาตให้ตรวจสอบ IP ภายในหรือเครือข่ายส่วนตัว');
         }
-        return parsed;
+        return { url: parsed, addresses: [{ address: host, family: hostIpKind as 4 | 6 }] };
     }
 
     let resolved: LookupAddress[];
@@ -206,7 +213,84 @@ export async function assertSafeExternalUrl(rawUrl: string, lookupImpl: DnsLooku
         }
     }
 
-    return parsed;
+    return { url: parsed, addresses: resolved };
+}
+
+export async function assertSafeExternalUrl(rawUrl: string, lookupImpl: DnsLookupAll = defaultLookup): Promise<URL> {
+    return (await resolveSafeExternalUrl(rawUrl, lookupImpl)).url;
+}
+
+export interface PinnedExternalResponse {
+    ok: boolean;
+    status: number;
+}
+
+/**
+ * Perform an HTTP/HTTPS request strictly pinned to the validated DNS addresses (preventing DNS rebinding TOCTOU).
+ * Never follows redirects automatically. Falls back to injected fetchImpl when provided (e.g. unit tests).
+ */
+export async function fetchSafeExternalUrl(
+    rawUrl: string,
+    init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; timeoutMs?: number },
+    opts?: { fetchImpl?: typeof fetch; lookupImpl?: DnsLookupAll },
+): Promise<PinnedExternalResponse> {
+    const timeoutMs = init.timeoutMs ?? 10_000;
+    const lookupImpl = opts?.lookupImpl ?? defaultLookup;
+    const safe = await resolveSafeExternalUrl(rawUrl, lookupImpl);
+
+    if (opts?.fetchImpl) {
+        const res = await opts.fetchImpl(safe.url.toString(), {
+            method: init.method ?? 'GET',
+            redirect: 'manual',
+            signal: AbortSignal.timeout(timeoutMs),
+            headers: init.headers,
+            ...(init.body !== undefined ? { body: init.body } : {}),
+        });
+        await res.body?.cancel().catch(() => undefined);
+        return { ok: res.ok, status: res.status };
+    }
+
+    const firstAddr = safe.addresses[0]!;
+    const pinnedLookup: NonNullable<http.RequestOptions['lookup']> = (_hostname, options, callback) => {
+        if (typeof options === 'object' && options !== null && options.all) {
+            (callback as (err: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void)(null, safe.addresses);
+            return;
+        }
+        (callback as (err: NodeJS.ErrnoException | null, address: string, family: number) => void)(null, firstAddr.address, firstAddr.family);
+    };
+
+    const transport = safe.url.protocol === 'https:' ? https : http;
+    const headers: Record<string, string> = { ...(init.headers ?? {}) };
+    const bodyBuf = init.body !== undefined ? Buffer.from(init.body, 'utf8') : undefined;
+    if (bodyBuf !== undefined && !('Content-Length' in headers) && !('content-length' in headers)) {
+        headers['Content-Length'] = String(bodyBuf.byteLength);
+    }
+
+    return new Promise<PinnedExternalResponse>((resolve, reject) => {
+        const req = transport.request(
+            safe.url,
+            {
+                method: init.method ?? 'GET',
+                headers,
+                lookup: pinnedLookup,
+                timeout: timeoutMs,
+            },
+            (res) => {
+                const status = res.statusCode ?? 0;
+                // Drain response body without buffering to keep sockets clean
+                res.resume();
+                resolve({ ok: status >= 200 && status < 300, status });
+            },
+        );
+        req.on('timeout', () => {
+            const err = new Error('The operation was aborted due to timeout');
+            err.name = 'TimeoutError';
+            req.destroy(err);
+        });
+        req.on('error', reject);
+        if (bodyBuf !== undefined) req.write(bodyBuf);
+        req.end();
+    });
 }
 
 export async function probeExternalUrl(
@@ -214,35 +298,21 @@ export async function probeExternalUrl(
     opts?: { timeoutMs?: number; fetchImpl?: typeof fetch; lookupImpl?: DnsLookupAll },
 ): Promise<ExternalProbeResult> {
     const timeoutMs = opts?.timeoutMs ?? 10_000;
-    const fetchImpl = opts?.fetchImpl ?? fetch;
-    const lookupImpl = opts?.lookupImpl ?? defaultLookup;
-
-    let safeUrl: URL;
-    try {
-        safeUrl = await assertSafeExternalUrl(rawUrl, lookupImpl);
-    } catch (err) {
-        return {
-            status: 'DOWN',
-            statusCode: null,
-            latencyMs: null,
-            error: err instanceof Error ? err.message : String(err),
-        };
-    }
-
     const startedAt = Date.now();
     try {
-        const res = await fetchImpl(safeUrl.toString(), {
-            method: 'GET',
-            redirect: 'manual',
-            signal: AbortSignal.timeout(timeoutMs),
-            headers: {
-                'User-Agent': 'NotStack-UptimeMonitor/1.0',
-                Accept: '*/*',
+        const res = await fetchSafeExternalUrl(
+            rawUrl,
+            {
+                method: 'GET',
+                timeoutMs,
+                headers: {
+                    'User-Agent': 'NotStack-UptimeMonitor/1.0',
+                    Accept: '*/*',
+                },
             },
-        });
+            { fetchImpl: opts?.fetchImpl, lookupImpl: opts?.lookupImpl },
+        );
         const latencyMs = Math.max(0, Date.now() - startedAt);
-        await res.body?.cancel().catch(() => undefined);
-
         const up = res.status >= 200 && res.status < 400;
         return {
             status: up ? 'UP' : 'DOWN',
@@ -251,6 +321,14 @@ export async function probeExternalUrl(
             error: up ? null : `HTTP ${res.status}`,
         };
     } catch (err) {
+        if (err instanceof SsrfBlockedError) {
+            return {
+                status: 'DOWN',
+                statusCode: null,
+                latencyMs: null,
+                error: err.message,
+            };
+        }
         const latencyMs = Math.max(0, Date.now() - startedAt);
         const msg = err instanceof Error && err.name === 'TimeoutError' ? `หมดเวลาเชื่อมต่อ (${Math.round(timeoutMs / 1000)} วินาที)` : err instanceof Error ? err.message : String(err);
         return {

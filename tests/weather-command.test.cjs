@@ -197,3 +197,58 @@ test('/weather has a 30-second per-user cooldown that does not block other users
     assert.equal(later.state.replies[0].embeds.length, 1);
     assert.equal(calls.fetch.length, 3);
 });
+
+test('WeatherReportTask schedules enabled guilds, handles retries, and aborts cleanly on shutdown', async () => {
+    const { WeatherReportTask } = require('../apps/backend/dist/weather/tasks/weather-report.task');
+    const runs = [];
+    let failCount = 0;
+    const settings = {
+        enabled: true,
+        channelId: '12345678901234567',
+        options: {
+            ...defaultWeatherOptions(),
+            schedule: { time: '07:30', days: [1, 2, 3, 4, 5] },
+        },
+    };
+    const weatherStub = {
+        async listEnabled() {
+            return [{ guildId: 'g1', settings }];
+        },
+        async getSettings() {
+            return settings;
+        },
+        async sendReport() {
+            if (failCount > 0) {
+                failCount--;
+                throw new Error('temporary network failure');
+            }
+            return { name: 'weather' };
+        },
+        async recordRun(gid, err) {
+            runs.push({ gid, err });
+        },
+    };
+
+    const task = new WeatherReportTask(weatherStub);
+    await task.onApplicationBootstrap();
+    assert.ok(task.nextRunAt('g1') instanceof Date);
+    assert.equal(task.nextRunAt('missing'), null);
+
+    // Successful run records null error
+    await task.run('g1');
+    assert.deepEqual(runs, [{ gid: 'g1', err: null }]);
+
+    // onGuildLeave cancels schedule only when guild is available
+    task.onGuildLeave({ id: 'g1', available: false });
+    assert.ok(task.nextRunAt('g1') instanceof Date);
+    task.onGuildLeave({ id: 'g1', available: true });
+    assert.equal(task.nextRunAt('g1'), null);
+
+    // Retry wait is aborted immediately on shutdown without hanging
+    failCount = 5;
+    const retryPromise = task.run('g1');
+    await new Promise((r) => setTimeout(r, 20));
+    task.onApplicationShutdown();
+    await retryPromise;
+    assert.equal(task.nextRunAt('g1'), null);
+});

@@ -1,3 +1,5 @@
+import { pm25LevelInfo } from '@notstack/shared';
+
 // ==========================================
 // 🔤 FORMAT — แปลงค่าจาก OpenWeatherMap เป็นข้อความภาษาไทย (ใช้ร่วมกันทั้ง embed และกราฟ)
 // เวลาทั้งหมดแสดงเป็นเวลาท้องถิ่นของ "สถานที่" (ใช้ offset จาก API) ไม่ใช่ timezone ของเซิร์ฟเวอร์
@@ -40,15 +42,18 @@ export const localDayNumber = (unix: number, offset: number): number => Math.flo
 const DIRECTIONS = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
 export const windDirection = (deg: number | null): string => (deg == null ? '' : DIRECTIONS[Math.round((((deg % 360) + 360) % 360) / 45) % 8]!);
 
-// เกณฑ์ PM2.5 ของกรมควบคุมมลพิษ (ประกาศปี 2566) หน่วย µg/m³
-const PM25_LEVELS = [
-    { max: 15, emoji: '🔵', label: 'ดีมาก' },
-    { max: 25, emoji: '🟢', label: 'ดี' },
-    { max: 37.5, emoji: '🟡', label: 'ปานกลาง' },
-    { max: 75, emoji: '🟠', label: 'เริ่มมีผลกระทบ' },
-    { max: Infinity, emoji: '🔴', label: 'มีผลกระทบต่อสุขภาพ' },
-];
-export const pm25Level = (value: number) => PM25_LEVELS.find((level) => value <= level.max)!;
+// เกณฑ์ PM2.5 ของกรมควบคุมมลพิษ (ประกาศปี 2566) หน่วย µg/m³ — ใช้เกณฑ์กลางจาก @notstack/shared
+const WEATHER_PM25_SHORT_LABELS: Record<string, string> = {
+    EXCELLENT: 'ดีมาก',
+    GOOD: 'ดี',
+    MODERATE: 'ปานกลาง',
+    UNHEALTHY_SENSITIVE: 'เริ่มมีผลกระทบ',
+    UNHEALTHY: 'มีผลกระทบต่อสุขภาพ',
+};
+export const pm25Level = (value: number) => {
+    const info = pm25LevelInfo(value);
+    return { max: info.max, emoji: info.emoji, label: WEATHER_PM25_SHORT_LABELS[info.key] ?? info.labelTh };
+};
 
 // 31.46 → "31.5" แต่ 31.0 → "31" (ไม่ต้องมี .0 ห้อยท้าย)
 export const round1 = (n: number): string => String(Math.round(n * 10) / 10);

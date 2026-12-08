@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { pm25LevelInfo, roundPm25, type Pm25MonitorSummary } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
-import { pm25ChartUrl, pm25DetailQuery } from '@/api/pm25';
+import { pm25ChartBlobQuery, pm25DetailQuery } from '@/api/pm25';
 import { MapPin, RefreshCw, Wind } from '@/components/icons';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useObjectUrl } from '@/hooks/use-object-url';
 import { dateLocale, useT } from '@/lib/i18n';
 import { Pm25LevelBadge } from './pm25-level-badge';
 
@@ -45,6 +46,14 @@ export function Pm25ChartCard({
         enabled: activeId !== null,
     });
 
+    const currentMonitor = data?.monitor ?? monitors.find((m) => m.id === activeId);
+    const chartCacheKey = `${previewKey}:${currentMonitor?.lastCheckedAt ?? ''}:${currentMonitor?.updatedAt ?? ''}`;
+    const previewQuery = useQuery({
+        ...pm25ChartBlobQuery(guildId, activeId ?? 0, chartCacheKey),
+        enabled: activeId !== null && tab === 'preview',
+    });
+    const previewUrl = useObjectUrl(previewQuery.data);
+
     const forecastData = useMemo(
         () =>
             (data?.forecast24h ?? []).map((pt) => ({
@@ -67,7 +76,6 @@ export function Pm25ChartCard({
 
     if (monitors.length === 0) return null;
 
-    const currentMonitor = data?.monitor ?? monitors.find((m) => m.id === activeId);
     const accentColor = pm25LevelInfo(currentMonitor?.lastPm25).color;
 
     const handleRefresh = () => {
@@ -134,7 +142,7 @@ export function Pm25ChartCard({
                         {isLoading ? (
                             <Skeleton className="h-64 w-full rounded-xl" />
                         ) : error ? (
-                            <ErrorState error={error} />
+                            <ErrorState error={error} onRetry={() => void refetch()} />
                         ) : forecastData.length === 0 ? (
                             <EmptyState>{t('pm25.noForecastData')}</EmptyState>
                         ) : (
@@ -176,7 +184,7 @@ export function Pm25ChartCard({
                         {isLoading ? (
                             <Skeleton className="h-64 w-full rounded-xl" />
                         ) : error ? (
-                            <ErrorState error={error} />
+                            <ErrorState error={error} onRetry={() => void refetch()} />
                         ) : historyData.length === 0 ? (
                             <EmptyState>{t('pm25.noHistoryData')}</EmptyState>
                         ) : (
@@ -207,16 +215,16 @@ export function Pm25ChartCard({
                     </TabsContent>
 
                     <TabsContent value="preview" className="pt-3">
-                        {activeId !== null && (
-                            <div className="overflow-hidden rounded-xl border bg-[#181A20]">
-                                <img
-                                    src={pm25ChartUrl(guildId, activeId, previewKey)}
-                                    alt={currentMonitor?.name ?? 'PM2.5 chart'}
-                                    className="h-auto w-full object-contain"
-                                    loading="lazy"
-                                />
-                            </div>
-                        )}
+                        {activeId !== null &&
+                            (previewQuery.isLoading ? (
+                                <Skeleton className="h-64 w-full rounded-xl" />
+                            ) : previewQuery.error ? (
+                                <ErrorState error={previewQuery.error} onRetry={() => void previewQuery.refetch()} />
+                            ) : previewUrl ? (
+                                <div className="overflow-hidden rounded-xl border bg-[#181A20]">
+                                    <img src={previewUrl} alt={currentMonitor?.name ?? 'PM2.5 chart'} className="h-auto w-full object-contain" />
+                                </div>
+                            ) : null)}
                     </TabsContent>
                 </Tabs>
 

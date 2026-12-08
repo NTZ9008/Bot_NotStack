@@ -128,19 +128,27 @@ const optionalWebhookSchema = z
     }, 'Webhook URL ต้องถูกต้องและขึ้นต้นด้วย http:// หรือ https://')
     .optional();
 
+const strictFiniteNumber = (min: number, max: number, minMsg: string, maxMsg = minMsg) =>
+    z.preprocess(
+        (val) => (val === '' || val === null || val === undefined || typeof val === 'boolean' ? Number.NaN : val),
+        z.coerce.number({ message: minMsg }).refine(Number.isFinite, minMsg).min(min, minMsg).max(max, maxMsg),
+    );
+
 const pm25BaseFields = {
     name: z.string().trim().min(1, 'กรุณากรอกชื่อพื้นที่').max(PM25_LIMITS.maxNameLength, 'ชื่อพื้นที่ยาวเกินกำหนด'),
     stationId: z
         .union([z.string().trim().max(PM25_LIMITS.maxStationIdLength), z.literal(''), z.null()])
         .transform((v) => (v ? v : null))
         .optional(),
-    lat: z.coerce.number().min(-90, 'ละติจูดไม่ถูกต้อง').max(90, 'ละติจูดไม่ถูกต้อง'),
-    lon: z.coerce.number().min(-180, 'ลองจิจูดไม่ถูกต้อง').max(180, 'ลองจิจูดไม่ถูกต้อง'),
+    lat: strictFiniteNumber(-90, 90, 'ละติจูดไม่ถูกต้อง'),
+    lon: strictFiniteNumber(-180, 180, 'ลองจิจูดไม่ถูกต้อง'),
     source: pm25SourceSchema,
-    threshold: z.coerce
-        .number()
-        .min(PM25_LIMITS.minThreshold, `เกณฑ์แจ้งเตือนต้องไม่ต่ำกว่า ${PM25_LIMITS.minThreshold} µg/m³`)
-        .max(PM25_LIMITS.maxThreshold, `เกณฑ์แจ้งเตือนต้องไม่เกิน ${PM25_LIMITS.maxThreshold} µg/m³`),
+    threshold: strictFiniteNumber(
+        PM25_LIMITS.minThreshold,
+        PM25_LIMITS.maxThreshold,
+        `เกณฑ์แจ้งเตือนต้องไม่ต่ำกว่า ${PM25_LIMITS.minThreshold} µg/m³`,
+        `เกณฑ์แจ้งเตือนต้องไม่เกิน ${PM25_LIMITS.maxThreshold} µg/m³`,
+    ),
     intervalMinutes: pm25IntervalSchema,
     channelId: z.string().trim().regex(SNOWFLAKE_RE, 'กรุณาเลือกห้องแจ้งเตือน'),
     mentionRoleId: z

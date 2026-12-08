@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
+import { RenderRateLimitGuard } from '../auth/guards/rate-limit.guard';
 import { Audit, AuditCtx, SkipAudit } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuditContext } from '../common/interfaces/app-request.interface';
@@ -44,6 +45,7 @@ export class CustomSummaryController {
     }
 
     @Post('pdf')
+    @UseGuards(RenderRateLimitGuard)
     @HttpCode(HttpStatus.OK)
     @Audit('custom_summary.export_pdf')
     async exportPdf(

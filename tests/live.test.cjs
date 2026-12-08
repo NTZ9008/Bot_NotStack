@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
 const { LiveService } = require('../apps/backend/dist/live/live.service');
+const { LiveController } = require('../apps/backend/dist/live/live.controller');
 const { scatterPoint, localePoint, DEFAULT_HUB } = require('../apps/backend/dist/live/live-geo.util');
 const { liveKindOf } = require('../packages/shared/dist/live');
 
@@ -119,4 +121,108 @@ test('event keys map to globe colours', () => {
     assert.equal(liveKindOf('memberJoin'), 'member');
     assert.equal(liveKindOf('prMerged'), 'pr');
     assert.equal(liveKindOf('channelCreate'), 'other');
+});
+
+test('LiveController streams SSE, validates sessions on recheck, enforces limits, and closes on shutdown', async (t) => {
+    const intervals = [];
+    t.mock.method(globalThis, 'setInterval', (fn, ms) => {
+        const handle = { fn, ms, cleared: false, unref() {} };
+        intervals.push(handle);
+        return handle;
+    });
+    t.mock.method(globalThis, 'clearInterval', (handle) => {
+        if (handle) handle.cleared = true;
+    });
+
+    const { live } = fixture();
+    const guildsSvc = {
+        async listForUser() {
+            return { guilds: [{ id: GUILD_A, access: 'manage' }, { id: GUILD_B, access: 'view' }] };
+        },
+    };
+    const accessSvc = {
+        async resolve(_user, guildId) {
+            return guildId === GUILD_A ? 'manage' : 'view';
+        },
+    };
+    let validSession = true;
+    const tokensSvc = {
+        async validateSession() {
+            return validSession ? { id: 1, role: 'USER', tokenVersion: 1 } : null;
+        },
+    };
+
+    const controller = new LiveController(live, guildsSvc, accessSvc, tokensSvc);
+    const makeReqRes = ({ destroyed = false, buffered = 0 } = {}) => {
+        const req = Object.assign(new EventEmitter(), { authSessionId: 'sess-1', socket: { destroyed } });
+        const writes = [];
+        const res = Object.assign(new EventEmitter(), {
+            destroyed,
+            writableEnded: false,
+            writableLength: buffered,
+            headers: {},
+            statusCode: 0,
+            status(code) {
+                this.statusCode = code;
+                return this;
+            },
+            setHeader(k, v) {
+                this.headers[k] = v;
+            },
+            flushHeaders() {},
+            write(chunk) {
+                writes.push(chunk);
+            },
+            end() {
+                this.writableEnded = true;
+            },
+            destroy() {
+                this.destroyed = true;
+            },
+        });
+        return { req, res, writes };
+    };
+
+    // Invalid snowflake rejected
+    await assert.rejects(() => controller.privateStream({ id: 1, role: 'USER', tokenVersion: 1 }, makeReqRes().req, makeReqRes().res, 'bad-id'));
+    // Forbidden guild rejected & releases slot
+    await assert.rejects(() => controller.privateStream({ id: 1, role: 'USER', tokenVersion: 1 }, makeReqRes().req, makeReqRes().res, GUILD_B));
+
+    // Pre-destroyed response cleans up immediately
+    const preClosed = makeReqRes({ destroyed: true });
+    await controller.privateStream({ id: 1, role: 'USER', tokenVersion: 1 }, preClosed.req, preClosed.res, GUILD_A);
+    assert.equal(live.subscriberCount, 0);
+
+    // Valid stream + session recheck succeeds then revokes when session invalidated
+    const stream1 = makeReqRes();
+    await controller.privateStream({ id: 1, role: 'USER', tokenVersion: 1 }, stream1.req, stream1.res);
+    assert.equal(stream1.res.statusCode, 200);
+    assert.equal(live.subscriberCount, 1);
+
+    // Trigger recheck while valid
+    const recheckInterval = intervals.filter((i) => i.ms === 5 * 60 * 1000).at(-1);
+    recheckInterval.fn();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(stream1.res.writableEnded, false);
+
+    // Trigger recheck when session revoked -> closes sink & response
+    validSession = false;
+    recheckInterval.fn();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(stream1.res.writableEnded, true);
+    assert.equal(live.subscriberCount, 0);
+
+    // Admin global stream + LiveService shutdown closes response cleanly (even if sink.close throws)
+    const adminStream = makeReqRes();
+    await controller.privateStream({ id: 2, role: 'ADMIN', tokenVersion: 1 }, adminStream.req, adminStream.res);
+    live.subscribe(null, {
+        send() {},
+        ping() {},
+        close() {
+            throw new Error('close boom');
+        },
+    });
+    live.onApplicationShutdown();
+    assert.equal(adminStream.res.writableEnded, true);
+    assert.equal(live.subscriberCount, 0);
 });

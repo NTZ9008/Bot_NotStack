@@ -456,19 +456,25 @@ export class CustomSummaryService {
             ? this.prisma.jiraTicket.findMany({
                   where: {
                       guildId,
-                      OR: [
-                          { createdAt: { gte: from, lte: cutoff } },
-                          { closedAt: { gte: from, lte: cutoff } },
+                      AND: [
+                          {
+                              OR: [
+                                  { createdAt: { gte: from, lte: cutoff } },
+                                  { closedAt: { gte: from, lte: cutoff } },
+                              ],
+                          },
+                          ...(request.userQuery
+                              ? [
+                                    {
+                                        OR: [
+                                            { userId: request.userQuery },
+                                            { userName: { contains: request.userQuery, mode: 'insensitive' as const } },
+                                        ],
+                                    },
+                                ]
+                              : []),
                       ],
                       ...(request.userId ? { userId: request.userId } : {}),
-                      ...(request.userQuery
-                          ? {
-                                OR: [
-                                    { userId: request.userQuery },
-                                    { userName: { contains: request.userQuery, mode: 'insensitive' } },
-                                ],
-                            }
-                          : {}),
                   },
                   orderBy: { createdAt: 'desc' },
               })

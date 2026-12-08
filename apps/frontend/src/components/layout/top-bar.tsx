@@ -102,13 +102,13 @@ export function TopBar() {
                         className="absolute inset-y-1 rounded-full bg-card shadow-sm ring-1 ring-border transition-[left,width,opacity] duration-300 ease-out motion-reduce:transition-none dark:bg-primary dark:ring-0"
                         style={{ left: pill?.left ?? 0, width: pill?.width ?? 0, opacity: pill ? 1 : 0 }}
                     />
-                    <a
-                        href="/"
+                    <Link
+                        to="/"
                         className="relative flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
                     >
                         <House className="hidden size-4 2xl:block" />
                         {t('app.home')}
-                    </a>
+                    </Link>
                     {links.map((link) => (
                         <Link
                             key={link.to}

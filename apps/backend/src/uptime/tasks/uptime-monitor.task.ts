@@ -31,31 +31,42 @@ export class UptimeMonitorTask {
         this.running = true;
         try {
             const now = new Date();
-            const due = await this.prisma.uptimeTarget.findMany({
-                where: { enabled: true, nextCheckAt: { lte: now } },
-                orderBy: [{ nextCheckAt: 'asc' }, { id: 'asc' }],
-                take: BATCH_LIMIT,
-            });
+            const installedGuildIds =
+                this.plugins && typeof this.plugins.getInstalledGuildIds === 'function'
+                    ? await this.plugins.getInstalledGuildIds('uptime-monitor')
+                    : null;
 
-            if (due.length > 0) {
-                const guildStatus = new Map<string, boolean>();
-                if (this.plugins) {
-                    const uniqueGuilds = [...new Set(due.map((t) => t.guildId))];
-                    await Promise.all(
-                        uniqueGuilds.map(async (guildId) => {
-                            guildStatus.set(guildId, await this.plugins!.isInstalled(guildId, 'uptime-monitor'));
-                        }),
-                    );
-                }
-
-                const eligible = this.plugins ? due.filter((t) => guildStatus.get(t.guildId) === true) : due;
-                await mapConcurrent(eligible, CHECK_CONCURRENCY, async (target) => {
-                    try {
-                        await this.uptime.executeCheck(target);
-                    } catch (err) {
-                        this.logger.error(`ตรวจสอบ Uptime #${target.id} (${target.guildId}) ผิดพลาด: ${err instanceof Error ? err.message : String(err)}`);
-                    }
+            if (installedGuildIds === null || installedGuildIds.length > 0) {
+                const due = await this.prisma.uptimeTarget.findMany({
+                    where: {
+                        enabled: true,
+                        nextCheckAt: { lte: now },
+                        ...(installedGuildIds ? { guildId: { in: installedGuildIds } } : {}),
+                    },
+                    orderBy: [{ nextCheckAt: 'asc' }, { id: 'asc' }],
+                    take: BATCH_LIMIT,
                 });
+
+                if (due.length > 0) {
+                    let eligible = due;
+                    if (this.plugins && !installedGuildIds) {
+                        const guildStatus = new Map<string, boolean>();
+                        const uniqueGuilds = [...new Set(due.map((t) => t.guildId))];
+                        await Promise.all(
+                            uniqueGuilds.map(async (guildId) => {
+                                guildStatus.set(guildId, await this.plugins!.isInstalled(guildId, 'uptime-monitor'));
+                            }),
+                        );
+                        eligible = due.filter((t) => guildStatus.get(t.guildId) === true);
+                    }
+                    await mapConcurrent(eligible, CHECK_CONCURRENCY, async (target) => {
+                        try {
+                            await this.uptime.executeCheck(target);
+                        } catch (err) {
+                            this.logger.error(`ตรวจสอบ Uptime #${target.id} (${target.guildId}) ผิดพลาด: ${err instanceof Error ? err.message : String(err)}`);
+                        }
+                    });
+                }
             }
 
             if (Date.now() - this.lastPrunedAt >= PRUNE_EVERY_MS) {

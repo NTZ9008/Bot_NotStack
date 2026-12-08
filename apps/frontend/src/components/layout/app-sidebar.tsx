@@ -81,7 +81,8 @@ export function AppSidebar() {
                 })),
         [router, isAdmin, guildId, access, installedPlugins],
     );
-    const prioritize = usePreloadTasks(tasks);
+    // Preload sidebar tabs strictly on intent (hover/focus/touch) rather than firing 15–24 background requests on mount
+    const prioritize = usePreloadTasks(tasks, { eager: false });
 
     const toggleGroup = (key: string, open: boolean) => {
         setCollapsedGroups((prev) => {

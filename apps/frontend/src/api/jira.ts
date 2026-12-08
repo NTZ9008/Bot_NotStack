@@ -19,7 +19,7 @@ import { guildKey } from './guilds';
 const g = (guildId: string, path: string) => `/guilds/${guildId}/jira${path}`;
 
 export const jiraSettingsQuery = (guildId: string) =>
-    queryOptions({ queryKey: [...guildKey(guildId), 'jira', 'settings'], queryFn: () => api<JiraSettings>(g(guildId, '/settings')) });
+    queryOptions({ queryKey: [...guildKey(guildId), 'jira', 'settings'], queryFn: ({ signal }) => api<JiraSettings>(g(guildId, '/settings'), { signal }) });
 
 export const jiraTicketsQuery = (guildId: string, page: number, status: 'all' | JiraTicketStatus, pageSize = 20) =>
     queryOptions({

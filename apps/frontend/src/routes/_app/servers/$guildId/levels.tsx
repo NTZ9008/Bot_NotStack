@@ -40,7 +40,9 @@ export const Route = createFileRoute('/_app/servers/$guildId/levels')({
         (typeof search.q === 'string' || typeof search.q === 'number') && String(search.q).trim() ? { q: String(search.q).trim().slice(0, 100) } : {},
     loaderDeps: ({ search }) => ({ q: search.q }),
     loader: ({ context, params, deps }) =>
-        context.queryClient.ensureQueryData(levelsQuery(params.guildId, { page: 1, pageSize: PAGE_SIZE, ...(deps.q ? { q: deps.q } : {}) })),
+        context.queryClient
+            .ensureQueryData(levelsQuery(params.guildId, { page: 1, pageSize: PAGE_SIZE, ...(deps.q ? { q: deps.q } : {}) }))
+            .catch(() => undefined),
     component: LevelsPage,
 });
 

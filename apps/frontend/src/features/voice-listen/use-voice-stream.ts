@@ -1,6 +1,6 @@
 import { VOICE_LISTEN_FRAME_BYTES, VOICE_LISTEN_SAMPLE_RATE } from '@notstack/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiUrl, refreshSession } from '@/lib/api';
+import { apiUrl, refreshSession, triggerUnauthorized } from '@/lib/api';
 import { sessionRequests } from '@/lib/session-state';
 
 export type VoiceStreamStatus = 'stopped' | 'connecting' | 'live' | 'reconnecting';
@@ -10,6 +10,21 @@ const JITTER_S = 0.1;
 const MAX_LAG_S = 1;
 const RETRY_MS = 2_000;
 
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
 // ==========================================
 // 🔊 VOICE STREAM — อ่านเสียง PCM ดิบจาก /voice-listen/stream ด้วย fetch แล้วต่อคิวเล่นด้วย Web Audio
 // ต้องเริ่มจากการกดปุ่ม (เบราว์เซอร์ไม่ให้เล่นเสียงเองก่อนผู้ใช้กด) — หลุดแล้วต่อใหม่เองจนกว่าจะกดหยุด
@@ -17,6 +32,7 @@ const RETRY_MS = 2_000;
 export function useVoiceStream(guildId: string) {
     const [status, setStatus] = useState<VoiceStreamStatus>('stopped');
     const [volume, setVolumeState] = useState(1);
+    const volumeRef = useRef(1);
     const stopRef = useRef<(() => void) | null>(null);
     const gainRef = useRef<GainNode | null>(null);
 
@@ -32,7 +48,7 @@ export function useVoiceStream(guildId: string) {
         const signal = AbortSignal.any([controller.signal, sessionRequests.capture()]);
         const ctx = new AudioContext({ sampleRate: VOICE_LISTEN_SAMPLE_RATE });
         const gain = ctx.createGain();
-        gain.gain.value = volume;
+        gain.gain.value = volumeRef.current;
         gain.connect(ctx.destination);
         gainRef.current = gain;
         stopRef.current = () => {
@@ -65,12 +81,19 @@ export function useVoiceStream(guildId: string) {
                 first = false;
                 try {
                     const res = await fetch(apiUrl(`/guilds/${guildId}/voice-listen/stream`), { credentials: 'include', signal });
-                    if (res.status === 401 && !refreshed && (await refreshSession())) {
-                        refreshed = true;
-                        continue;
+                    if (res.status === 401) {
+                        if (!refreshed && (await refreshSession(signal))) {
+                            refreshed = true;
+                            continue;
+                        }
+                        stopRef.current?.();
+                        stopRef.current = null;
+                        setStatus('stopped');
+                        if (!signal.aborted) triggerUnauthorized();
+                        return;
                     }
-                    // บอทไม่ได้อยู่ในห้องแล้ว — หยุดฟัง ไม่ต้องลองซ้ำ
-                    if (res.status === 404) {
+                    // บอทไม่ได้อยู่ในห้องแล้วหรือไม่มีสิทธิ์ — หยุดฟัง ไม่ต้องลองซ้ำ
+                    if (res.status === 404 || res.status === 403) {
                         stopRef.current?.();
                         stopRef.current = null;
                         setStatus('stopped');
@@ -94,12 +117,13 @@ export function useVoiceStream(guildId: string) {
                     // หลุด / บอทออกจากห้อง — รอแล้วลองใหม่
                 }
                 if (signal.aborted) break;
-                await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+                await sleepAbortable(RETRY_MS, signal);
             }
         })();
-    }, [guildId, volume]);
+    }, [guildId]);
 
     const setVolume = useCallback((value: number) => {
+        volumeRef.current = value;
         setVolumeState(value);
         if (gainRef.current) gainRef.current.gain.value = value;
     }, []);

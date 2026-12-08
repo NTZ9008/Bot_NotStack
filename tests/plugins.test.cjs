@@ -57,6 +57,7 @@ function createGuildPluginPrisma(initialRows = []) {
                 const result = [];
                 for (const row of rows.values()) {
                     if (where?.guildId && row.guildId !== where.guildId) continue;
+                    if (where?.pluginId && row.pluginId !== where.pluginId) continue;
                     if (where?.enabled !== undefined && row.enabled !== where.enabled) continue;
                     result.push({ ...row });
                 }
@@ -443,4 +444,7 @@ test('PluginsController delegates list/install/uninstall, records audit targetId
     const afterUninstall = await controller.uninstall(GUILD_A, 'ticket-system', auditUninstall);
     assert.equal(auditUninstall.targetId, 'ticket-system');
     assert.deepEqual(afterUninstall.installedIds, ['uptime-monitor']);
+
+    assert.deepEqual(await service.getInstalledGuildIds('uptime-monitor'), [GUILD_A]);
+    assert.deepEqual(await service.getInstalledGuildIds('ticket-system'), []);
 });

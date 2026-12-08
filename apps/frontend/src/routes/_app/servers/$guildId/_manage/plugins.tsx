@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 type StatusFilter = 'all' | 'installed' | 'not-installed';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/plugins')({
-    loader: ({ context, params }) => context.queryClient.ensureQueryData(guildPluginsQuery(params.guildId)),
+    loader: ({ context, params }) => context.queryClient.ensureQueryData(guildPluginsQuery(params.guildId)).catch(() => undefined),
     component: PluginsPage,
 });
 

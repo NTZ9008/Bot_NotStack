@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { pluginCopy } from '@/lib/plugin-ui';
 import { cn } from '@/lib/utils';
 import { ChannelMultiSelect } from './channel-multi-select';
@@ -235,9 +236,10 @@ export function FilterBuilder({
         },
     ];
 
+    const debouncedMemberSearch = useDebouncedValue(memberSearch.trim(), 300);
     const { data: foundMembers = [], isFetching: searchingMembers } = useQuery({
-        ...searchMembersQuery(guildId, memberSearch.trim()),
-        enabled: memberPopoverOpen && memberSearch.trim().length > 0,
+        ...searchMembersQuery(guildId, debouncedMemberSearch),
+        enabled: memberPopoverOpen && debouncedMemberSearch.length > 0,
     });
 
     const toggleModule = (mod: CustomSummaryModule) => {

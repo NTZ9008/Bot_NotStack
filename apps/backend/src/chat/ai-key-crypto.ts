@@ -22,6 +22,18 @@ export function decryptGeminiKey(value: string, secret: string): string {
     return Buffer.concat([decipher.update(Buffer.from(encrypted, 'base64url')), decipher.final()]).toString('utf8');
 }
 
+export function tryDecryptGeminiKey(value: string, secrets: readonly string[]): string | null {
+    for (const secret of secrets) {
+        if (!secret) continue;
+        try {
+            return decryptGeminiKey(value, secret);
+        } catch {
+            // Try next fallback secret
+        }
+    }
+    return null;
+}
+
 export function maskGeminiKey(value: string): string {
     return value.length < 10 ? `${value.slice(0, 2)}...` : `${value.slice(0, 6)}...${value.slice(-4)}`;
 }

@@ -95,7 +95,11 @@ export class JiraService implements OnApplicationShutdown {
         private readonly jira: JiraClient,
         config: ConfigService<Env, true>,
     ) {
-        this.cipher = new TokenCipher(config.get('JWT_SECRET', { infer: true }) ?? config.get('SESSION_SECRET', { infer: true }));
+        this.cipher = new TokenCipher(
+            config.get('DATA_ENCRYPTION_KEY', { infer: true }),
+            config.get('JWT_SECRET', { infer: true }),
+            config.get('SESSION_SECRET', { infer: true }),
+        );
     }
 
     // ---------- การตั้งค่า ----------

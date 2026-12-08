@@ -444,24 +444,49 @@ export class NewsService {
         if (current.status === 'SENT') {
             throw badRequest('ประกาศนี้ถูกส่งเข้า Discord ไปแล้ว');
         }
+        if (current.status === 'SENDING') {
+            throw badRequest('ประกาศนี้กำลังถูกส่งอยู่ กรุณารอสักครู่');
+        }
 
-        const channelId = await this.resolveChannelId(guildId, current.channelId);
-        const sentAt = new Date();
-        const { messageId, warning } = await this.deliverToDiscord(guildId, channelId, current, sentAt);
-
-        const updated = await this.prisma.newsPost.update({
-            where: { id: current.id },
-            data: {
-                status: 'SENT',
-                channelId,
-                messageId,
-                sentAt,
-                scheduledAt: null,
-                lastError: null,
-            },
+        // จองรายการแบบ atomic เพื่อกันชนกับ ScheduledNewsTask
+        const claimed = await this.prisma.newsPost.updateMany({
+            where: { id: current.id, status: current.status },
+            data: { status: 'SENDING' },
         });
+        if (claimed.count === 0) {
+            throw badRequest('ประกาศนี้กำลังถูกส่งหรือถูกส่งไปแล้ว');
+        }
 
-        return { post: this.toPostDto(updated), warning };
+        try {
+            const channelId = await this.resolveChannelId(guildId, current.channelId);
+            const sentAt = new Date();
+            const { messageId, warning } = await this.deliverToDiscord(guildId, channelId, current, sentAt);
+
+            const updated = await this.prisma.newsPost.update({
+                where: { id: current.id },
+                data: {
+                    status: 'SENT',
+                    channelId,
+                    messageId,
+                    sentAt,
+                    scheduledAt: null,
+                    lastError: null,
+                },
+            });
+
+            return { post: this.toPostDto(updated), warning };
+        } catch (err) {
+            await this.prisma.newsPost
+                .update({
+                    where: { id: current.id },
+                    data: {
+                        status: current.status === 'DRAFT' ? 'DRAFT' : 'FAILED',
+                        lastError: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+                    },
+                })
+                .catch(() => undefined);
+            throw err;
+        }
     }
 
     async removePost(guildId: string, id: number, deleteDiscordMessage = false): Promise<{ discordDeleted: boolean }> {

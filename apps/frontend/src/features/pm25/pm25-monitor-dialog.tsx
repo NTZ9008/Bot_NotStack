@@ -57,6 +57,7 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
     const [searchQuery, setSearchQuery] = useState('');
     const debouncedQuery = useDebouncedValue(searchQuery, 300);
     const [searchResults, setSearchResults] = useState<Pm25LocationMatch[]>([]);
+    const [searchError, setSearchError] = useState(false);
     const [searching, setSearching] = useState(false);
 
     const [name, setName] = useState('');
@@ -72,10 +73,13 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
     const [enabled, setEnabled] = useState(true);
     const [formError, setFormError] = useState<string | null>(null);
 
+    const defaultChannelId = sendableChannels[0]?.id ?? '';
+
     useEffect(() => {
         if (!open) return;
         setSearchQuery('');
         setSearchResults([]);
+        setSearchError(false);
         if (monitor) {
             setName(monitor.name);
             setStationId(monitor.stationId);
@@ -96,36 +100,48 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
             setSource('auto');
             setThreshold('37.5');
             setIntervalMinutes(30);
-            setChannelId(channels.find((ch) => ch.sendable)?.id ?? '');
+            setChannelId(defaultChannelId);
             setMentionRoleId('');
             setWebhookUrl('');
             setEnabled(true);
         }
         setFormError(null);
-    }, [open, monitor, preset, channels]);
+        // Intentionally omit defaultChannelId so background channel refetches never wipe in-progress edits
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, monitor, preset]);
+
+    useEffect(() => {
+        if (!open || monitor || channelId || !defaultChannelId) return;
+        setChannelId(defaultChannelId);
+    }, [open, monitor, channelId, defaultChannelId]);
 
     useEffect(() => {
         if (!open) return;
         const q = debouncedQuery.trim();
         if (q.length < 2) {
             setSearchResults([]);
+            setSearchError(false);
             setSearching(false);
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         setSearching(true);
-        searchPm25Locations(guildId, q)
+        setSearchError(false);
+        searchPm25Locations(guildId, q, controller.signal)
             .then((rows) => {
-                if (!cancelled) setSearchResults(rows);
+                if (!controller.signal.aborted) setSearchResults(rows);
             })
             .catch(() => {
-                if (!cancelled) setSearchResults([]);
+                if (!controller.signal.aborted) {
+                    setSearchResults([]);
+                    setSearchError(true);
+                }
             })
             .finally(() => {
-                if (!cancelled) setSearching(false);
+                if (!controller.signal.aborted) setSearching(false);
             });
         return () => {
-            cancelled = true;
+            controller.abort();
         };
     }, [guildId, open, debouncedQuery]);
 
@@ -145,10 +161,10 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
         const parsed = pm25MonitorInputSchema.safeParse({
             name,
             stationId,
-            lat: Number(lat),
-            lon: Number(lon),
+            lat: lat.trim(),
+            lon: lon.trim(),
             source,
-            threshold: Number(threshold),
+            threshold: threshold.trim(),
             intervalMinutes,
             channelId,
             mentionRoleId: mentionRoleId || null,
@@ -196,7 +212,8 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
                                 {t('pm25.searching')}
                             </div>
                         )}
-                        {!searching && debouncedQuery.trim().length >= 2 && searchResults.length === 0 && (
+                        {!searching && searchError && <p className="mt-2 text-xs text-destructive">{t('pm25.searchError')}</p>}
+                        {!searching && !searchError && debouncedQuery.trim().length >= 2 && searchResults.length === 0 && (
                             <p className="mt-2 text-xs text-muted-foreground">{t('pm25.noSearchResults')}</p>
                         )}
                         {searchResults.length > 0 && (
@@ -256,7 +273,7 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Latitude" htmlFor="pm25-lat">
+                        <Field label={t('pm25.latitude')} htmlFor="pm25-lat">
                             <Input
                                 id="pm25-lat"
                                 type="number"
@@ -269,7 +286,7 @@ export function Pm25MonitorDialog({ guildId, open, onOpenChange, monitor, preset
                                 disabled={busy}
                             />
                         </Field>
-                        <Field label="Longitude" htmlFor="pm25-lon">
+                        <Field label={t('pm25.longitude')} htmlFor="pm25-lon">
                             <Input
                                 id="pm25-lon"
                                 type="number"

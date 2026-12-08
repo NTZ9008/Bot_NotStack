@@ -97,7 +97,7 @@ function NewsWorkspace({ guildId, guildName }: { guildId: string; guildName: str
     const isEditingSent = editingPost?.status === 'SENT';
     const isBusy = send.isPending || sendExisting.isPending || createDraftOrSchedule.isPending || update.isPending;
 
-    useUnsavedChangesGuard(hasNewsFormContent(form) && !editingPost, {
+    useUnsavedChangesGuard(hasNewsFormContent(form) && !isEditingSent, {
         title: tr('news.discardTheUnsentAnnouncement'),
         description: tr('news.theAnnouncementForHasntBeenSent', { 0: guildName }),
         confirmText: tr('news.discardMessage'),

@@ -28,7 +28,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/pr-bot')({
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('github-pr')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(prBotQuery(params.guildId)),
+            context.queryClient.ensureQueryData(prBotQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
         ]);
     },

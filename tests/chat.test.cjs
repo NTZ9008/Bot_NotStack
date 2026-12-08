@@ -393,4 +393,89 @@ test('health check reports 503 when the database is unreachable', async () => {
     const down = await new HealthController({ $queryRaw: () => Promise.reject(Error('down')) }, { ready: null }).check(downRes);
     assert.equal(downRes.code, 503);
     assert.deepEqual([down.database, down.discord], [false, false]);
+
+    // $transaction path sets statement_timeout and coalesces concurrent probes
+    let txCalls = 0;
+    const txPrisma = {
+        async $transaction(fn) {
+            txCalls++;
+            await new Promise((r) => setTimeout(r, 15));
+            return fn({ $executeRaw: async () => 0, $queryRaw: async () => [{ '?column?': 1 }] });
+        },
+    };
+    const healthTx = new HealthController(txPrisma, { ready: {} });
+    const [r1, r2] = [res(), res()];
+    const [h1, h2] = await Promise.all([healthTx.check(r1), healthTx.check(r2)]);
+    assert.equal(txCalls, 1);
+    assert.equal(h1.status, 'ok');
+    assert.equal(h2.status, 'ok');
+});
+
+test('AI key crypto supports key rotation fallback and GeminiService validates config/masking/testConfiguredKey', async () => {
+    const { encryptGeminiKey, tryDecryptGeminiKey } = require('../apps/backend/dist/chat/ai-key-crypto');
+    const oldSecret = 'old-jwt-secret-with-at-least-32-characters';
+    const newSecret = 'new-data-encryption-key-with-32-characters';
+    const cipher = encryptGeminiKey('AIzaSyTestKey1234567890', oldSecret);
+
+    assert.equal(tryDecryptGeminiKey(cipher, ['', newSecret, oldSecret]), 'AIzaSyTestKey1234567890');
+    assert.equal(tryDecryptGeminiKey(cipher, [newSecret]), null);
+    assert.equal(tryDecryptGeminiKey('corrupt', [newSecret]), null);
+
+    // GeminiService without encryption secret rejects saving API key
+    const noSecretGemini = new GeminiService(
+        config({ GEMINI_DAILY_LIMIT: 100 }),
+        { guildAiConfig: { findUnique: async () => null } },
+        { isHome: () => false },
+    );
+    await assert.rejects(() => noSecretGemini.saveConfig('g1', { apiKey: 'AIzaTest' }), /AI_KEY_ENCRYPTION_SECRET/);
+    assert.equal(noSecretGemini.maskKey(cipher), null);
+    await assert.rejects(() => noSecretGemini.testConfiguredKey('g1'), /ไม่พบ API Key/);
+
+    // GeminiService with rotated DATA_ENCRYPTION_KEY still decrypts & masks legacy JWT_SECRET keys
+    const rotatedGemini = new GeminiService(
+        config({ GEMINI_DAILY_LIMIT: 100, DATA_ENCRYPTION_KEY: newSecret, JWT_SECRET: oldSecret, GEMINI_API_KEY: 'AIzaFallback123456' }),
+        { guildAiConfig: { findUnique: async () => ({ guildId: 'g1', aiEnabled: true, geminiApiKeyEncrypted: cipher }) } },
+        { isHome: (id) => id === 'home' },
+    );
+    assert.equal(rotatedGemini.maskKey(cipher), 'AIzaSy...7890');
+    assert.equal(rotatedGemini.maskKey('not-valid-cipher'), null);
+    let testedKey = null;
+    rotatedGemini.testKey = async (k) => {
+        testedKey = k;
+    };
+    await rotatedGemini.testConfiguredKey('g1');
+    assert.equal(testedKey, 'AIzaSyTestKey1234567890');
+
+    // Home fallback key path in testConfiguredKey
+    const homeFallbackGemini = new GeminiService(
+        config({ AI_DAILY_LIMIT: 100, GEMINI_KEY: 'AIzaHomeFallback9999' }),
+        { guildAiConfig: { findUnique: async () => null } },
+        { isHome: (id) => id === 'home' },
+    );
+    homeFallbackGemini.testKey = async (k) => {
+        testedKey = k;
+    };
+    await homeFallbackGemini.testConfiguredKey('home');
+    assert.equal(testedKey, 'AIzaHomeFallback9999');
+
+    // AiSettingsController.test records audit metadata and catches test errors cleanly
+    const { AiSettingsController } = require('../apps/backend/dist/chat/ai-settings.controller');
+    const aiCtrl = new AiSettingsController(
+        {
+            getConfig: async () => ({ guildId: 'g1', geminiApiKeyEncrypted: cipher }),
+            testConfiguredKey: async () => {},
+            testKey: async (k) => {
+                if (k === 'bad') throw new Error('invalid key');
+            },
+            hasFallbackKey: () => false,
+        },
+        { aiModelUsage: { findMany: async () => [] } },
+        { isHome: () => false },
+    );
+    const savedAudit = {};
+    assert.deepEqual(await aiCtrl.test('g1', {}, savedAudit), { ok: true, message: 'Gemini API Key ใช้งานได้' });
+    assert.equal(savedAudit.extra.keySource, 'saved');
+    const badAudit = {};
+    assert.equal((await aiCtrl.test('g1', { apiKey: 'bad' }, badAudit)).ok, false);
+    assert.equal(badAudit.extra.testSucceeded, false);
 });

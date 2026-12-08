@@ -47,6 +47,7 @@ const PERMISSION_LABELS: [bigint, string][] = [
 @Injectable()
 export class TicketsService {
     private readonly logger = new Logger('Tickets');
+    private readonly closingTickets = new Map<number, Promise<TicketItemDto>>();
 
     constructor(
         private readonly prisma: PrismaService,
@@ -428,6 +429,17 @@ export class TicketsService {
     }
 
     async closeTicket(guildId: string, ticketId: number, closedById: string, reason: string): Promise<TicketItemDto> {
+        const inFlight = this.closingTickets.get(ticketId);
+        if (inFlight) return inFlight;
+
+        const job = this.runCloseTicket(guildId, ticketId, closedById, reason).finally(() => {
+            if (this.closingTickets.get(ticketId) === job) this.closingTickets.delete(ticketId);
+        });
+        this.closingTickets.set(ticketId, job);
+        return job;
+    }
+
+    private async runCloseTicket(guildId: string, ticketId: number, closedById: string, reason: string): Promise<TicketItemDto> {
         const ticket = await this.findTicket(guildId, ticketId);
         if (!ticket) throw notFound('ไม่พบ Ticket นี้');
         if (ticket.status === 'CLOSED') {

@@ -8,6 +8,7 @@ import { NewsService } from '../news.service';
 const TICK_MS = 15_000;
 const BATCH_LIMIT = 50;
 const SEND_CONCURRENCY = 5;
+const STALE_SENDING_MS = 5 * 60 * 1000;
 
 // ==========================================
 // ⏱️ WORKER — ตรวจประกาศที่ตั้งเวลาส่งไว้ทุก 15 วินาที
@@ -31,6 +32,16 @@ export class ScheduledNewsTask {
         this.running = true;
         try {
             const now = new Date();
+            // กู้คืนรายการที่ค้างสถานะ SENDING เกิน 5 นาที (เช่นโปรเซสถูก restart กลางทาง)
+            if (typeof this.prisma.newsPost.updateMany === 'function') {
+                const staleBefore = new Date(now.getTime() - STALE_SENDING_MS);
+                await this.prisma.newsPost
+                    .updateMany({
+                        where: { status: 'SENDING', updatedAt: { lt: staleBefore } },
+                        data: { status: 'FAILED', lastError: 'การส่งประกาศหยุดกลางคัน กรุณากดส่งใหม่อีกครั้ง' },
+                    })
+                    .catch(() => undefined);
+            }
             const due = await this.prisma.newsPost.findMany({
                 where: { status: 'SCHEDULED', scheduledAt: { lte: now } },
                 orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],

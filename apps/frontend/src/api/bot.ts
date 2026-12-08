@@ -10,7 +10,6 @@ import type {
     LogEventSetting,
     LogOptions,
     LogSettingsResponse,
-    NewsInput,
     PrBotSecretResponse,
     PrBotSettings,
     PrBotStats,
@@ -57,11 +56,6 @@ export const logFileQuery = (name: string) =>
         queryFn: () => api<string>(`/logs/${encodeURIComponent(name)}`, { responseType: 'text' }),
         enabled: Boolean(name),
     });
-
-// ==========================================
-// 📰 News
-// ==========================================
-export const sendNews = (guildId: string, input: NewsInput) => api<SuccessResponse>(g(guildId, '/news'), { body: input });
 
 // ==========================================
 // 🎫 Room Access

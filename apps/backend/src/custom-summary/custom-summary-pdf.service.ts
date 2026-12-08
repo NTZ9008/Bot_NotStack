@@ -315,9 +315,10 @@ async function ensureBrowserExecutable(): Promise<string> {
     if (existing) return existing;
 
     const skipAutoDownload = ['1', 'true', 'yes'].includes((process.env.SKIP_AUTO_BROWSER_DOWNLOAD ?? '').trim().toLowerCase());
-    if (skipAutoDownload) {
+    const allowInProd = ['1', 'true', 'yes'].includes((process.env.ALLOW_AUTO_BROWSER_DOWNLOAD ?? '').trim().toLowerCase());
+    if (skipAutoDownload || (process.env.NODE_ENV === 'production' && !allowInProd)) {
         throw new Error(
-            'ไม่พบเบราว์เซอร์ Chromium/Chrome/Edge สำหรับสร้างไฟล์ PDF กรุณากำหนดตัวแปร PUPPETEER_EXECUTABLE_PATH',
+            'ไม่พบเบราว์เซอร์ Chromium/Chrome/Edge สำหรับสร้างไฟล์ PDF กรุณาติดตั้ง Chromium บนเครื่องหรือกำหนดตัวแปร PUPPETEER_EXECUTABLE_PATH',
         );
     }
 
@@ -1590,6 +1591,30 @@ code {
 </html>`;
 }
 
+const MAX_CONCURRENT_PDF_RENDERS = 2;
+const MAX_QUEUED_PDF_RENDERS = 8;
+let activePdfRenders = 0;
+const pdfRenderQueue: Array<() => void> = [];
+
+async function withPdfSlot<T>(task: () => Promise<T>): Promise<T> {
+    if (activePdfRenders >= MAX_CONCURRENT_PDF_RENDERS) {
+        if (pdfRenderQueue.length >= MAX_QUEUED_PDF_RENDERS) {
+            throw new Error('ระบบกำลังสร้างไฟล์ PDF จำนวนมาก กรุณารอสักครู่แล้วลองใหม่อีกครั้ง');
+        }
+        await new Promise<void>((resolve) => {
+            pdfRenderQueue.push(resolve);
+        });
+    }
+    activePdfRenders++;
+    try {
+        return await task();
+    } finally {
+        activePdfRenders--;
+        const next = pdfRenderQueue.shift();
+        if (next) next();
+    }
+}
+
 /**
  * สร้างไฟล์ PDF รายงานธุรกิจภาษาไทยขนาด A4 ด้วย headless Chromium (page.pdf)
  * พร้อมฝังฟอนต์ Sarabun และจัดวางข้อความภาษาไทยอย่างสมบูรณ์เพื่อให้สระ/วรรณยุกต์ไม่ตกหล่นเวลาเลือกหรือคัดลอกข้อความ
@@ -1598,25 +1623,39 @@ export async function renderCustomSummaryPdf(
     summary: CustomSummaryResponse,
     opts: RenderCustomSummaryPdfOptions,
 ): Promise<Buffer> {
-    const printedAt = opts.printedAt ?? new Date();
-    const html = buildReportHtml(summary, opts, printedAt);
-    const browser = await getPdfBrowser();
-    const page = await browser.newPage();
+    return withPdfSlot(async () => {
+        const printedAt = opts.printedAt ?? new Date();
+        const html = buildReportHtml(summary, opts, printedAt);
+        const browser = await getPdfBrowser();
+        const page = await browser.newPage();
 
-    try {
-        await page.setContent(html, { waitUntil: 'load', timeout: 30_000 });
-        await page.evaluate('document.fonts.ready');
+        try {
+            // Defense-in-depth: disable untrusted page JS and block all non-data: network/file requests
+            await page.setJavaScriptEnabled(false);
+            await page.setRequestInterception(true);
+            page.on('request', (req) => {
+                const url = req.url();
+                if (url === 'about:blank' || url.startsWith('data:')) {
+                    void req.continue();
+                } else {
+                    void req.abort('blockedbyclient');
+                }
+            });
 
-        const pdfBytes = await page.pdf({
-            format: 'A4',
-            preferCSSPageSize: true,
-            printBackground: true,
-        });
+            await page.setContent(html, { waitUntil: 'load', timeout: 30_000 });
+            await page.evaluate('document.fonts.ready');
 
-        return Buffer.from(pdfBytes);
-    } finally {
-        await page.close().catch(() => undefined);
-    }
+            const pdfBytes = await page.pdf({
+                format: 'A4',
+                preferCSSPageSize: true,
+                printBackground: true,
+            });
+
+            return Buffer.from(pdfBytes);
+        } finally {
+            await page.close().catch(() => undefined);
+        }
+    });
 }
 
 @Injectable()

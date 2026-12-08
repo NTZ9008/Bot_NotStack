@@ -17,19 +17,25 @@ import {
     type Pm25StationsResponse,
     type UpdatePm25MonitorInput,
 } from '@notstack/shared';
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { badRequest, notFound } from '../common/exceptions/api.exception';
-import { assertSafeExternalUrl, SsrfBlockedError, type DnsLookupAll } from '../common/utils/ssrf-guard';
+import { ResultCache } from '../common/utils/result-cache';
+import { assertSafeExternalUrl, fetchSafeExternalUrl, SsrfBlockedError, type DnsLookupAll } from '../common/utils/ssrf-guard';
 import { DiscordService } from '../discord/discord.service';
 import type { Pm25Monitor, Pm25UserSubscription } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Air4ThaiClient } from './clients/air4thai.client';
 import { OpenMeteoAirClient } from './clients/openmeteo-air.client';
-import { renderPm25ForecastChart } from './report/pm25-chart.renderer';
+import { renderPm25ForecastChartAsync } from './report/pm25-chart.renderer';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const WEBHOOK_TIMEOUT_MS = 8_000;
+const CHART_CACHE_TTL_MS = 2 * 60 * 1000;
 const BANGKOK_FALLBACK = { name: 'กรุงเทพมหานคร', lat: 13.7563, lon: 100.5018 };
+const USER_AGENT = 'Bot_NotStack/5.0 (PM2.5 Webhook)';
+const DISCORD_DM_PERMANENT_ERROR_CODES = new Set([50007, 10013]);
+
+const truncate = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
 interface LogAggregate {
     count: number;
@@ -91,7 +97,9 @@ export function parsePm25SubCustomId(customId: string): { lat: number; lon: numb
 @Injectable()
 export class Pm25Service {
     private readonly logger = new Logger('PM25');
-    fetchImpl: typeof fetch = (...args) => fetch(...args);
+    private readonly activeChecks = new Map<number, Promise<Pm25MonitorSummary>>();
+    private readonly chartCache = new ResultCache<Buffer>(CHART_CACHE_TTL_MS, 64, 16 * 1024 * 1024, (buf) => buf.byteLength);
+    fetchImpl?: typeof fetch;
     lookupImpl?: DnsLookupAll;
 
     constructor(
@@ -115,8 +123,21 @@ export class Pm25Service {
     private async assertValidAlertChannel(guildId: string, channelId: string): Promise<void> {
         if (!this.discord.ready) return;
         const channel = await this.discord.fetchGuildChannel(guildId, channelId);
-        if (!channel?.isSendable()) {
+        if (!channel?.isSendable() || (typeof channel.isVoiceBased === 'function' && channel.isVoiceBased())) {
             throw badRequest('ไม่พบห้องแจ้งเตือนนี้ในเซิร์ฟเวอร์ หรือบอทไม่สามารถส่งข้อความในห้องนี้ได้');
+        }
+        if ('guild' in channel && 'permissionsFor' in channel && typeof channel.permissionsFor === 'function') {
+            const me = channel.guild?.members?.me;
+            const perms = me ? channel.permissionsFor(me) : null;
+            if (
+                perms &&
+                (!perms.has(PermissionFlagsBits.ViewChannel) ||
+                    !perms.has(PermissionFlagsBits.SendMessages) ||
+                    !perms.has(PermissionFlagsBits.EmbedLinks) ||
+                    !perms.has(PermissionFlagsBits.AttachFiles))
+            ) {
+                throw badRequest('บอทไม่มีสิทธิ์ส่งข้อความ/Embed/ไฟล์รูปในห้องแจ้งเตือนนี้');
+            }
         }
     }
 
@@ -271,15 +292,16 @@ export class Pm25Service {
         const monitor = await this.requireMonitor(guildId, id);
         const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
 
-        const [logs, openMeteoData, nearbyStations] = await Promise.all([
+        const [logsDesc, openMeteoData, nearbyStations] = await Promise.all([
             this.prisma.pm25ReadingLog.findMany({
                 where: { monitorId: monitor.id, checkedAt: { gte: since } },
-                orderBy: { checkedAt: 'asc' },
+                orderBy: { checkedAt: 'desc' },
                 take: 500,
             }),
             this.openMeteo.fetchAirQuality(monitor.lat, monitor.lon, 24),
             this.air4thai.findNearest(monitor.lat, monitor.lon, 80, 5),
         ]);
+        const logs = [...logsDesc].reverse();
 
         const agg = this.aggregate24h(logs).get(monitor.id);
         const series24h: Pm25ReadingPoint[] = logs.map((row) => ({
@@ -301,13 +323,16 @@ export class Pm25Service {
 
     async chartBuffer(guildId: string, id: number): Promise<Buffer> {
         const monitor = await this.requireMonitor(guildId, id);
-        const openMeteoData = await this.openMeteo.fetchAirQuality(monitor.lat, monitor.lon, 24);
-        return renderPm25ForecastChart({
-            locationName: monitor.name,
-            stationName: monitor.lastStationName,
-            currentPm25: monitor.lastPm25 ?? openMeteoData?.current.pm25 ?? 0,
-            threshold: monitor.threshold,
-            points: openMeteoData?.forecast ?? [],
+        const cacheKey = `${guildId}:${monitor.id}:${monitor.updatedAt.getTime()}:${monitor.lastPm25 ?? 'none'}`;
+        return this.chartCache.get(cacheKey, async () => {
+            const openMeteoData = await this.openMeteo.fetchAirQuality(monitor.lat, monitor.lon, 24);
+            return renderPm25ForecastChartAsync({
+                locationName: monitor.name,
+                stationName: monitor.lastStationName,
+                currentPm25: monitor.lastPm25 ?? openMeteoData?.current.pm25 ?? 0,
+                threshold: monitor.threshold,
+                points: openMeteoData?.forecast ?? [],
+            });
         });
     }
 
@@ -342,6 +367,9 @@ export class Pm25Service {
         const safeWebhook = await this.validateWebhookUrl(input.webhookUrl);
         await this.assertValidAlertChannel(guildId, input.channelId);
 
+        const intervalMinutes = input.intervalMinutes ?? 30;
+        // Schedule nextCheckAt in the future so Pm25MonitorTask.tick() cannot race with our immediate initial check
+        const initialNextCheckAt = new Date(Date.now() + intervalMinutes * 60_000);
         const created = await this.prisma.pm25Monitor.create({
             data: {
                 guildId,
@@ -351,12 +379,12 @@ export class Pm25Service {
                 lon: Math.round(input.lon * 1e4) / 1e4,
                 source: input.source ?? 'auto',
                 threshold: roundPm25(input.threshold ?? 37.5),
-                intervalMinutes: input.intervalMinutes ?? 30,
+                intervalMinutes,
                 channelId: input.channelId,
                 mentionRoleId: input.mentionRoleId ?? null,
                 webhookUrl: safeWebhook,
                 enabled: input.enabled ?? true,
-                nextCheckAt: new Date(),
+                nextCheckAt: initialNextCheckAt,
             },
         });
 
@@ -376,22 +404,56 @@ export class Pm25Service {
             await this.assertValidAlertChannel(guildId, input.channelId);
         }
 
+        const nextLat = input.lat !== undefined ? Math.round(input.lat * 1e4) / 1e4 : existing.lat;
+        const nextLon = input.lon !== undefined ? Math.round(input.lon * 1e4) / 1e4 : existing.lon;
+        const nextStationId = input.stationId !== undefined ? input.stationId : existing.stationId;
+        const nextSource = input.source !== undefined ? input.source : existing.source;
+        const nextThreshold = input.threshold !== undefined ? roundPm25(input.threshold) : existing.threshold;
+
+        const locationChanged =
+            nextLat !== existing.lat || nextLon !== existing.lon || nextStationId !== existing.stationId || nextSource !== existing.source;
+        const thresholdChanged = nextThreshold !== existing.threshold;
+        const intervalChanged = input.intervalMinutes !== undefined && input.intervalMinutes !== existing.intervalMinutes;
+        const reEnabled = input.enabled === true && !existing.enabled;
+
+        let nextCheckAtUpdate: Date | undefined;
+        if (locationChanged || reEnabled) {
+            nextCheckAtUpdate = new Date();
+        } else if (intervalChanged && input.intervalMinutes !== undefined) {
+            const baseMs = existing.lastCheckedAt?.getTime() ?? Date.now();
+            nextCheckAtUpdate = new Date(baseMs + input.intervalMinutes * 60_000);
+        }
+
         const updated = await this.prisma.pm25Monitor.update({
             where: { id: existing.id },
             data: {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 ...(input.stationId !== undefined ? { stationId: input.stationId } : {}),
-                ...(input.lat !== undefined ? { lat: Math.round(input.lat * 1e4) / 1e4 } : {}),
-                ...(input.lon !== undefined ? { lon: Math.round(input.lon * 1e4) / 1e4 } : {}),
+                ...(input.lat !== undefined ? { lat: nextLat } : {}),
+                ...(input.lon !== undefined ? { lon: nextLon } : {}),
                 ...(input.source !== undefined ? { source: input.source } : {}),
-                ...(input.threshold !== undefined ? { threshold: roundPm25(input.threshold) } : {}),
+                ...(input.threshold !== undefined ? { threshold: nextThreshold } : {}),
                 ...(input.intervalMinutes !== undefined ? { intervalMinutes: input.intervalMinutes } : {}),
                 ...(input.channelId !== undefined ? { channelId: input.channelId } : {}),
                 ...(input.mentionRoleId !== undefined ? { mentionRoleId: input.mentionRoleId } : {}),
                 ...(safeWebhook !== undefined ? { webhookUrl: safeWebhook } : {}),
                 ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+                ...(nextCheckAtUpdate ? { nextCheckAt: nextCheckAtUpdate } : {}),
+                ...(locationChanged
+                    ? {
+                          lastAlertState: 'NORMAL',
+                          lastPm25: null,
+                          lastPm10: null,
+                          lastAqi: null,
+                          lastSource: null,
+                          lastStationName: null,
+                      }
+                    : thresholdChanged
+                      ? { lastAlertState: 'NORMAL' }
+                      : {}),
             },
         });
+        this.chartCache.deletePrefix(`${guildId}:${existing.id}:`);
 
         const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
         const logs = await this.prisma.pm25ReadingLog.findMany({
@@ -404,6 +466,15 @@ export class Pm25Service {
     async remove(guildId: string, id: number): Promise<void> {
         const existing = await this.requireMonitor(guildId, id);
         await this.prisma.pm25Monitor.delete({ where: { id: existing.id } });
+        this.chartCache.deletePrefix(`${guildId}:${existing.id}:`);
+    }
+
+    async disableGuildMonitors(guildId: string): Promise<void> {
+        await Promise.all([
+            this.prisma.pm25Monitor.updateMany({ where: { guildId, enabled: true }, data: { enabled: false } }),
+            this.prisma.pm25UserSubscription.updateMany({ where: { guildId, enabled: true }, data: { enabled: false } }),
+        ]);
+        this.chartCache.deletePrefix(`${guildId}:`);
     }
 
     async checkNow(guildId: string, id: number): Promise<Pm25MonitorSummary> {
@@ -447,7 +518,18 @@ export class Pm25Service {
         return { discordSent, webhookSent, pm25 };
     }
 
-    async executeCheck(monitor: Pm25Monitor, opts: { notifyOnInitialAlert?: boolean } = {}): Promise<Pm25MonitorSummary> {
+    async executeCheck(monitor: Pm25Monitor, opts: { notifyOnInitialAlert?: boolean; skipSummary?: boolean } = {}): Promise<Pm25MonitorSummary> {
+        const inFlight = this.activeChecks.get(monitor.id);
+        if (inFlight) return inFlight;
+
+        const job = this.runExecuteCheck(monitor, opts).finally(() => {
+            if (this.activeChecks.get(monitor.id) === job) this.activeChecks.delete(monitor.id);
+        });
+        this.activeChecks.set(monitor.id, job);
+        return job;
+    }
+
+    private async runExecuteCheck(monitor: Pm25Monitor, opts: { notifyOnInitialAlert?: boolean; skipSummary?: boolean }): Promise<Pm25MonitorSummary> {
         const now = new Date();
         const nextCheckAt = new Date(now.getTime() + normalizeInterval(monitor.intervalMinutes) * 60_000);
 
@@ -472,33 +554,40 @@ export class Pm25Service {
         const stateChanged = nextState !== prevState;
         const shouldNotify = stateChanged && (opts.notifyOnInitialAlert !== false || monitor.lastCheckedAt !== null);
 
-        const [updated] = await Promise.all([
-            this.prisma.pm25Monitor.update({
-                where: { id: monitor.id },
-                data: {
-                    lastPm25: reading.pm25,
-                    lastPm10: reading.pm10,
-                    lastAqi: reading.aqi,
-                    lastSource: reading.source,
-                    lastStationName: reading.stationName,
-                    lastAlertState: nextState,
-                    ...(shouldNotify ? { lastAlertAt: now } : {}),
-                    lastCheckedAt: now,
-                    nextCheckAt,
-                },
-            }),
-            this.prisma.pm25ReadingLog.create({
-                data: {
-                    monitorId: monitor.id,
-                    pm25: reading.pm25,
-                    pm10: reading.pm10,
-                    aqi: reading.aqi,
-                    source: reading.source,
-                    stationName: reading.stationName,
-                    checkedAt: now,
-                },
-            }),
-        ]);
+        const updateData = {
+            lastPm25: reading.pm25,
+            lastPm10: reading.pm10,
+            lastAqi: reading.aqi,
+            lastSource: reading.source,
+            lastStationName: reading.stationName,
+            lastAlertState: nextState,
+            ...(shouldNotify ? { lastAlertAt: now } : {}),
+            lastCheckedAt: now,
+            nextCheckAt,
+        };
+        const logData = {
+            monitorId: monitor.id,
+            pm25: reading.pm25,
+            pm10: reading.pm10,
+            aqi: reading.aqi,
+            source: reading.source,
+            stationName: reading.stationName,
+            checkedAt: now,
+        };
+
+        let updated: Pm25Monitor;
+        if (typeof this.prisma.$transaction === 'function') {
+            [updated] = await this.prisma.$transaction([
+                this.prisma.pm25Monitor.update({ where: { id: monitor.id }, data: updateData }),
+                this.prisma.pm25ReadingLog.create({ data: logData }),
+            ]);
+        } else {
+            [updated] = await Promise.all([
+                this.prisma.pm25Monitor.update({ where: { id: monitor.id }, data: updateData }),
+                this.prisma.pm25ReadingLog.create({ data: logData }),
+            ]);
+        }
+        this.chartCache.deletePrefix(`${monitor.guildId}:${monitor.id}:`);
 
         if (shouldNotify) {
             const forecastData = await this.openMeteo.fetchAirQuality(monitor.lat, monitor.lon, 24);
@@ -522,6 +611,8 @@ export class Pm25Service {
                 }),
             ]);
         }
+
+        if (opts.skipSummary) return this.toSummary(updated);
 
         const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
         const logs = await this.prisma.pm25ReadingLog.findMany({
@@ -558,14 +649,14 @@ export class Pm25Service {
 
             const embed = new EmbedBuilder()
                 .setColor(payload.kind === 'RECOVERED' ? 0x22c55e : level.colorInt)
-                .setTitle(title)
+                .setTitle(truncate(title, 256))
                 .setDescription(level.adviceTh)
                 .addFields(
                     { name: 'ค่า PM2.5 ตอนนี้', value: `**${roundPm25(payload.pm25)} µg/m³** (${level.labelTh})`, inline: true },
                     { name: 'เกณฑ์แจ้งเตือน', value: `≥ ${roundPm25(monitor.threshold)} µg/m³`, inline: true },
                     { name: 'แหล่งข้อมูล', value: payload.source === 'air4thai' ? 'สถานีจริง Air4Thai' : 'Open-Meteo Model', inline: true },
                 )
-                .setFooter({ text: payload.stationName ? `สถานี: ${payload.stationName}` : `พิกัด ${monitor.lat}, ${monitor.lon}` })
+                .setFooter({ text: truncate(payload.stationName ? `สถานี: ${payload.stationName}` : `พิกัด ${monitor.lat}, ${monitor.lon}`, 2048) })
                 .setTimestamp();
 
             if (payload.pm10 !== null || payload.aqi !== null) {
@@ -577,7 +668,7 @@ export class Pm25Service {
 
             const files: AttachmentBuilder[] = [];
             if (payload.forecast.length >= 2) {
-                const png = renderPm25ForecastChart({
+                const png = await renderPm25ForecastChartAsync({
                     locationName: monitor.name,
                     stationName: payload.stationName,
                     currentPm25: payload.pm25,
@@ -617,7 +708,6 @@ export class Pm25Service {
     ): Promise<boolean> {
         if (!monitor.webhookUrl) return false;
         try {
-            const safeUrl = await assertSafeExternalUrl(monitor.webhookUrl, this.lookupImpl);
             const level = pm25LevelInfo(payload.pm25);
             const body = {
                 event: payload.event,
@@ -642,13 +732,16 @@ export class Pm25Service {
                 },
             };
 
-            const res = await this.fetchImpl(safeUrl.toString(), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'User-Agent': 'Bot_NotStack/4.4 (PM2.5 Webhook)' },
-                body: JSON.stringify(body),
-                redirect: 'manual',
-                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
-            });
+            const res = await fetchSafeExternalUrl(
+                monitor.webhookUrl,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+                    body: JSON.stringify(body),
+                    timeoutMs: WEBHOOK_TIMEOUT_MS,
+                },
+                { fetchImpl: this.fetchImpl, lookupImpl: this.lookupImpl },
+            );
             return res.ok;
         } catch (err) {
             this.logger.warn(`ส่ง Outgoing Webhook ของ PM2.5 #${monitor.id} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
@@ -692,9 +785,7 @@ export class Pm25Service {
             this.resolveReading({ lat, lon, stationId, source: 'auto', includeForecast: true }),
             this.air4thai.findNearest(lat, lon, 60, 3),
             guildId
-                ? this.prisma.pm25UserSubscription.findFirst({
-                      where: { guildId, userId, locationName, enabled: true },
-                  })
+                ? this.findMatchingSubscription({ guildId, userId, locationName, stationId, lat, lon, enabledOnly: true })
                 : Promise.resolve(null),
         ]);
 
@@ -703,7 +794,7 @@ export class Pm25Service {
         const level = pm25LevelInfo(reading.pm25);
         const embed = new EmbedBuilder()
             .setColor(level.colorInt)
-            .setTitle(`${level.emoji} รายงานฝุ่น PM2.5 · ${locationName}`)
+            .setTitle(truncate(`${level.emoji} รายงานฝุ่น PM2.5 · ${locationName}`, 256))
             .setDescription(`**${level.labelTh}** — ${level.adviceTh}`)
             .addFields(
                 { name: 'PM2.5 ตอนนี้', value: `**${roundPm25(reading.pm25)} µg/m³**`, inline: true },
@@ -711,10 +802,12 @@ export class Pm25Service {
                 { name: 'AQI', value: reading.aqi !== null ? String(reading.aqi) : '—', inline: true },
             )
             .setFooter({
-                text:
+                text: truncate(
                     reading.source === 'air4thai'
                         ? `ข้อมูลสถานีจริง Air4Thai: ${reading.stationName ?? '-'}${reading.distanceKm !== null ? ` (ห่าง ${reading.distanceKm} กม.)` : ''} · พยากรณ์โดย Open-Meteo`
                         : 'ข้อมูลและพยากรณ์โดย Open-Meteo Air Quality',
+                    2048,
+                ),
             })
             .setTimestamp();
 
@@ -722,12 +815,12 @@ export class Pm25Service {
             const lines = nearby
                 .map((s) => `${pm25LevelInfo(s.pm25).emoji} **${s.nameTh}** — ${s.pm25 !== null ? `${s.pm25} µg/m³` : '—'} (${s.distanceKm ?? 0} กม.)`)
                 .join('\n');
-            embed.addFields({ name: 'สถานีตรวจวัดใกล้เคียง (Air4Thai)', value: lines });
+            embed.addFields({ name: 'สถานีตรวจวัดใกล้เคียง (Air4Thai)', value: truncate(lines, 1024) });
         }
 
         const files: AttachmentBuilder[] = [];
         if (reading.forecast24h.length >= 2) {
-            const png = renderPm25ForecastChart({
+            const png = await renderPm25ForecastChartAsync({
                 locationName,
                 stationName: reading.stationName,
                 currentPm25: reading.pm25,
@@ -751,6 +844,34 @@ export class Pm25Service {
         return { embeds: [embed], files, components };
     }
 
+    private findMatchingSubscription(params: {
+        guildId: string;
+        userId: string;
+        locationName: string;
+        stationId: string | null;
+        lat: number;
+        lon: number;
+        enabledOnly?: boolean;
+    }): Promise<Pm25UserSubscription | null> {
+        const matchers: Array<Record<string, unknown>> = [{ locationName: params.locationName.slice(0, PM25_LIMITS.maxNameLength) }];
+        if (params.stationId) {
+            matchers.unshift({ stationId: params.stationId });
+        } else {
+            matchers.push({
+                lat: { gte: params.lat - 0.005, lte: params.lat + 0.005 },
+                lon: { gte: params.lon - 0.005, lte: params.lon + 0.005 },
+            });
+        }
+        return this.prisma.pm25UserSubscription.findFirst({
+            where: {
+                guildId: params.guildId,
+                userId: params.userId,
+                ...(params.enabledOnly ? { enabled: true } : {}),
+                OR: matchers,
+            },
+        });
+    }
+
     async toggleUserSubscription(params: {
         guildId: string;
         userId: string;
@@ -760,14 +881,7 @@ export class Pm25Service {
         lon: number;
         threshold: number;
     }): Promise<{ subscribed: boolean; locationName: string; threshold: number }> {
-        const existing = await this.prisma.pm25UserSubscription.findFirst({
-            where: {
-                guildId: params.guildId,
-                userId: params.userId,
-                lat: { gte: params.lat - 0.005, lte: params.lat + 0.005 },
-                lon: { gte: params.lon - 0.005, lte: params.lon + 0.005 },
-            },
-        });
+        const existing = await this.findMatchingSubscription(params);
 
         if (existing && existing.enabled) {
             await this.prisma.pm25UserSubscription.delete({ where: { id: existing.id } });
@@ -846,6 +960,14 @@ export class Pm25Service {
                 .setTimestamp();
             await user.send({ embeds: [embed] });
         } catch (err) {
+            const discordCode = typeof (err as { code?: unknown })?.code === 'number' ? (err as { code: number }).code : null;
+            if (discordCode !== null && DISCORD_DM_PERMANENT_ERROR_CODES.has(discordCode)) {
+                await this.prisma.pm25UserSubscription
+                    .update({ where: { id: sub.id }, data: { enabled: false } })
+                    .catch(() => undefined);
+                this.logger.warn(`ปิด DM subscription #${sub.id} อัตโนมัติเนื่องจากส่ง DM ถึง ${sub.userId} ไม่ได้ (Discord code ${discordCode})`);
+                return;
+            }
             this.logger.warn(`ส่ง DM แจ้งเตือน PM2.5 ให้ ${sub.userId} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
         }
     }

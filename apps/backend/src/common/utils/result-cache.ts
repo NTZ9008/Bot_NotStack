@@ -53,6 +53,22 @@ export class ResultCache<T> {
         this.bytes = 0;
     }
 
+    delete(key: string): void {
+        this.generation++;
+        this.remove(key);
+        this.pending.delete(key);
+    }
+
+    deletePrefix(prefix: string): void {
+        this.generation++;
+        for (const key of [...this.values.keys()]) {
+            if (key.startsWith(prefix)) this.remove(key);
+        }
+        for (const key of [...this.pending.keys()]) {
+            if (key.startsWith(prefix)) this.pending.delete(key);
+        }
+    }
+
     private remove(key: string): void {
         this.bytes -= this.values.get(key)?.bytes ?? 0;
         this.values.delete(key);
