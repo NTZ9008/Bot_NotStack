@@ -672,3 +672,35 @@ test('NewsController delegates all endpoints and records audit targetId', async 
 
     assert.ok(NewsModule);
 });
+
+test('NewsService.sendExisting prevents concurrent double-send and restores status on delivery failure', async () => {
+    const prisma = createNewsPrisma();
+    const discord = createFakeDiscord({ channels: { [CHANNEL_A]: { failSend: true } } });
+    const config = createFakeConfig({ [`${GUILD_A}:NEWS_CHANNEL_ID`]: CHANNEL_A });
+    const service = new NewsService(discord, config, prisma);
+
+    // Failure while sending DRAFT reverts back to DRAFT with lastError
+    const draft = await service.createDraftOrSchedule(GUILD_A, saveNewsPostSchema.parse({ status: 'DRAFT', title: 'Draft', content: 'Body' }));
+    await assert.rejects(() => service.sendExisting(GUILD_A, draft.id), /Discord send failed/);
+    assert.equal(prisma.posts.find((p) => p.id === draft.id).status, 'DRAFT');
+    assert.match(prisma.posts.find((p) => p.id === draft.id).lastError, /Discord send failed/);
+
+    // Failure while sending SCHEDULED marks FAILED
+    const scheduled = await service.createDraftOrSchedule(
+        GUILD_A,
+        saveNewsPostSchema.parse({ status: 'SCHEDULED', title: 'Sched', content: 'Body', scheduledAt: new Date(Date.now() + 600_000).toISOString() }),
+    );
+    await assert.rejects(() => service.sendExisting(GUILD_A, scheduled.id), /Discord send failed/);
+    assert.equal(prisma.posts.find((p) => p.id === scheduled.id).status, 'FAILED');
+
+    // Rejects when already SENDING
+    prisma.posts.find((p) => p.id === draft.id).status = 'SENDING';
+    await assert.rejects(() => service.sendExisting(GUILD_A, draft.id), /กำลังถูกส่งอยู่/);
+
+    // Rejects when atomic claim loses race (count === 0)
+    prisma.posts.find((p) => p.id === draft.id).status = 'DRAFT';
+    const origUpdateMany = prisma.newsPost.updateMany;
+    prisma.newsPost.updateMany = async () => ({ count: 0 });
+    await assert.rejects(() => service.sendExisting(GUILD_A, draft.id), /กำลังถูกส่งหรือถูกส่งไปแล้ว/);
+    prisma.newsPost.updateMany = origUpdateMany;
+});

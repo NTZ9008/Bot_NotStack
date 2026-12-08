@@ -47,7 +47,7 @@ try {
     );
     const dbTests = readdirSync(join(root, 'tests'))
         .filter((file) => file.endsWith('-database.test.cjs'))
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .map((file) => `tests/${file}`);
     const result = spawnSync(process.execPath, ['--test', ...dbTests], {
         cwd: root,

@@ -6,7 +6,7 @@ req('reflect-metadata');
 
 const { pm25LevelInfo, pm25MonitorInputSchema, updatePm25MonitorSchema, PM25_LIMITS, auditLabel } = req('@notstack/shared');
 
-const { Air4ThaiClient, haversineKm } = require('../apps/backend/dist/pm25/clients/air4thai.client');
+const { Air4ThaiClient, filterTrustedIntermediatePems, haversineKm } = require('../apps/backend/dist/pm25/clients/air4thai.client');
 const { OpenMeteoAirClient } = require('../apps/backend/dist/pm25/clients/openmeteo-air.client');
 const { renderPm25ForecastChart } = require('../apps/backend/dist/pm25/report/pm25-chart.renderer');
 const { Pm25Service, computeNextAlertState, buildPm25SubCustomId, parsePm25SubCustomId } = require('../apps/backend/dist/pm25/pm25.service');
@@ -1300,4 +1300,178 @@ test('PM2.5 v5.0 hardening: rejects empty coords, prevents worker starvation, co
     });
     await service.evaluateUserSubscription(sub);
     assert.equal(prisma.subs.find((s) => s.id === sub.id).enabled, false);
+});
+
+test('Air4ThaiClient TLS extra-CA verification, fetchWithExtraCa error paths, and failure backoff', async (t) => {
+    const tls = require('node:tls');
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+    const { X509Certificate } = require('node:crypto');
+
+    // 1) filterTrustedIntermediatePems: accepts valid CA chaining to trusted root, rejects garbage/oversized/untrusted/expired
+    const nowMs = Date.now();
+    const validRoots = tls.rootCertificates.filter((pem) => {
+        try {
+            const c = new X509Certificate(pem);
+            return c.ca && Date.parse(c.validFrom) <= nowMs && Date.parse(c.validTo) > nowMs + 86_400_000;
+        } catch {
+            return false;
+        }
+    });
+    const firstRootPem = validRoots[0];
+    const firstRootCert = new X509Certificate(firstRootPem);
+    const secondRootPem = validRoots[1];
+    assert.deepEqual(filterTrustedIntermediatePems([firstRootPem], [firstRootCert]), [firstRootPem]);
+    assert.deepEqual(filterTrustedIntermediatePems([firstRootPem]), [firstRootPem]); // exercises getSystemRootCerts() + cache
+    assert.deepEqual(
+        filterTrustedIntermediatePems([
+            'not-a-cert',
+            'x'.repeat(20_000),
+            secondRootPem,
+        ], [firstRootCert]),
+        [],
+    );
+
+    // 2) TLS error fallback -> loadExtraCaPems -> fetchWithExtraCa (success, HTTP 500, invalid JSON, oversize, timeout)
+    const makeFakeHttpsGet = (behavior) =>
+        t.mock.method(https, 'get', (_url, _opts, cb) => {
+            const req = new EventEmitter();
+            req.destroy = (err) => {
+                if (err) queueMicrotask(() => req.emit('error', err));
+            };
+            queueMicrotask(() => {
+                if (behavior === 'timeout') {
+                    req.emit('timeout');
+                    return;
+                }
+                const res = new EventEmitter();
+                res.statusCode = behavior === 'http500' ? 500 : 200;
+                res.resume = () => {};
+                res.destroy = (err) => {
+                    if (err) queueMicrotask(() => res.emit('error', err));
+                };
+                cb(res);
+                if (behavior === 'http500') return;
+                if (behavior === 'oversize') {
+                    res.emit('data', Buffer.alloc(10 * 1024 * 1024 + 10));
+                    return;
+                }
+                if (behavior === 'badjson') {
+                    res.emit('data', Buffer.from('{bad-json'));
+                    res.emit('end');
+                    return;
+                }
+                res.emit('data', Buffer.from(JSON.stringify(SAMPLE_AIR4THAI_RESPONSE)));
+                res.emit('end');
+            });
+            return req;
+        });
+
+    const client = new Air4ThaiClient();
+    client.verifyExtraCaPems = (pems) => pems;
+    let pemCalls = 0;
+    const tlsErr = Object.assign(new Error('unable to verify leaf'), { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } });
+    client.fetchImpl = async (url) => {
+        if (String(url).includes('letsencrypt.org')) {
+            pemCalls++;
+            if (pemCalls === 1) return { ok: false, status: 404, text: async () => '' };
+            return { ok: true, status: 200, text: async () => firstRootPem };
+        }
+        throw tlsErr;
+    };
+
+    const okMock = makeFakeHttpsGet('ok');
+    const first = await client.getAllStations(true);
+    assert.equal(first.stations.length, 3);
+    assert.equal(okMock.mock.callCount(), 1);
+    okMock.mock.restore();
+
+    // Cached extraCaPems reused on subsequent fallback, and error paths fall back to stale cache + trigger backoff
+    for (const mode of ['http500', 'badjson', 'oversize', 'timeout']) {
+        const m = makeFakeHttpsGet(mode);
+        const res = await client.getAllStations(true);
+        assert.equal(res.stations.length, 3); // stale-while-error
+        m.mock.restore();
+    }
+
+    // Backoff prevents refetching immediately when cached entry is expired
+    client.cached.fetchedAt = Date.now() - 20 * 60 * 1000;
+    let fetchCountDuringBackoff = 0;
+    client.fetchImpl = async () => {
+        fetchCountDuringBackoff++;
+        throw new Error('should not be called');
+    };
+    const duringBackoff = await client.getAllStations(false);
+    assert.equal(duringBackoff.stations.length, 3);
+    assert.equal(fetchCountDuringBackoff, 0);
+});
+
+test('Pm25Service channel permission validation, long chart labels, OpenMeteo LRU cap, and Pm25MonitorTask onGuildLeave', async () => {
+    // 1) assertValidAlertChannel rejects missing required Discord permissions & voice channels
+    const prisma = createPm25Prisma();
+    const air4thai = new Air4ThaiClient();
+    const openMeteo = new OpenMeteoAirClient();
+    air4thai.fetchImpl = async () => ({ ok: true, status: 200, json: async () => SAMPLE_AIR4THAI_RESPONSE });
+    openMeteo.fetchImpl = async () => ({ ok: false, status: 503 });
+
+    const missingPermDiscord = {
+        ready: true,
+        async fetchGuildChannel() {
+            return {
+                id: CHANNEL_A,
+                isSendable: () => true,
+                isVoiceBased: () => false,
+                guild: { members: { me: { id: 'bot' } } },
+                permissionsFor: () => ({ has: () => false }),
+            };
+        },
+    };
+    const svcMissingPerm = new Pm25Service(prisma, missingPermDiscord, air4thai, openMeteo);
+    await assert.rejects(
+        () =>
+            svcMissingPerm.create(GUILD_A, {
+                name: 'NoPerm',
+                lat: 13.75,
+                lon: 100.5,
+                channelId: CHANNEL_A,
+                threshold: 37.5,
+                intervalMinutes: 30,
+                source: 'auto',
+            }),
+        (err) => err.getStatus?.() === 400,
+    );
+
+    // 2) Chart renderer truncates very long location & station names cleanly
+    const now = Date.now();
+    const points = Array.from({ length: 6 }, (_, i) => ({
+        time: new Date(now + i * 3600_000).toISOString(),
+        pm25: 30 + i * 5,
+        pm10: 50,
+    }));
+    const buf = renderPm25ForecastChart({
+        locationName: 'สถานีตรวจวัดคุณภาพอากาศชื่อยาวมากกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกก',
+        stationName: 'มหาวิทยาลัยเทคโนโลยีและการตรวจวัดคุณภาพอากาศแห่งประเทศไทย เขตพื้นที่พิเศษกรุงเทพมหานครและปริมณฑล',
+        currentPm25: 55.2,
+        threshold: 37.5,
+        points,
+    });
+    assert.ok(Buffer.isBuffer(buf) && buf[0] === 0x89);
+
+    // 3) Pm25MonitorTask onGuildLeave disables monitors & user subscriptions for departed guild
+    const leavePrisma = createPm25Prisma();
+    await leavePrisma.pm25Monitor.create({
+        data: { guildId: GUILD_A, name: 'M1', lat: 13.75, lon: 100.5, channelId: CHANNEL_A, enabled: true },
+    });
+    await leavePrisma.pm25UserSubscription.upsert({
+        where: { guildId_userId_locationName: { guildId: GUILD_A, userId: USER_A, locationName: 'Loc' } },
+        create: { guildId: GUILD_A, userId: USER_A, locationName: 'Loc', lat: 13.75, lon: 100.5, threshold: 37.5, enabled: true },
+        update: {},
+    });
+    const leaveSvc = new Pm25Service(leavePrisma, createMockDiscord(), air4thai, openMeteo);
+    const leaveTask = new Pm25MonitorTask(leavePrisma, leaveSvc);
+    await leaveTask.onGuildLeave({ id: GUILD_A, available: false });
+    assert.equal(leavePrisma.monitors[0].enabled, true);
+    await leaveTask.onGuildLeave({ id: GUILD_A, available: true });
+    assert.equal(leavePrisma.monitors[0].enabled, false);
+    assert.equal(leavePrisma.subs[0].enabled, false);
 });

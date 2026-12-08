@@ -5,7 +5,8 @@ const req = createRequire(require('node:path').resolve('apps/backend/package.jso
 req('reflect-metadata');
 const { uptimeTargetInputSchema, updateUptimeTargetSchema, UPTIME_LIMITS } = req('@notstack/shared');
 
-const { isForbiddenIp, assertSafeExternalUrl, probeExternalUrl, SsrfBlockedError } = require('../apps/backend/dist/common/utils/ssrf-guard');
+const { isForbiddenIp, assertSafeExternalUrl, fetchSafeExternalUrl, probeExternalUrl, SsrfBlockedError } = require('../apps/backend/dist/common/utils/ssrf-guard');
+const { ResultCache } = require('../apps/backend/dist/common/utils/result-cache');
 const { UptimeService } = require('../apps/backend/dist/uptime/uptime.service');
 const { UptimeController } = require('../apps/backend/dist/uptime/uptime.controller');
 const { CreateUptimeTargetDto, UpdateUptimeTargetDto } = require('../apps/backend/dist/uptime/dto/uptime-target.dto');
@@ -429,4 +430,112 @@ test('UptimeController endpoints, DTOs, checkNow, update, and SSRF edge cases', 
     const delPostRes = await controller.removePost(GUILD_A, String(second.id), delPostAudit);
     assert.deepEqual(delPostRes, { success: true });
     assert.equal(delPostAudit.targetId, second.id);
+});
+
+test('fetchSafeExternalUrl pins validated DNS addresses for http/https requests, handles body, timeout, and errors', async (t) => {
+    const http = require('node:http');
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+
+    const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
+    const mockTransport = (mod, { statusCode = 200, mode = 'ok' } = {}) => {
+        const captured = { headers: null, written: [], lookupSingle: null, lookupAll: null };
+        const spy = t.mock.method(mod, 'request', (_url, opts, cb) => {
+            captured.headers = opts.headers;
+            // Exercise both branches of pinnedLookup
+            opts.lookup('example.com', { all: false }, (_err, addr, fam) => {
+                captured.lookupSingle = { addr, fam };
+            });
+            opts.lookup('example.com', { all: true }, (_err, list) => {
+                captured.lookupAll = list;
+            });
+            const req = new EventEmitter();
+            req.write = (chunk) => captured.written.push(Buffer.from(chunk).toString('utf8'));
+            req.destroy = (err) => {
+                if (err) queueMicrotask(() => req.emit('error', err));
+            };
+            req.end = () => {
+                queueMicrotask(() => {
+                    if (mode === 'timeout') {
+                        req.emit('timeout');
+                        return;
+                    }
+                    if (mode === 'error') {
+                        req.emit('error', new Error('ECONNRESET'));
+                        return;
+                    }
+                    const res = new EventEmitter();
+                    res.statusCode = statusCode;
+                    res.resume = () => {};
+                    cb(res);
+                });
+            };
+            return req;
+        });
+        return { spy, captured };
+    };
+
+    // HTTPS POST with body sets Content-Length & pins DNS
+    const httpsOk = mockTransport(https, { statusCode: 201 });
+    const postRes = await fetchSafeExternalUrl(
+        'https://example.com/webhook',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"pm25":42}', timeoutMs: 2000 },
+        { lookupImpl: publicLookup },
+    );
+    assert.deepEqual(postRes, { ok: true, status: 201 });
+    assert.equal(httpsOk.captured.headers['Content-Length'], '11');
+    assert.deepEqual(httpsOk.captured.written, ['{"pm25":42}']);
+    assert.deepEqual(httpsOk.captured.lookupSingle, { addr: '93.184.216.34', fam: 4 });
+    assert.equal(httpsOk.captured.lookupAll.length, 1);
+    httpsOk.spy.mock.restore();
+
+    // HTTP GET non-2xx
+    const httpErr = mockTransport(http, { statusCode: 503 });
+    const getRes = await fetchSafeExternalUrl('http://example.com/health', {}, { lookupImpl: publicLookup });
+    assert.deepEqual(getRes, { ok: false, status: 503 });
+    httpErr.spy.mock.restore();
+
+    // Timeout triggers TimeoutError
+    const httpsTimeout = mockTransport(https, { mode: 'timeout' });
+    await assert.rejects(
+        () => fetchSafeExternalUrl('https://example.com/slow', { timeoutMs: 500 }, { lookupImpl: publicLookup }),
+        (err) => err.name === 'TimeoutError',
+    );
+    httpsTimeout.spy.mock.restore();
+
+    // Network error rejects
+    const httpsNetErr = mockTransport(https, { mode: 'error' });
+    await assert.rejects(
+        () => fetchSafeExternalUrl('https://example.com/fail', {}, { lookupImpl: publicLookup }),
+        /ECONNRESET/,
+    );
+    httpsNetErr.spy.mock.restore();
+});
+
+test('ResultCache delete and deletePrefix invalidate cached entries and pending loads', async () => {
+    const cache = new ResultCache(60_000, 16);
+    let calls = 0;
+    await cache.get('a:1', async () => ++calls);
+    await cache.get('a:2', async () => ++calls);
+    await cache.get('b:1', async () => ++calls);
+
+    cache.delete('a:1');
+    assert.equal(await cache.get('a:1', async () => ++calls), 4);
+
+    let resolvePending;
+    const pending = cache.get(
+        'a:pending',
+        () =>
+            new Promise((resolve) => {
+                resolvePending = resolve;
+            }),
+    );
+    await new Promise((r) => setImmediate(r));
+    cache.deletePrefix('a:');
+    resolvePending(99);
+    assert.equal(await pending, 99);
+    // 'a:2' was removed, 'b:1' survived
+    assert.equal(await cache.get('a:2', async () => ++calls), 5);
+    assert.equal(await cache.get('b:1', async () => ++calls), 3);
 });

@@ -372,3 +372,63 @@ test('activity stats attach cached Discord avatars to the top 3 users only, and 
     );
     assert.equal(withoutDiscord.summary.activeUsers, 4);
 });
+
+test('LogDispatcher bounds queue length and flushes pending embeds on shutdown', async () => {
+    const sent = [];
+    const discord = {
+        ready: {},
+        fetchGuildChannel: async () => ({
+            isSendable: () => true,
+            send: async (payload) => sent.push(payload),
+        }),
+    };
+    const settings = {
+        isLoaded: () => true,
+        isSystemEnabled: () => true,
+        getOptions: () => ({ activityRecording: false, ignoreBots: false, ignoredUsers: new Set(), ignoredChannels: new Set(), ignoredRoles: new Set(), appearance: defaults }),
+        getSetting: () => ({ enabled: true, channelId: 'ch1', color: '#5865f2' }),
+    };
+    const dispatcher = new LogDispatcher(discord, settings, { record() {} });
+
+    // Enqueue 3 embeds (below batch threshold of 10, so timer is armed)
+    for (let i = 0; i < 3; i++) {
+        await dispatcher.sendLog('g1', 'memberJoin', { title: `Join ${i}`, description: 'desc' });
+    }
+    assert.equal(sent.length, 0);
+    await dispatcher.onApplicationShutdown();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].embeds.length, 3);
+});
+
+test('LogFilesService caches ensured dirs, recovers on ENOENT, and reads/lists log files', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { LogFilesService } = require('../apps/backend/dist/log-files/log-files.service');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'notstack-logfiles-'));
+    try {
+        const config = {
+            get: (key) => ({ LOG_DIR: tmpDir, LOG_RETENTION_DAYS: 7 })[key],
+        };
+        const svc = new LogFilesService(config);
+        svc.appendMessage('line 1\n');
+        svc.appendVoiceHistory('voice 1\n');
+        svc.appendSpecialRole('role 1\n');
+
+        await new Promise((r) => setTimeout(r, 80));
+        const files = svc.list();
+        assert.ok(files.length >= 2);
+        assert.match(svc.read(files[0]), /1/);
+
+        // Remove directory after it was cached in ensuredDirs to exercise ENOENT recreate retry
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        svc.appendMessage('recovered line\n');
+        await new Promise((r) => setTimeout(r, 120));
+        const recoveredFiles = svc.list();
+        assert.ok(recoveredFiles.length >= 1);
+        assert.match(svc.read(recoveredFiles[0]), /recovered line/);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
