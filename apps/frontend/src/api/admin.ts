@@ -1,4 +1,7 @@
 import type {
+    ActivityInspectKind,
+    ActivityInspectMetric,
+    ActivityInspectResponse,
     ActivityMeta,
     ActivityPage,
     ActivityStats,
@@ -60,6 +63,11 @@ export const auditActionsQuery = (guildId?: string) =>
 export interface ActivityFilters {
     eventKey?: string;
     hours: number;
+    from?: string;
+    to?: string;
+    userId?: string;
+    channelId?: string;
+    executorId?: string;
     q?: string;
     includeBots: boolean;
 }
@@ -72,7 +80,11 @@ export const activityQuery = (guildId: string, filters: ActivityFilters) =>
                 signal,
                 query: {
                     eventKey: filters.eventKey,
-                    from: new Date(Date.now() - filters.hours * 3600000).toISOString(),
+                    from: filters.from ?? new Date(Date.now() - filters.hours * 3600000).toISOString(),
+                    to: filters.to,
+                    userId: filters.userId,
+                    channelId: filters.channelId,
+                    executorId: filters.executorId,
                     q: filters.q,
                     includeBots: filters.includeBots ? 'true' : undefined,
                     limit: 50,
@@ -81,6 +93,78 @@ export const activityQuery = (guildId: string, filters: ActivityFilters) =>
             }),
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextCursor ?? undefined,
+    });
+
+export interface ActivitySliceFilters {
+    from: string;
+    to: string;
+    includeBots: boolean;
+    eventKey?: string;
+    userId?: string;
+    channelId?: string;
+    executorId?: string;
+    q?: string;
+}
+
+export const activitySliceQuery = (guildId: string, filters: ActivitySliceFilters) =>
+    infiniteQueryOptions({
+        queryKey: [...guildKey(guildId), 'activity', 'slice', filters],
+        queryFn: ({ pageParam, signal }) =>
+            api<ActivityPage>(`/guilds/${guildId}/activity`, {
+                signal,
+                query: {
+                    from: filters.from,
+                    to: filters.to,
+                    includeBots: filters.includeBots ? 'true' : undefined,
+                    eventKey: filters.eventKey,
+                    userId: filters.userId,
+                    channelId: filters.channelId,
+                    executorId: filters.executorId,
+                    q: filters.q,
+                    limit: 40,
+                    cursor: pageParam,
+                },
+            }),
+        initialPageParam: undefined as number | undefined,
+        getNextPageParam: (last) => last.nextCursor ?? undefined,
+    });
+
+export interface ActivityInspectParams {
+    kind: ActivityInspectKind;
+    from: string;
+    to: string;
+    interval?: 'hour' | 'day';
+    includeBots: boolean;
+    userId?: string;
+    channelId?: string;
+    executorId?: string;
+    eventKey?: string;
+    metric?: ActivityInspectMetric;
+    limit?: number;
+}
+
+export const activityInspectQuery = (guildId: string, params: ActivityInspectParams) =>
+    queryOptions({
+        queryKey: [...guildKey(guildId), 'activity', 'inspect', params],
+        staleTime: 15_000,
+        queryFn: ({ signal }) =>
+            api<ActivityInspectResponse>(`/guilds/${guildId}/activity/inspect`, {
+                signal,
+                query: {
+                    kind: params.kind,
+                    from: params.from,
+                    to: params.to,
+                    interval: params.interval,
+                    includeBots: params.includeBots ? 'true' : undefined,
+                    userId: params.userId,
+                    channelId: params.channelId,
+                    executorId: params.executorId,
+                    eventKey: params.eventKey,
+                    metric: params.metric,
+                    limit: params.limit,
+                    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                },
+            }),
     });
 
 export const activityMetaQuery = (guildId: string) =>

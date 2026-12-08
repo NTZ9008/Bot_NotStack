@@ -9,12 +9,35 @@ import { DashboardAudit, DiscordActivity } from '@/features/audit/audit-panels';
 import { useGuildId } from '@/hooks/use-guild';
 import { usePreloadTasks } from '@/hooks/use-preload-tasks';
 
+export interface AuditLogsSearch {
+    source?: 'dashboard' | 'discord';
+    q?: string;
+    eventKey?: string;
+    userId?: string;
+    channelId?: string;
+    includeBots?: boolean;
+}
+
+const cleanSnowflake = (value: unknown): string | undefined =>
+    typeof value === 'string' && /^\d{5,25}$/.test(value.trim()) ? value.trim() : undefined;
+
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/audit-logs')({
-    // ?q= คำค้นเริ่มต้นของแท็บเหตุการณ์ใน Discord (ลิงก์จากช่อง ⌘K)
-    validateSearch: (search: Record<string, unknown>): { source?: 'dashboard' | 'discord'; q?: string } => ({
-        source: search.source === 'discord' ? 'discord' : 'dashboard',
-        ...((typeof search.q === 'string' || typeof search.q === 'number') && String(search.q).trim() ? { q: String(search.q).trim().slice(0, 100) } : {}),
-    }),
+    // ?q= / ?eventKey= / ?userId= / ?channelId= ตัวกรองเริ่มต้นของแท็บเหตุการณ์ใน Discord (ลิงก์จาก ⌘K และ Inspect Modal)
+    validateSearch: (search: Record<string, unknown>): AuditLogsSearch => {
+        const q = (typeof search.q === 'string' || typeof search.q === 'number') && String(search.q).trim() ? String(search.q).trim().slice(0, 100) : undefined;
+        const eventKey = typeof search.eventKey === 'string' && search.eventKey.trim() ? search.eventKey.trim().slice(0, 100) : undefined;
+        const userId = cleanSnowflake(search.userId);
+        const channelId = cleanSnowflake(search.channelId);
+        const includeBots = search.includeBots === true || search.includeBots === 'true' ? true : undefined;
+        return {
+            source: search.source === 'discord' ? 'discord' : 'dashboard',
+            ...(q ? { q } : {}),
+            ...(eventKey ? { eventKey } : {}),
+            ...(userId ? { userId } : {}),
+            ...(channelId ? { channelId } : {}),
+            ...(includeBots ? { includeBots } : {}),
+        };
+    },
     loaderDeps: ({ search }) => ({ source: search.source }),
     loader: ({ context: { queryClient }, params, deps }) =>
         deps.source === 'discord'
@@ -31,7 +54,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/audit-logs'
 
 function AuditLogsPage() {
     const guildId = useGuildId();
-    const { source = 'dashboard', q } = Route.useSearch();
+    const { source = 'dashboard', q, eventKey, userId, channelId, includeBots } = Route.useSearch();
     const navigate = useNavigate();
     const router = useRouter();
     const tasks = useMemo(
@@ -78,7 +101,15 @@ function AuditLogsPage() {
                             <DashboardAudit guildId={guildId} />
                         </TabsContent>
                         <TabsContent value="discord">
-                            <DiscordActivity key={q ?? ''} guildId={guildId} initialQuery={q} />
+                            <DiscordActivity
+                                key={`${q ?? ''}:${eventKey ?? ''}:${userId ?? ''}:${channelId ?? ''}:${includeBots ? '1' : '0'}`}
+                                guildId={guildId}
+                                initialQuery={q}
+                                initialEventKey={eventKey}
+                                initialUserId={userId}
+                                initialChannelId={channelId}
+                                initialIncludeBots={includeBots}
+                            />
                         </TabsContent>
                     </Tabs>
                 </CardContent>
