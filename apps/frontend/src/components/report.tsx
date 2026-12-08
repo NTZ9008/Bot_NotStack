@@ -57,17 +57,17 @@ export interface Kpi {
     inspectLabel?: string;
 }
 
-// การ์ดเดียวแบ่งเป็นช่อง (เส้นคั่นบางๆ) แบบแถบสรุปของ dashboard
+// การ์ดเดียวแบ่งเป็นช่อง (เส้นคั่นบางๆ) แบบแถบสรุปของ dashboard — Mobile-first 2 คอลัมน์แล้วขยายบนจอใหญ่
 export function KpiStrip({ items }: { items: Kpi[] }) {
     const glide = useGlide<HTMLDivElement>();
-    const colsClass = items.length === 3 ? 'sm:grid-cols-3' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4';
+    const colsClass = items.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : items.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-4';
     return (
         <Card className="gap-0 py-0">
             {/* gap-px บนพื้นสีเส้นขอบ = เส้นคั่นระหว่างช่อง ไม่ว่าจะกี่คอลัมน์ */}
             <div {...glide} className={cn('relative grid gap-px bg-border', colsClass)}>
                 <GlideMark className="rounded-none" />
                 {items.map((kpi) => (
-                    <div key={kpi.label} data-glide className={cn('group/kpi relative bg-card p-5', kpi.onClick && 'cursor-pointer')}>
+                    <div key={kpi.label} data-glide className={cn('group/kpi relative bg-card p-3.5 sm:p-5', kpi.onClick && 'cursor-pointer active:bg-accent/50')}>
                         {kpi.onClick && (
                             <button
                                 type="button"
@@ -77,16 +77,16 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
                             />
                         )}
                         {/* z-[2] ให้เนื้อหาอยู่เหนือไฮไลต์ที่เลื่อนตามเมาส์; pointer-events-none เมื่อคลิกได้เพื่อให้ปุ่มพื้นหลังรับคลิกทั้งหมด */}
-                        <div className={cn('relative z-[2] flex h-full flex-col gap-2.5', kpi.onClick && 'pointer-events-none')}>
-                            <div className="flex items-center gap-2.5">
-                                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-transform duration-200 group-hover/kpi:scale-105">
-                                    <kpi.icon className="size-4.5" />
+                        <div className={cn('relative z-[2] flex h-full flex-col gap-2 sm:gap-2.5', kpi.onClick && 'pointer-events-none')}>
+                            <div className="flex items-center gap-2 sm:gap-2.5">
+                                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-transform duration-200 group-hover/kpi:scale-105 sm:size-9">
+                                    <kpi.icon className="size-4 sm:size-4.5" />
                                 </span>
-                                <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">{kpi.label}</p>
+                                <p className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground sm:text-sm">{kpi.label}</p>
                                 {kpi.onClick && (
                                     <ArrowUpRight
                                         aria-hidden="true"
-                                        className="size-4 shrink-0 text-primary opacity-0 transition-[opacity,transform] duration-200 group-hover/kpi:translate-x-0.5 group-hover/kpi:-translate-y-0.5 group-hover/kpi:opacity-100"
+                                        className="size-3.5 shrink-0 text-primary opacity-60 transition-[opacity,transform] duration-200 group-hover/kpi:translate-x-0.5 group-hover/kpi:-translate-y-0.5 group-hover/kpi:opacity-100 sm:size-4 sm:opacity-0"
                                     />
                                 )}
                                 {kpi.hint && (
@@ -109,15 +109,15 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
                             </div>
                             <p
                                 className={cn(
-                                    'flex items-baseline gap-1.5 text-3xl font-bold tracking-tight tabular-nums',
+                                    'flex items-baseline gap-1 text-2xl font-bold tracking-tight tabular-nums sm:gap-1.5 sm:text-3xl',
                                     kpi.tone === 'up' && 'text-success',
                                     kpi.tone === 'down' && 'text-destructive',
                                 )}
                             >
                                 {kpi.value}
-                                {kpi.unit && <span className="text-sm font-medium text-muted-foreground">{kpi.unit}</span>}
+                                {kpi.unit && <span className="text-xs font-medium text-muted-foreground sm:text-sm">{kpi.unit}</span>}
                             </p>
-                            {kpi.foot && <div className="mt-auto border-t pt-2.5 text-xs text-muted-foreground">{kpi.foot}</div>}
+                            {kpi.foot && <div className="mt-auto truncate border-t pt-2 text-[11px] text-muted-foreground sm:pt-2.5 sm:text-xs">{kpi.foot}</div>}
                         </div>
                     </div>
                 ))}
@@ -166,7 +166,7 @@ export function RankList({ rows, empty }: { rows: RankRow[]; empty: string }) {
                                     {row.onClick && (
                                         <ArrowUpRight
                                             aria-hidden="true"
-                                            className="size-3.5 text-primary opacity-0 transition-[opacity,transform] duration-200 group-hover/row:translate-x-0.5 group-hover/row:-translate-y-0.5 group-hover/row:opacity-100"
+                                            className="size-3.5 text-primary opacity-55 transition-[opacity,transform] duration-200 group-hover/row:translate-x-0.5 group-hover/row:-translate-y-0.5 group-hover/row:opacity-100 sm:opacity-0"
                                         />
                                     )}
                                 </span>
@@ -188,7 +188,7 @@ export function RankList({ rows, empty }: { rows: RankRow[]; empty: string }) {
                                 type="button"
                                 onClick={row.onClick}
                                 aria-label={row.inspectLabel}
-                                className="group/row flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="group/row flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left outline-none active:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:py-1.5"
                             >
                                 {content}
                             </button>

@@ -129,7 +129,7 @@ function Podium({ users, onInspect }: { users: ActivityStats['topUsers']; onInsp
                                         className={cn(
                                             'grid place-items-center overflow-hidden rounded-full bg-gradient-to-br font-bold text-white uppercase shadow-lg ring-4 ring-card transition-transform duration-500 ease-spring group-hover/podium:-translate-y-0.5',
                                             tone,
-                                            place === 1 ? 'size-14 text-lg' : 'size-11 text-base',
+                                            place === 1 ? 'size-12 text-base sm:size-14 sm:text-lg' : 'size-10 text-sm sm:size-11 sm:text-base',
                                         )}
                                     >
                                         {user.avatarUrl ? (
@@ -139,8 +139,8 @@ function Podium({ users, onInspect }: { users: ActivityStats['topUsers']; onInsp
                                         )}
                                     </span>
                                 </span>
-                                <span className="w-full truncate text-sm font-semibold">{user.userName}</span>
-                                <span className="text-xs text-muted-foreground tabular-nums">
+                                <span className="w-full truncate text-xs font-semibold sm:text-sm">{user.userName}</span>
+                                <span className="text-[11px] text-muted-foreground tabular-nums sm:text-xs">
                                     {tr('report.timesCount', { count: formatNumber(user.total) })}
                                 </span>
                             </div>
@@ -239,26 +239,28 @@ function Report({ data, onInspect }: { data: ActivityStats; onInspect: (target: 
                 <KpiStrip items={kpis} />
             </section>
 
-            {/* ไฮไลต์เป็นชิปสั้นๆ แถวเดียว — สมาชิกเพิ่ม/ลด + ช่วงที่คึกคักที่สุด (คลิกเจาะลึกได้) */}
-            <ul aria-label={tr('report.highlights')} className="flex flex-wrap gap-2">
+            {/* ไฮไลต์เป็นชิปสั้นๆ — เต็มความกว้างบนมือถือ / แถวเดียวบนหน้าจอกว้าง (คลิกเจาะลึกได้) */}
+            <ul aria-label={tr('report.highlights')} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 {highlights(data).map((item) => (
-                    <li key={item.text}>
+                    <li key={item.text} className="w-full sm:w-auto">
                         <button
                             type="button"
                             onClick={() => onInspect(item.target)}
-                            className="group/hl flex cursor-pointer items-center gap-2 rounded-full bg-card py-1.5 pr-3.5 pl-1.5 text-sm shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-300 ease-spring hover:-translate-y-0.5 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            className="group/hl flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-full bg-card py-1.5 pr-3.5 pl-1.5 text-left text-xs shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-300 ease-spring active:scale-[0.99] hover:-translate-y-0.5 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:w-auto sm:justify-start sm:text-sm"
                         >
-                            <span
-                                className={cn(
-                                    'grid size-7 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground transition-transform duration-300 ease-spring group-hover/hl:scale-105',
-                                    item.tone === 'up' && 'bg-success/15 text-success',
-                                    item.tone === 'down' && 'bg-destructive/15 text-destructive',
-                                )}
-                            >
-                                <item.icon className="size-4" />
+                            <span className="flex min-w-0 items-center gap-2">
+                                <span
+                                    className={cn(
+                                        'grid size-7 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground transition-transform duration-300 ease-spring group-hover/hl:scale-105',
+                                        item.tone === 'up' && 'bg-success/15 text-success',
+                                        item.tone === 'down' && 'bg-destructive/15 text-destructive',
+                                    )}
+                                >
+                                    <item.icon className="size-4" />
+                                </span>
+                                <span className="truncate font-medium">{item.text}</span>
                             </span>
-                            <span className="font-medium">{item.text}</span>
-                            <ArrowUpRight className="size-3.5 text-primary opacity-60 transition-transform group-hover/hl:translate-x-0.5 group-hover/hl:-translate-y-0.5 group-hover/hl:opacity-100" />
+                            <ArrowUpRight className="size-3.5 shrink-0 text-primary opacity-65 transition-transform group-hover/hl:translate-x-0.5 group-hover/hl:-translate-y-0.5 group-hover/hl:opacity-100" />
                         </button>
                     </li>
                 ))}
@@ -382,21 +384,78 @@ function Report({ data, onInspect }: { data: ActivityStats; onInspect: (target: 
             </div>
 
             <ReportCard title={tr('report.allActiveUsers')} hint={tr('inspect.clickToInspect')}>
-                <DataTable
-                    label={tr('report.allActiveUsers')}
-                    columns={topUserColumns()}
-                    data={data.topUsers.map((u, i) => ({ ...u, rank: i + 1 }))}
-                    empty={empty}
-                    onRowClick={(u) =>
-                        onInspect({
-                            kind: 'user',
-                            userId: u.userId,
-                            userName: u.userName,
-                            avatarUrl: u.avatarUrl,
-                            isBot: u.isBot,
-                        })
-                    }
-                />
+                {/* Mobile-first: แสดงเป็นการ์ดแตะง่ายบนมือถือ แล้วแสดง DataTable บน md+ */}
+                <div className="space-y-2 md:hidden">
+                    {data.topUsers.length === 0 ? (
+                        <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
+                    ) : (
+                        data.topUsers.map((u, i) => (
+                            <button
+                                key={u.userId}
+                                type="button"
+                                onClick={() =>
+                                    onInspect({
+                                        kind: 'user',
+                                        userId: u.userId,
+                                        userName: u.userName,
+                                        avatarUrl: u.avatarUrl,
+                                        isBot: u.isBot,
+                                    })
+                                }
+                                className="w-full rounded-2xl border border-border/80 bg-card p-3 text-left transition-colors active:bg-accent"
+                            >
+                                <div className="flex items-center gap-2.5">
+                                    <RankBadge rank={i + 1} />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                                            {u.userName}
+                                            {u.isBot && <Badge variant="secondary">BOT</Badge>}
+                                        </p>
+                                        <p className="truncate font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                    </div>
+                                    <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-primary tabular-nums">
+                                        {formatNumber(u.total)}
+                                        <ArrowUpRight className="size-3.5" />
+                                    </span>
+                                </div>
+                                <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-[11px]">
+                                    <div>
+                                        <span className="text-muted-foreground">{tr('common.messages')}</span>
+                                        <p className="font-semibold tabular-nums">{formatNumber(u.messages)}</p>
+                                    </div>
+                                    <div>
+                                        <span className="text-muted-foreground">{tr('overview.voiceJoins')}</span>
+                                        <p className="font-semibold tabular-nums">{formatNumber(u.voiceJoins)}</p>
+                                    </div>
+                                    <div>
+                                        <span className="text-muted-foreground">{tr('common.command')}</span>
+                                        <p className="font-semibold tabular-nums">{formatNumber(u.commands)}</p>
+                                    </div>
+                                </div>
+                                <p className="mt-1.5 text-[10px] text-muted-foreground">
+                                    {tr('common.recent')}: {formatDateTime(u.lastSeen)}
+                                </p>
+                            </button>
+                        ))
+                    )}
+                </div>
+                <div className="hidden md:block">
+                    <DataTable
+                        label={tr('report.allActiveUsers')}
+                        columns={topUserColumns()}
+                        data={data.topUsers.map((u, i) => ({ ...u, rank: i + 1 }))}
+                        empty={empty}
+                        onRowClick={(u) =>
+                            onInspect({
+                                kind: 'user',
+                                userId: u.userId,
+                                userName: u.userName,
+                                avatarUrl: u.avatarUrl,
+                                isBot: u.isBot,
+                            })
+                        }
+                    />
+                </div>
             </ReportCard>
         </>
     );
@@ -446,7 +505,7 @@ function OverviewPage() {
             <GettingStarted />
             <Card>
                 <CardContent className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                         <PillTabs
                             label={tr('relations.timeRange')}
                             value={preset}
@@ -457,17 +516,17 @@ function OverviewPage() {
                                 if (value !== 'custom') setRange(rangeFromPreset(value, custom));
                             }}
                         />
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start">
                             <Label
                                 className={cn(
-                                    'flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3.5 text-sm font-medium transition-colors',
+                                    'flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3.5 text-xs font-medium transition-colors sm:text-sm',
                                     includeBots ? 'border-primary/35 bg-primary/5 text-foreground' : 'border-border bg-card text-muted-foreground',
                                 )}
                             >
                                 {tr('common.includeBots')}
                                 <Switch checked={includeBots} onCheckedChange={setIncludeBots} />
                             </Label>
-                            <Button variant="outline" onClick={refresh}>
+                            <Button variant="outline" size="sm" className="h-9" onClick={refresh}>
                                 {/* reduced motion: slow the spin instead of stopping it, so activity stays visible */}
                                 <RefreshCw className={isFetching ? 'animate-spin motion-reduce:[animation-duration:6s]' : undefined} /> {tr('common.refresh')}
                             </Button>
@@ -478,28 +537,28 @@ function OverviewPage() {
                         </div>
                     </div>
                     {preset === 'custom' && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Label className="gap-2">
-                                {tr('overview.from')}{' '}
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                            <Label className="flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                                <span>{tr('overview.from')}</span>
                                 <DateTimeInput
                                     mode="datetime"
-
-                                    className="w-56"
+                                    className="w-full sm:w-56"
                                     value={custom.from}
                                     onValueChange={(v) => setCustom((c) => ({ ...c, from: v }))}
                                 />
                             </Label>
-                            <Label className="gap-2">
-                                {tr('overview.to')}{' '}
+                            <Label className="flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                                <span>{tr('overview.to')}</span>
                                 <DateTimeInput
                                     mode="datetime"
-
-                                    className="w-56"
+                                    className="w-full sm:w-56"
                                     value={custom.to}
                                     onValueChange={(v) => setCustom((c) => ({ ...c, to: v }))}
                                 />
                             </Label>
-                            <Button onClick={() => setRange(rangeFromPreset('custom', custom))}>{tr('overview.viewData')}</Button>
+                            <Button className="w-full sm:w-auto" onClick={() => setRange(rangeFromPreset('custom', custom))}>
+                                {tr('overview.viewData')}
+                            </Button>
                         </div>
                     )}
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
