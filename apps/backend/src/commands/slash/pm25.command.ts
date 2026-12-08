@@ -58,7 +58,9 @@ export class Pm25Command implements SlashCommandHandler {
             });
         } catch (err) {
             this.logger.error(`/pm25 ${location ?? ''}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
-            await interaction.editReply({ content: '❌ ดึงข้อมูลฝุ่น PM2.5 ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', embeds: [], files: [], components: [] });
+            await interaction
+                .editReply({ content: '❌ ดึงข้อมูลฝุ่น PM2.5 ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', embeds: [], files: [], components: [] })
+                .catch(() => {});
         }
     }
 }

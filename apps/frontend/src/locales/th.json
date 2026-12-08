@@ -3361,5 +3361,11 @@
     "pm25.topCleanest": "5 อันดับอากาศดีที่สุดตอนนี้",
     "pm25.trackThisStation": "ติดตาม",
     "pm25.noThailandData": "ไม่สามารถดึงข้อมูลสถานี Air4Thai ได้ในขณะนี้",
-    "pm25.webhookConnected": "เชื่อม Webhook แล้ว"
+    "pm25.webhookConnected": "เชื่อม Webhook แล้ว",
+    "pm25.latitude": "ละติจูด (Latitude)",
+    "pm25.longitude": "ลองจิจูด (Longitude)",
+    "pm25.readingsCount": "{0} ครั้ง",
+    "pm25.avgPrefix": "เฉลี่ย: {0}",
+    "pm25.searchError": "ค้นหาสถานที่ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง",
+    "pm25.webhookPartialFailToast": "ส่งเข้า Discord แล้ว แต่ Outgoing Webhook ส่งไม่สำเร็จ"
 }

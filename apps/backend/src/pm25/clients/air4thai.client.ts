@@ -1,14 +1,83 @@
+import { X509Certificate } from 'node:crypto';
 import https from 'node:https';
 import tls from 'node:tls';
 import { Injectable, Logger } from '@nestjs/common';
 import { pm25LevelInfo, roundPm25, type Pm25StationInfo, type Pm25ThailandSnapshot } from '@notstack/shared';
 
 const AIR4THAI_URL = 'https://air4thai.pcd.go.th/services/getNewAQI_JSON.php';
-// Air4Thai ส่ง leaf cert ของ Let's Encrypt YR1 มาไม่ครบ chain — เสริม intermediate PEM ผ่าน HTTPS เพื่อให้ Node ตรวจไปถึง ISRG Root X1 ได้ครบโดยไม่ปิด TLS verification
+// Air4Thai ส่ง leaf cert ของ Let's Encrypt YR1 มาไม่ครบ chain — เสริม intermediate PEM ผ่าน HTTPS พร้อมตรวจ chain ไปถึง trusted root certificates ของระบบ
 const LETSENCRYPT_GEN_Y_PEM_URLS = ['https://letsencrypt.org/certs/gen-y/int-yr1.pem', 'https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem'] as const;
 const TIMEOUT_MS = 10_000;
 const CACHE_MS = 10 * 60 * 1000;
+const FAILURE_BACKOFF_MS = 30 * 1000;
+const MAX_PEM_BYTES = 16 * 1024;
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const OVER_STANDARD_THRESHOLD = 37.5;
+const USER_AGENT = 'Bot_NotStack/5.0 (PM2.5 Air Quality Monitor)';
+
+let cachedSystemRoots: X509Certificate[] | null = null;
+function getSystemRootCerts(): X509Certificate[] {
+    if (cachedSystemRoots) return cachedSystemRoots;
+    const certs: X509Certificate[] = [];
+    for (const pem of tls.rootCertificates) {
+        try {
+            certs.push(new X509Certificate(pem));
+        } catch {
+            // Skip unparseable root entries
+        }
+    }
+    cachedSystemRoots = certs;
+    return certs;
+}
+
+/**
+ * Verify that downloaded intermediate PEMs cryptographically chain up to Node's built-in trusted root store.
+ * Prevents trusting an arbitrary CA even if a remote cert endpoint were tampered with.
+ */
+export function filterTrustedIntermediatePems(pems: string[], trustedRoots: readonly X509Certificate[] = getSystemRootCerts()): string[] {
+    const parsed: Array<{ pem: string; cert: X509Certificate }> = [];
+    const now = Date.now();
+    for (const pem of pems) {
+        if (pem.length > MAX_PEM_BYTES) continue;
+        try {
+            const cert = new X509Certificate(pem);
+            if (!cert.ca) continue;
+            const notBefore = Date.parse(cert.validFrom);
+            const notAfter = Date.parse(cert.validTo);
+            if (Number.isFinite(notBefore) && now < notBefore) continue;
+            if (Number.isFinite(notAfter) && now > notAfter) continue;
+            parsed.push({ pem, cert });
+        } catch {
+            // Reject invalid X.509 certificates
+        }
+    }
+
+    const trusted: X509Certificate[] = [...trustedRoots];
+    const verified: string[] = [];
+    const remaining = new Set(parsed);
+
+    // Iteratively accept certificates directly issued & signed by an already-trusted cert
+    let progress = true;
+    while (progress && remaining.size > 0) {
+        progress = false;
+        for (const item of [...remaining]) {
+            const issuedByTrusted = trusted.some((parent) => {
+                try {
+                    return item.cert.checkIssued(parent) && item.cert.verify(parent.publicKey);
+                } catch {
+                    return false;
+                }
+            });
+            if (issuedByTrusted) {
+                verified.push(item.pem);
+                trusted.push(item.cert);
+                remaining.delete(item);
+                progress = true;
+            }
+        }
+    }
+    return verified;
+}
 
 interface Air4ThaiParam {
     value?: string | number | null;
@@ -115,34 +184,63 @@ export class Air4ThaiClient {
 
     private cached: { fetchedAt: number; updatedAt: string | null; stations: Pm25StationInfo[] } | null = null;
     private inflight: Promise<{ updatedAt: string | null; stations: Pm25StationInfo[] }> | null = null;
+    private lastFailureAt = 0;
     private extraCaPems: string[] | null = null;
+    private extraCaInflight: Promise<string[]> | null = null;
+    private extraCaAgent: https.Agent | null = null;
+    verifyExtraCaPems: (pems: string[]) => string[] = (pems) => filterTrustedIntermediatePems(pems);
 
     clearCache(): void {
         this.cached = null;
         this.inflight = null;
+        this.lastFailureAt = 0;
     }
 
     private async loadExtraCaPems(): Promise<string[]> {
         if (this.extraCaPems) return this.extraCaPems;
-        const pems: string[] = [];
-        for (const url of LETSENCRYPT_GEN_Y_PEM_URLS) {
-            const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
-            if (!res.ok) continue;
-            const pem = (await res.text()).trim();
-            if (pem.includes('BEGIN CERTIFICATE')) pems.push(pem);
+        if (this.extraCaInflight) return this.extraCaInflight;
+
+        const job = (async () => {
+            const rawPems: string[] = [];
+            for (const url of LETSENCRYPT_GEN_Y_PEM_URLS) {
+                const res = await this.fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+                if (!res.ok) continue;
+                const pem = (await res.text()).trim();
+                if (pem.length <= MAX_PEM_BYTES && pem.includes('BEGIN CERTIFICATE')) rawPems.push(pem);
+            }
+            const verified = this.verifyExtraCaPems(rawPems);
+            if (verified.length > 0) this.extraCaPems = verified;
+            return verified;
+        })();
+
+        this.extraCaInflight = job;
+        try {
+            return await job;
+        } finally {
+            if (this.extraCaInflight === job) this.extraCaInflight = null;
         }
-        if (pems.length > 0) this.extraCaPems = pems;
-        return pems;
+    }
+
+    private getExtraCaAgent(extraCa: string[]): https.Agent {
+        if (!this.extraCaAgent) {
+            this.extraCaAgent = new https.Agent({
+                ca: [...tls.rootCertificates, ...extraCa],
+                keepAlive: true,
+                maxSockets: 4,
+            });
+        }
+        return this.extraCaAgent;
     }
 
     private fetchWithExtraCa(url: string, extraCa: string[]): Promise<Air4ThaiPayload> {
+        const agent = this.getExtraCaAgent(extraCa);
         return new Promise((resolve, reject) => {
             const req = https.get(
                 url,
                 {
-                    ca: [...tls.rootCertificates, ...extraCa],
+                    agent,
                     timeout: TIMEOUT_MS,
-                    headers: { Accept: 'application/json', 'User-Agent': 'Bot_NotStack/4.4 (PM2.5 Air Quality Monitor)' },
+                    headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
                 },
                 (res) => {
                     if ((res.statusCode ?? 0) < 200 || (res.statusCode ?? 0) >= 300) {
@@ -151,7 +249,16 @@ export class Air4ThaiClient {
                         return;
                     }
                     const chunks: Buffer[] = [];
-                    res.on('data', (chunk: Buffer) => chunks.push(chunk));
+                    let totalBytes = 0;
+                    res.on('data', (chunk: Buffer) => {
+                        totalBytes += chunk.length;
+                        if (totalBytes > MAX_RESPONSE_BYTES) {
+                            res.destroy(new Error(`Response exceeded ${MAX_RESPONSE_BYTES} bytes`));
+                            return;
+                        }
+                        chunks.push(chunk);
+                    });
+                    res.on('error', reject);
                     res.on('end', () => {
                         try {
                             resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Air4ThaiPayload);
@@ -170,7 +277,7 @@ export class Air4ThaiClient {
         try {
             const res = await this.fetchImpl(AIR4THAI_URL, {
                 signal: AbortSignal.timeout(TIMEOUT_MS),
-                headers: { Accept: 'application/json', 'User-Agent': 'Bot_NotStack/4.4 (PM2.5 Air Quality Monitor)' },
+                headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             return (await res.json()) as Air4ThaiPayload;
@@ -189,6 +296,9 @@ export class Air4ThaiClient {
         if (!forceRefresh && this.cached && now - this.cached.fetchedAt < CACHE_MS) {
             return { updatedAt: this.cached.updatedAt, stations: this.cached.stations };
         }
+        if (!forceRefresh && this.cached && this.lastFailureAt > 0 && now - this.lastFailureAt < FAILURE_BACKOFF_MS) {
+            return { updatedAt: this.cached.updatedAt, stations: this.cached.stations };
+        }
         if (this.inflight) return this.inflight;
 
         const job = this.fetchFresh();
@@ -196,7 +306,7 @@ export class Air4ThaiClient {
         try {
             return await job;
         } finally {
-            this.inflight = null;
+            if (this.inflight === job) this.inflight = null;
         }
     }
 
@@ -211,9 +321,11 @@ export class Air4ThaiClient {
                 if (s.updatedAt && (!latestUpdated || s.updatedAt > latestUpdated)) latestUpdated = s.updatedAt;
             }
 
+            this.lastFailureAt = 0;
             this.cached = { fetchedAt: Date.now(), updatedAt: latestUpdated ?? new Date().toISOString(), stations };
             return { updatedAt: this.cached.updatedAt, stations };
         } catch (err) {
+            this.lastFailureAt = Date.now();
             this.logger.warn(`ดึงข้อมูล Air4Thai ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
             if (this.cached) return { updatedAt: this.cached.updatedAt, stations: this.cached.stations };
             return { updatedAt: null, stations: [] };

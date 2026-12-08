@@ -3361,5 +3361,11 @@
     "pm25.topCleanest": "Top 5 Cleanest Air Now",
     "pm25.trackThisStation": "Track",
     "pm25.noThailandData": "Air4Thai live station feed is currently unavailable",
-    "pm25.webhookConnected": "Webhook connected"
+    "pm25.webhookConnected": "Webhook connected",
+    "pm25.latitude": "Latitude",
+    "pm25.longitude": "Longitude",
+    "pm25.readingsCount": "{0} readings",
+    "pm25.avgPrefix": "avg: {0}",
+    "pm25.searchError": "Failed to search locations. Please try again.",
+    "pm25.webhookPartialFailToast": "Sent to Discord, but Outgoing Webhook failed"
 }

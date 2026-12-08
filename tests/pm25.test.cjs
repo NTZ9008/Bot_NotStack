@@ -29,19 +29,25 @@ function createPm25Prisma() {
     const logs = [];
     const subs = [];
 
-    return {
+    const prisma = {
         monitors,
         logs,
         subs,
+        async $transaction(ops) {
+            return Promise.all(ops);
+        },
         pm25Monitor: {
             async findMany({ where, take } = {}) {
                 let items = monitors.filter((m) => {
-                    if (where?.guildId && m.guildId !== where.guildId) return false;
+                    if (where?.guildId !== undefined) {
+                        if (typeof where.guildId === 'string' && m.guildId !== where.guildId) return false;
+                        if (where.guildId?.in && !where.guildId.in.includes(m.guildId)) return false;
+                    }
                     if (where?.enabled !== undefined && m.enabled !== where.enabled) return false;
                     if (where?.nextCheckAt?.lte && m.nextCheckAt.getTime() > where.nextCheckAt.lte.getTime()) return false;
                     return true;
                 });
-                items = [...items].sort((a, b) => a.id - b.id);
+                items = [...items].sort((a, b) => a.nextCheckAt.getTime() - b.nextCheckAt.getTime() || a.id - b.id);
                 if (take) items = items.slice(0, take);
                 return items.map((m) => ({ ...m }));
             },
@@ -94,6 +100,16 @@ function createPm25Prisma() {
                 Object.assign(row, data, { updatedAt: new Date() });
                 return { ...row };
             },
+            async updateMany({ where, data }) {
+                let count = 0;
+                for (const row of monitors) {
+                    if (where?.guildId && row.guildId !== where.guildId) continue;
+                    if (where?.enabled !== undefined && row.enabled !== where.enabled) continue;
+                    Object.assign(row, data, { updatedAt: new Date() });
+                    count++;
+                }
+                return { count };
+            },
             async delete({ where }) {
                 const idx = monitors.findIndex((m) => m.id === where.id);
                 if (idx >= 0) monitors.splice(idx, 1);
@@ -109,7 +125,7 @@ function createPm25Prisma() {
                 logs.push(row);
                 return { ...row };
             },
-            async findMany({ where, take } = {}) {
+            async findMany({ where, orderBy, take } = {}) {
                 let items = logs.filter((l) => {
                     if (where?.monitorId !== undefined) {
                         if (typeof where.monitorId === 'number' && l.monitorId !== where.monitorId) return false;
@@ -118,7 +134,8 @@ function createPm25Prisma() {
                     if (where?.checkedAt?.gte && l.checkedAt.getTime() < where.checkedAt.gte.getTime()) return false;
                     return true;
                 });
-                items = [...items].sort((a, b) => a.checkedAt.getTime() - b.checkedAt.getTime());
+                const desc = orderBy?.checkedAt === 'desc';
+                items = [...items].sort((a, b) => (desc ? b.checkedAt.getTime() - a.checkedAt.getTime() : a.checkedAt.getTime() - b.checkedAt.getTime()));
                 if (take) items = items.slice(0, take);
                 return items.map((l) => ({ ...l }));
             },
@@ -135,18 +152,33 @@ function createPm25Prisma() {
             },
         },
         pm25UserSubscription: {
-            async findMany({ where } = {}) {
-                return subs.filter((s) => where?.enabled === undefined || s.enabled === where.enabled).map((s) => ({ ...s }));
+            async findMany({ where, take } = {}) {
+                let items = subs.filter((s) => {
+                    if (where?.enabled !== undefined && s.enabled !== where.enabled) return false;
+                    if (where?.id?.gt !== undefined && s.id <= where.id.gt) return false;
+                    if (where?.guildId !== undefined) {
+                        if (typeof where.guildId === 'string' && s.guildId !== where.guildId) return false;
+                        if (where.guildId?.in && !where.guildId.in.includes(s.guildId)) return false;
+                    }
+                    return true;
+                });
+                items = [...items].sort((a, b) => a.id - b.id);
+                if (take) items = items.slice(0, take);
+                return items.map((s) => ({ ...s }));
             },
             async findFirst({ where }) {
+                const matchClause = (s, clause) =>
+                    (clause.locationName === undefined || s.locationName === clause.locationName) &&
+                    (clause.stationId === undefined || s.stationId === clause.stationId) &&
+                    (clause.lat === undefined || (s.lat >= clause.lat.gte && s.lat <= clause.lat.lte)) &&
+                    (clause.lon === undefined || (s.lon >= clause.lon.gte && s.lon <= clause.lon.lte));
                 const found = subs.find(
                     (s) =>
                         s.guildId === where.guildId &&
                         s.userId === where.userId &&
-                        (where.locationName === undefined || s.locationName === where.locationName) &&
                         (where.enabled === undefined || s.enabled === where.enabled) &&
-                        (where.lat === undefined || (s.lat >= where.lat.gte && s.lat <= where.lat.lte)) &&
-                        (where.lon === undefined || (s.lon >= where.lon.gte && s.lon <= where.lon.lte)),
+                        matchClause(s, where) &&
+                        (!where.OR || where.OR.some((clause) => matchClause(s, clause))),
                 );
                 return found ? { ...found } : null;
             },
@@ -171,6 +203,16 @@ function createPm25Prisma() {
                 Object.assign(row, data, { updatedAt: new Date() });
                 return { ...row };
             },
+            async updateMany({ where, data }) {
+                let count = 0;
+                for (const row of subs) {
+                    if (where?.guildId && row.guildId !== where.guildId) continue;
+                    if (where?.enabled !== undefined && row.enabled !== where.enabled) continue;
+                    Object.assign(row, data, { updatedAt: new Date() });
+                    count++;
+                }
+                return { count };
+            },
             async delete({ where }) {
                 const idx = subs.findIndex((s) => s.id === where.id);
                 if (idx >= 0) subs.splice(idx, 1);
@@ -178,6 +220,7 @@ function createPm25Prisma() {
             },
         },
     };
+    return prisma;
 }
 
 function createMockDiscord() {
@@ -922,9 +965,30 @@ test('PM2.5 edge cases: chart empty fallback, Air4Thai TLS extra-CA loader, moni
     });
     assert.ok(Buffer.isBuffer(emptyChart) && emptyChart.length > 1_000);
 
-    // Air4ThaiClient normalization edge cases & HTTPS extra-CA retry branch
+    // Air4ThaiClient normalization edge cases & HTTPS extra-CA retry branch (rejects bogus PEMs by default; accepts verified intermediates)
+    const a4tUntrusted = new Air4ThaiClient();
+    a4tUntrusted.fetchImpl = async (url) => {
+        const parsedUrl = url instanceof URL ? url : new URL(String(url));
+        const host = parsedUrl.hostname;
+        if (host === 'letsencrypt.org' || host.endsWith('.letsencrypt.org')) {
+            return {
+                ok: true,
+                status: 200,
+                async text() {
+                    return '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+                },
+            };
+        }
+        const err = new Error('TLS leaf error');
+        err.cause = { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' };
+        throw err;
+    };
+    const untrustedRes = await a4tUntrusted.getAllStations();
+    assert.equal(untrustedRes.stations.length, 0);
+
     const a4t = new Air4ThaiClient();
     let extraCaCalledWith = null;
+    a4t.verifyExtraCaPems = (pems) => pems;
     a4t.fetchWithExtraCa = async (url, extraCa) => {
         extraCaCalledWith = { url, count: extraCa.length };
         return {
@@ -1135,4 +1199,105 @@ test('PM2.5 edge cases: chart empty fallback, Air4Thai TLS extra-CA loader, moni
     });
     await errTask.tick();
     assert.equal(subEvaluated, 1);
+});
+
+test('PM2.5 v5.0 hardening: rejects empty coords, prevents worker starvation, coalesces concurrent checks, resets alert state on move, auto-disables 50007 DM', async () => {
+    // 1) Empty string / null / boolean lat & lon must not coerce to Null Island (0, 0)
+    assert.equal(
+        pm25MonitorInputSchema.safeParse({ name: 'Bad', lat: '', lon: '100.5', channelId: CHANNEL_A }).success,
+        false,
+    );
+    assert.equal(
+        pm25MonitorInputSchema.safeParse({ name: 'Bad', lat: null, lon: false, channelId: CHANNEL_A }).success,
+        false,
+    );
+
+    // 2) Worker starvation prevention: 60 overdue monitors in uninstalled guild must not starve active guild
+    const starvPrisma = createPm25Prisma();
+    const veryOld = new Date(Date.now() - 3600_000);
+    const recentDue = new Date(Date.now() - 10_000);
+    for (let i = 0; i < 60; i++) {
+        await starvPrisma.pm25Monitor.create({
+            data: { guildId: GUILD_B, name: `Uninstalled ${i}`, lat: 13.7, lon: 100.5, channelId: CHANNEL_A, nextCheckAt: veryOld },
+        });
+    }
+    await starvPrisma.pm25Monitor.create({
+        data: { guildId: GUILD_A, name: 'Active Guild', lat: 13.75, lon: 100.5, channelId: CHANNEL_A, nextCheckAt: recentDue },
+    });
+    const checkedIds = [];
+    const starvTask = new Pm25MonitorTask(
+        starvPrisma,
+        {
+            async executeCheck(m) {
+                checkedIds.push(m.guildId);
+            },
+            async evaluateUserSubscription() {},
+            async pruneOldLogs() {
+                return 0;
+            },
+        },
+        {
+            async getInstalledGuildIds() {
+                return [GUILD_A];
+            },
+            async isInstalled(gid) {
+                return gid === GUILD_A;
+            },
+        },
+    );
+    await starvTask.tick();
+    assert.deepEqual(checkedIds, [GUILD_A]);
+
+    // 3) Concurrent executeCheck coalesces into one reading log and one alert
+    const prisma = createPm25Prisma();
+    const discord = createMockDiscord();
+    const air4thai = new Air4ThaiClient();
+    const openMeteo = new OpenMeteoAirClient();
+    air4thai.fetchImpl = async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+            await new Promise((r) => setTimeout(r, 20));
+            return {
+                stations: [
+                    {
+                        stationID: 's1',
+                        nameTH: 'สถานีทดสอบ',
+                        lat: '13.75',
+                        long: '100.50',
+                        AQILast: { date: '2026-12-06', time: '17:00', PM25: { value: '55.0' }, AQI: { aqi: '120' } },
+                    },
+                ],
+            };
+        },
+    });
+    openMeteo.fetchImpl = async () => ({ ok: false, status: 503 });
+    const service = new Pm25Service(prisma, discord, air4thai, openMeteo);
+    const m = await prisma.pm25Monitor.create({
+        data: { guildId: GUILD_A, name: 'RaceTest', lat: 13.75, lon: 100.5, threshold: 37.5, channelId: CHANNEL_A },
+    });
+    await Promise.all([service.executeCheck(m), service.executeCheck(m)]);
+    assert.equal(prisma.logs.length, 1);
+    assert.equal(discord.sentMessages.length, 1);
+
+    // 4) update() moving location resets stale lastAlertState & lastPm25
+    const moved = await service.update(GUILD_A, m.id, { lat: 18.7883, lon: 98.9853 });
+    assert.equal(moved.lastAlertState, 'NORMAL');
+    assert.equal(moved.lastPm25, null);
+
+    // 5) evaluateUserSubscription auto-disables subscription on Discord code 50007
+    const sub = await prisma.pm25UserSubscription.upsert({
+        where: { guildId_userId_locationName: { guildId: GUILD_A, userId: USER_A, locationName: 'BlockedDM' } },
+        create: { guildId: GUILD_A, userId: USER_A, locationName: 'BlockedDM', stationId: 's1', lat: 13.75, lon: 100.5, threshold: 37.5, enabled: true },
+        update: {},
+    });
+    discord.client.users.fetch = async () => ({
+        async send() {
+            const err = new Error('Cannot send messages to this user');
+            err.code = 50007;
+            throw err;
+        },
+    });
+    await service.evaluateUserSubscription(sub);
+    assert.equal(prisma.subs.find((s) => s.id === sub.id).enabled, false);
 });

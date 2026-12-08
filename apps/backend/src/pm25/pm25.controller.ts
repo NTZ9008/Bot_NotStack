@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type {
     Pm25LocationMatch,
     Pm25MonitorDetailResponse,
@@ -8,6 +8,7 @@ import type {
     SuccessResponse,
 } from '@notstack/shared';
 import type { Response } from 'express';
+import { RenderRateLimitGuard } from '../auth/guards/rate-limit.guard';
 import { Audit, AuditCtx } from '../common/decorators/audit.decorator';
 import type { AuditContext } from '../common/interfaces/app-request.interface';
 import { requireId } from '../common/utils/parse.util';
@@ -35,7 +36,7 @@ export class Pm25Controller {
 
     @Get('search')
     search(@Query('q') q?: string): Promise<Pm25LocationMatch[]> {
-        return this.pm25.searchLocations(q ?? '');
+        return this.pm25.searchLocations(String(q ?? '').slice(0, 100));
     }
 
     @Get(':id')
@@ -43,6 +44,7 @@ export class Pm25Controller {
         return this.pm25.detail(guildId, requireId(idParam, 'ไม่พบพื้นที่ติดตามฝุ่น PM2.5 นี้'));
     }
 
+    @UseGuards(RenderRateLimitGuard)
     @Get(':id/chart')
     async chart(@GuildId() guildId: string, @Param('id') idParam: string, @Res() res: Response): Promise<void> {
         const id = requireId(idParam, 'ไม่พบพื้นที่ติดตามฝุ่น PM2.5 นี้');
@@ -112,6 +114,7 @@ export class Pm25Controller {
     }
 
     @Audit('pm25.monitor_check')
+    @UseGuards(RenderRateLimitGuard)
     @Post(':id/check')
     @HttpCode(HttpStatus.OK)
     async checkNow(@GuildId() guildId: string, @Param('id') idParam: string, @AuditCtx() audit: AuditContext): Promise<Pm25MonitorSummary> {
@@ -121,6 +124,7 @@ export class Pm25Controller {
     }
 
     @Audit('pm25.test_alert')
+    @UseGuards(RenderRateLimitGuard)
     @Post(':id/test-alert')
     @HttpCode(HttpStatus.OK)
     async testAlert(

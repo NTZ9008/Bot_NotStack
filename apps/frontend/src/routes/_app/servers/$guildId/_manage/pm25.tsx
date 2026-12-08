@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import type { CreatePm25MonitorInput, Pm25MonitorSummary, UpdatePm25MonitorInput } from '@notstack/shared';
+import { useCallback, useMemo, useState } from 'react';
+import type { CreatePm25MonitorInput, GuildChannel, GuildRole, Pm25MonitorSummary, UpdatePm25MonitorInput } from '@notstack/shared';
 import { roundPm25 } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
@@ -30,11 +30,14 @@ import { errorMessage } from '@/lib/api';
 import { formatTimeAgo } from '@/lib/format';
 import { tr, useT } from '@/lib/i18n';
 
+const EMPTY_CHANNELS: GuildChannel[] = [];
+const EMPTY_ROLES: GuildRole[] = [];
+
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/pm25')({
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('pm25-monitor')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(pm25OverviewQuery(params.guildId)),
+            context.queryClient.ensureQueryData(pm25OverviewQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]);
@@ -56,8 +59,8 @@ function Pm25PageContent() {
     const confirm = useConfirm();
 
     const { data, isLoading, isFetching, error, refetch } = useQuery(pm25OverviewQuery(guildId));
-    const { data: channels = [] } = useQuery(guildChannelsQuery(guildId));
-    const { data: roles = [] } = useQuery(guildRolesQuery(guildId));
+    const { data: channels = EMPTY_CHANNELS } = useQuery(guildChannelsQuery(guildId));
+    const { data: roles = EMPTY_ROLES } = useQuery(guildRolesQuery(guildId));
     const { create, update, remove, checkNow, testAlert } = usePm25Mutations(guildId);
 
     const [search, setSearch] = useState('');
@@ -77,11 +80,11 @@ function Pm25PageContent() {
         setDialogOpen(true);
     };
 
-    const openEdit = (monitor: Pm25MonitorSummary) => {
+    const openEdit = useCallback((monitor: Pm25MonitorSummary) => {
         setEditingMonitor(monitor);
         setDialogPreset(null);
         setDialogOpen(true);
-    };
+    }, []);
 
     const handleSubmitDialog = async (payload: CreatePm25MonitorInput | UpdatePm25MonitorInput) => {
         try {
@@ -99,61 +102,76 @@ function Pm25PageContent() {
         }
     };
 
-    const handleDelete = async (monitor: Pm25MonitorSummary) => {
-        const ok = await confirm({
-            title: t('pm25.confirmDeleteTitle', { 0: monitor.name }),
-            description: t('pm25.confirmDeleteDesc'),
-            confirmText: t('common.delete'),
-            destructive: true,
-        });
-        if (!ok) return;
-        try {
-            await remove.mutateAsync(monitor.id);
-            toast.success(t('pm25.deletedToast'));
-            if (selectedMonitorId === monitor.id) setSelectedMonitorId(null);
-        } catch (err) {
-            toast.error(errorMessage(err));
-        }
-    };
-
-    const handleCheckNow = async (monitor: Pm25MonitorSummary) => {
-        setCheckingId(monitor.id);
-        try {
-            await checkNow.mutateAsync(monitor.id);
-            setSelectedMonitorId(monitor.id);
-            toast.success(t('pm25.checkedToast', { 0: monitor.name }));
-        } catch (err) {
-            toast.error(errorMessage(err));
-        } finally {
-            setCheckingId(null);
-        }
-    };
-
-    const handleTestAlert = async (monitor: Pm25MonitorSummary) => {
-        setTestingId(monitor.id);
-        try {
-            const res = await testAlert.mutateAsync(monitor.id);
-            if (res.discordSent || res.webhookSent) {
-                toast.success(t('pm25.testAlertSentToast', { 0: monitor.name }));
-            } else {
-                toast.error(t('pm25.testAlertFailedToast'));
+    const handleDelete = useCallback(
+        async (monitor: Pm25MonitorSummary) => {
+            const ok = await confirm({
+                title: t('pm25.confirmDeleteTitle', { 0: monitor.name }),
+                description: t('pm25.confirmDeleteDesc'),
+                confirmText: t('common.delete'),
+                destructive: true,
+            });
+            if (!ok) return;
+            try {
+                await remove.mutateAsync(monitor.id);
+                toast.success(t('pm25.deletedToast'));
+                setSelectedMonitorId((prev) => (prev === monitor.id ? null : prev));
+            } catch (err) {
+                toast.error(errorMessage(err));
             }
-        } catch (err) {
-            toast.error(errorMessage(err));
-        } finally {
-            setTestingId(null);
-        }
-    };
+        },
+        [confirm, remove, t],
+    );
 
-    const handleToggleEnabled = async (monitor: Pm25MonitorSummary, nextEnabled: boolean) => {
-        try {
-            await update.mutateAsync({ id: monitor.id, body: { enabled: nextEnabled } });
-        } catch (err) {
-            toast.error(errorMessage(err));
-        }
-    };
+    const handleCheckNow = useCallback(
+        async (monitor: Pm25MonitorSummary) => {
+            setCheckingId(monitor.id);
+            try {
+                await checkNow.mutateAsync(monitor.id);
+                setSelectedMonitorId(monitor.id);
+                toast.success(t('pm25.checkedToast', { 0: monitor.name }));
+            } catch (err) {
+                toast.error(errorMessage(err));
+            } finally {
+                setCheckingId(null);
+            }
+        },
+        [checkNow, t],
+    );
 
-    const columns: ColumnDef<Pm25MonitorSummary>[] = [
+    const handleTestAlert = useCallback(
+        async (monitor: Pm25MonitorSummary) => {
+            setTestingId(monitor.id);
+            try {
+                const res = await testAlert.mutateAsync(monitor.id);
+                if (res.discordSent && monitor.webhookUrl && !res.webhookSent) {
+                    toast.warning(t('pm25.webhookPartialFailToast'));
+                } else if (res.discordSent || res.webhookSent) {
+                    toast.success(t('pm25.testAlertSentToast', { 0: monitor.name }));
+                } else {
+                    toast.error(t('pm25.testAlertFailedToast'));
+                }
+            } catch (err) {
+                toast.error(errorMessage(err));
+            } finally {
+                setTestingId(null);
+            }
+        },
+        [t, testAlert],
+    );
+
+    const handleToggleEnabled = useCallback(
+        async (monitor: Pm25MonitorSummary, nextEnabled: boolean) => {
+            try {
+                await update.mutateAsync({ id: monitor.id, body: { enabled: nextEnabled } });
+            } catch (err) {
+                toast.error(errorMessage(err));
+            }
+        },
+        [update],
+    );
+
+    const columns = useMemo<ColumnDef<Pm25MonitorSummary>[]>(
+        () => [
         {
             accessorKey: 'name',
             header: t('pm25.colLocation'),
@@ -201,7 +219,7 @@ function Pm25PageContent() {
                     <div className="font-medium text-foreground">
                         {row.original.avg24h !== null ? `${row.original.avg24h} / ${row.original.max24h} µg/m³` : '—'}
                     </div>
-                    <div className="text-[11px] text-muted-foreground">{row.original.checks24hCount} readings</div>
+                    <div className="text-[11px] text-muted-foreground">{t('pm25.readingsCount', { 0: row.original.checks24hCount })}</div>
                 </div>
             ),
         },
@@ -316,7 +334,9 @@ function Pm25PageContent() {
                 );
             },
         },
-    ];
+    ],
+        [channels, checkingId, handleCheckNow, handleDelete, handleTestAlert, handleToggleEnabled, openEdit, roleMap, t, testingId],
+    );
 
     const filteredMonitors = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -395,7 +415,9 @@ function Pm25PageContent() {
                                         )}
                                     </p>
                                     <p className="text-[11px] text-muted-foreground">
-                                        avg: {summary?.avgPm25 !== null && summary?.avgPm25 !== undefined ? `${summary.avgPm25} µg/m³` : '—'}
+                                        {t('pm25.avgPrefix', {
+                                            0: summary?.avgPm25 !== null && summary?.avgPm25 !== undefined ? `${summary.avgPm25} µg/m³` : '—',
+                                        })}
                                     </p>
                                 </div>
                                 <div className="rounded-xl bg-amber-500/12 p-2.5 text-amber-500">

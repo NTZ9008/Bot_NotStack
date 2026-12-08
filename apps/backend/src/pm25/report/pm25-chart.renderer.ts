@@ -34,6 +34,18 @@ function drawRoundedRect(ctx: SKRSContext2D, x: number, y: number, w: number, h:
     ctx.roundRect(x, y, w, h, r);
 }
 
+function fitText(ctx: SKRSContext2D, text: string, maxWidth: number): string {
+    if (ctx.measureText(text).width <= maxWidth) return text;
+    let lo = 0;
+    let hi = text.length;
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo > 0 ? `${text.slice(0, lo)}…` : '…';
+}
+
 export interface Pm25ChartInput {
     locationName: string;
     stationName?: string | null;
@@ -42,7 +54,7 @@ export interface Pm25ChartInput {
     points: Pm25ForecastPoint[];
 }
 
-export function renderPm25ForecastChart(input: Pm25ChartInput): Buffer {
+function drawPm25ForecastCanvas(input: Pm25ChartInput) {
     const canvas = createCanvas(WIDTH, HEIGHT);
     const ctx = canvas.getContext('2d');
 
@@ -57,23 +69,25 @@ export function renderPm25ForecastChart(input: Pm25ChartInput): Buffer {
     const current = input.currentPm25 ?? points[0]?.pm25 ?? 0;
     const level = pm25LevelInfo(current);
 
-    // หัวการ์ด
+    const badgeW = 240;
+    const badgeH = 66;
+    const badgeX = RIGHT - badgeW;
+    const badgeY = 26;
+    const headerMaxW = badgeX - LEFT - 20;
+
+    // หัวการ์ด (ตัดคำพร้อม … ไม่ให้ทับกับป้ายค่า PM2.5 ด้านขวา)
     ctx.fillStyle = '#F8FAFC';
     ctx.font = font(700, 30);
-    ctx.fillText(`พยากรณ์ฝุ่น PM2.5 · ${input.locationName}`, LEFT, 56);
+    ctx.fillText(fitText(ctx, `พยากรณ์ฝุ่น PM2.5 · ${input.locationName}`, headerMaxW), LEFT, 56);
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = font(400, 18);
     const subtitle = input.stationName
         ? `สถานี: ${input.stationName}  |  พยากรณ์ 24 ชม. (Open-Meteo)`
         : 'พยากรณ์แนวโน้มฝุ่น PM2.5 รายชั่วโมง 24 ชม. ข้างหน้า (µg/m³)';
-    ctx.fillText(subtitle, LEFT, 86);
+    ctx.fillText(fitText(ctx, subtitle, headerMaxW), LEFT, 86);
 
     // ป้ายค่าปัจจุบันมุมขวาบน
-    const badgeW = 240;
-    const badgeH = 66;
-    const badgeX = RIGHT - badgeW;
-    const badgeY = 26;
     drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 14);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
@@ -257,5 +271,13 @@ export function renderPm25ForecastChart(input: Pm25ChartInput): Buffer {
         lx += ctx.measureText(item.label).width + 38;
     }
 
-    return canvas.toBuffer('image/png');
+    return canvas;
+}
+
+export function renderPm25ForecastChart(input: Pm25ChartInput): Buffer {
+    return drawPm25ForecastCanvas(input).toBuffer('image/png');
+}
+
+export async function renderPm25ForecastChartAsync(input: Pm25ChartInput): Promise<Buffer> {
+    return drawPm25ForecastCanvas(input).encode('png');
 }

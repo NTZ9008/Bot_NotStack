@@ -39,6 +39,14 @@ export class PluginsService implements OnApplicationBootstrap {
     private readonly logger = new Logger('Plugins');
     private readonly cache = new Map<string, { installed: Set<PluginId>; at: number }>();
     private readonly loading = new Map<string, Promise<Set<PluginId>>>();
+    private readonly versions = new Map<string, number>();
+
+    private bumpVersion(guildId: string): number {
+        const next = (this.versions.get(guildId) ?? 0) + 1;
+        this.versions.set(guildId, next);
+        this.cache.delete(guildId);
+        return next;
+    }
 
     constructor(
         private readonly prisma: PrismaService,
@@ -128,6 +136,7 @@ export class PluginsService implements OnApplicationBootstrap {
 
         let pending = this.loading.get(guildId);
         if (!pending) {
+            const version = this.versions.get(guildId) ?? 0;
             pending = this.prisma.guildPlugin
                 .findMany({ where: { guildId, enabled: true }, select: { pluginId: true } })
                 .then((rows) => {
@@ -135,17 +144,30 @@ export class PluginsService implements OnApplicationBootstrap {
                     for (const row of rows) {
                         if (isPluginId(row.pluginId)) installed.add(row.pluginId);
                     }
-                    if (this.cache.size >= MAX_CACHE_GUILDS) {
-                        const oldestKey = this.cache.keys().next().value;
-                        if (oldestKey !== undefined) this.cache.delete(oldestKey);
+                    // Guard against stale in-flight loads racing with install()/uninstall()
+                    if ((this.versions.get(guildId) ?? 0) === version) {
+                        if (this.cache.size >= MAX_CACHE_GUILDS) {
+                            const oldestKey = this.cache.keys().next().value;
+                            if (oldestKey !== undefined) this.cache.delete(oldestKey);
+                        }
+                        this.cache.set(guildId, { installed, at: Date.now() });
                     }
-                    this.cache.set(guildId, { installed, at: Date.now() });
                     return installed;
                 })
-                .finally(() => this.loading.delete(guildId));
+                .finally(() => {
+                    if (this.loading.get(guildId) === pending) this.loading.delete(guildId);
+                });
             this.loading.set(guildId, pending);
         }
         return pending;
+    }
+
+    async getInstalledGuildIds(pluginId: PluginId): Promise<string[]> {
+        const rows = await this.prisma.guildPlugin.findMany({
+            where: { pluginId, enabled: true },
+            select: { guildId: true },
+        });
+        return rows.map((row) => row.guildId);
     }
 
     async getInstalledIds(guildId: string): Promise<PluginId[]> {
@@ -197,7 +219,7 @@ export class PluginsService implements OnApplicationBootstrap {
             create: { guildId, pluginId: rawPluginId, enabled: true, installedBy },
             update: { enabled: true, installedBy, installedAt: new Date() },
         });
-        this.cache.delete(guildId);
+        this.bumpVersion(guildId);
         return this.list(guildId);
     }
 
@@ -208,7 +230,7 @@ export class PluginsService implements OnApplicationBootstrap {
             create: { guildId, pluginId: rawPluginId, enabled: false, installedBy: null },
             update: { enabled: false },
         });
-        this.cache.delete(guildId);
+        this.bumpVersion(guildId);
         return this.list(guildId);
     }
 }
