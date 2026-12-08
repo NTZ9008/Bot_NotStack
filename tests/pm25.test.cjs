@@ -1372,7 +1372,7 @@ test('Air4ThaiClient TLS extra-CA verification, fetchWithExtraCa error paths, an
     let pemCalls = 0;
     const tlsErr = Object.assign(new Error('unable to verify leaf'), { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } });
     client.fetchImpl = async (url) => {
-        if (String(url).includes('letsencrypt.org')) {
+        if (new URL(String(url)).hostname === 'letsencrypt.org') {
             pemCalls++;
             if (pemCalls === 1) return { ok: false, status: 404, text: async () => '' };
             return { ok: true, status: 200, text: async () => firstRootPem };
