@@ -264,11 +264,130 @@ export const activityQuerySchema = z.object({
         .optional(),
     userId: snowflakeQuery,
     channelId: snowflakeQuery,
+    executorId: snowflakeQuery,
     q: optionalText(100),
     cursor: optionalId,
     limit: optionalId.transform((value) => Math.min(value ?? 50, 200)),
 });
 export type ActivityQuery = z.output<typeof activityQuerySchema>;
+
+export const ACTIVITY_INSPECT_KINDS = ['bucket', 'user', 'channel', 'event', 'metric'] as const;
+export type ActivityInspectKind = (typeof ACTIVITY_INSPECT_KINDS)[number];
+
+export const ACTIVITY_INSPECT_METRICS = ['activeUsers', 'messages', 'voice', 'memberChange'] as const;
+export type ActivityInspectMetric = (typeof ACTIVITY_INSPECT_METRICS)[number];
+
+export const activityInspectQuerySchema = z.object({
+    ...rangeQuery,
+    kind: z.enum(ACTIVITY_INSPECT_KINDS),
+    tz: optionalText(64),
+    userId: snowflakeQuery,
+    channelId: snowflakeQuery,
+    executorId: snowflakeQuery,
+    eventKey: z
+        .unknown()
+        .transform((value) =>
+            typeof value === 'string' && value
+                ? value
+                      .split(',')
+                      .map((key) => key.trim())
+                      .filter(Boolean)
+                      .slice(0, 50)
+                : undefined,
+        )
+        .optional(),
+    metric: z.enum(ACTIVITY_INSPECT_METRICS).optional(),
+    limit: optionalId.transform((value) => Math.min(value ?? 12, 50)),
+});
+export type ActivityInspectQuery = z.output<typeof activityInspectQuerySchema>;
+
+export type ActivityVoiceSessionEndReason = 'left' | 'switched' | 'moved' | 'disconnected' | 'ongoing';
+
+export interface ActivityInspectVoiceSession {
+    userId: string;
+    userName: string;
+    channelId: string | null;
+    channelName: string;
+    startedAt: string;
+    endedAt: string;
+    durationMinutes: number;
+    endReason: ActivityVoiceSessionEndReason;
+}
+
+export interface ActivityInspectMemberContext {
+    userId: string;
+    displayName: string;
+    username: string | null;
+    avatarUrl: string | null;
+    isBot: boolean;
+    inGuild: boolean;
+    joinedAt: string | null;
+    presenceStatus: 'online' | 'idle' | 'dnd' | 'offline' | null;
+    roles: { id: string; name: string; color: string | null }[];
+}
+
+export interface ActivityInspectChannelContext {
+    channelId: string;
+    name: string;
+    type: string;
+    categoryName: string | null;
+    activeMembersNow: number;
+}
+
+export interface ActivityInspectTopUser extends ActivityTopUser {
+    voiceMinutes: number;
+}
+
+export interface ActivityInspectTopChannel {
+    channelId: string;
+    channelName: string;
+    total: number;
+    uniqueUsers: number;
+    voiceMinutes: number;
+}
+
+export interface ActivityInspectExecutor {
+    executorId: string;
+    executorName: string;
+    total: number;
+}
+
+export interface ActivityInspectResponse {
+    kind: ActivityInspectKind;
+    range: { from: string; to: string; interval: ActivityInterval; timeZone: string; includeBots: boolean };
+    summary: {
+        totalEvents: number;
+        previousPeriodEvents: number | null;
+        serverTotalEvents: number;
+        uniqueUsers: number;
+        uniqueChannels: number;
+        uniqueExecutors: number;
+        messages: number;
+        commands: number;
+        voiceJoins: number;
+        voiceLeaves: number;
+        voiceMinutes: number;
+        voiceSessions: number;
+        avgVoiceSessionMinutes: number;
+        longestVoiceSessionMinutes: number;
+        serverJoin: number;
+        serverLeave: number;
+        firstEventAt: string | null;
+        lastEventAt: string | null;
+        peakBucketLabel: string | null;
+        peakBucketCount: number;
+    };
+    labels: string[];
+    series: number[];
+    hourlyDistribution: number[];
+    breakdown: { eventKey: string; label: string; group: string; total: number }[];
+    topUsers: ActivityInspectTopUser[];
+    topChannels: ActivityInspectTopChannel[];
+    topExecutors: ActivityInspectExecutor[];
+    voiceSessions: ActivityInspectVoiceSession[];
+    memberContext?: ActivityInspectMemberContext | null;
+    channelContext?: ActivityInspectChannelContext | null;
+}
 
 export interface ActivityTopUser {
     userId: string;
