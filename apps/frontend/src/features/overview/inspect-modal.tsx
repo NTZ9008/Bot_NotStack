@@ -298,14 +298,14 @@ function SummaryGrid({ data }: { data: ActivityInspectResponse }) {
     const showMemberNet = data.kind === 'metric' || summary.serverJoin > 0 || summary.serverLeave > 0;
 
     return (
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-border/80 bg-card p-3.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{tr('inspect.totalEvents')}</span>
-                    <Activity className="size-3.5 text-primary" />
+        <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
+            <div className="rounded-2xl border border-border/80 bg-card p-3 sm:p-3.5">
+                <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                    <span className="truncate">{tr('inspect.totalEvents')}</span>
+                    <Activity className="size-3.5 shrink-0 text-primary" />
                 </div>
-                <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatNumber(summary.totalEvents)}</p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{formatNumber(summary.totalEvents)}</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] sm:gap-1.5 sm:text-[11px]">
                     {summary.serverTotalEvents > 0 && (
                         <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground">
                             {tr('inspect.ofServer', { pct: sharePct })}
@@ -340,13 +340,13 @@ function SummaryGrid({ data }: { data: ActivityInspectResponse }) {
                 </div>
             </div>
 
-            <div className="rounded-2xl border border-border/80 bg-card p-3.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{tr('inspect.uniqueUsers')}</span>
-                    <Users className="size-3.5 text-primary" />
+            <div className="rounded-2xl border border-border/80 bg-card p-3 sm:p-3.5">
+                <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                    <span className="truncate">{tr('inspect.uniqueUsers')}</span>
+                    <Users className="size-3.5 shrink-0 text-primary" />
                 </div>
-                <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatNumber(summary.uniqueUsers)}</p>
-                <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{formatNumber(summary.uniqueUsers)}</p>
+                <p className="mt-1.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
                     {tr('inspect.uniqueChannels')}: <strong>{formatNumber(summary.uniqueChannels)}</strong>
                     {summary.uniqueExecutors > 0 && (
                         <>
@@ -358,40 +358,40 @@ function SummaryGrid({ data }: { data: ActivityInspectResponse }) {
             </div>
 
             {showVoice ? (
-                <div className="rounded-2xl border border-border/80 bg-card p-3.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <span>{tr('inspect.voiceSummary')}</span>
-                        <Headphones className="size-3.5 text-info" />
+                <div className="rounded-2xl border border-border/80 bg-card p-3 sm:p-3.5">
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                        <span className="truncate">{tr('inspect.voiceSummary')}</span>
+                        <Headphones className="size-3.5 shrink-0 text-info" />
                     </div>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatMinutes(summary.voiceMinutes)}</p>
-                    <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{formatMinutes(summary.voiceMinutes)}</p>
+                    <p className="mt-1.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
                         {formatNumber(summary.voiceSessions)} {tr('inspect.sessionCount')} · {tr('inspect.avgSession')}{' '}
                         <strong>{formatMinutes(summary.avgVoiceSessionMinutes)}</strong>
                     </p>
                 </div>
             ) : (
-                <div className="rounded-2xl border border-border/80 bg-card p-3.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <span>{tr('common.messages')}</span>
-                        <MessageSquare className="size-3.5 text-highlight" />
+                <div className="rounded-2xl border border-border/80 bg-card p-3 sm:p-3.5">
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                        <span className="truncate">{tr('common.messages')}</span>
+                        <MessageSquare className="size-3.5 shrink-0 text-highlight" />
                     </div>
-                    <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatNumber(summary.messages)}</p>
-                    <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{formatNumber(summary.messages)}</p>
+                    <p className="mt-1.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
                         {tr('common.command')}: <strong>{formatNumber(summary.commands)}</strong>
                     </p>
                 </div>
             )}
 
-            <div className="rounded-2xl border border-border/80 bg-card p-3.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{showMemberNet && data.kind === 'metric' ? tr('report.memberChange') : tr('inspect.peakWindow')}</span>
-                    <Clock3 className="size-3.5 text-primary" />
+            <div className="rounded-2xl border border-border/80 bg-card p-3 sm:p-3.5">
+                <div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+                    <span className="truncate">{showMemberNet && data.kind === 'metric' ? tr('report.memberChange') : tr('inspect.peakWindow')}</span>
+                    <Clock3 className="size-3.5 shrink-0 text-primary" />
                 </div>
                 {showMemberNet && data.kind === 'metric' && (summary.serverJoin > 0 || summary.serverLeave > 0) ? (
                     <>
                         <p
                             className={cn(
-                                'mt-1 text-2xl font-bold tracking-tight tabular-nums',
+                                'mt-1 text-xl font-bold tracking-tight tabular-nums sm:text-2xl',
                                 netMembers > 0 && 'text-success',
                                 netMembers < 0 && 'text-destructive',
                             )}
@@ -399,16 +399,16 @@ function SummaryGrid({ data }: { data: ActivityInspectResponse }) {
                             {netMembers > 0 ? '+' : ''}
                             {formatNumber(netMembers)}
                         </p>
-                        <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                        <p className="mt-1.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
                             {tr('report.joinLeave', { join: formatNumber(summary.serverJoin), leave: formatNumber(summary.serverLeave) })}
                         </p>
                     </>
                 ) : (
                     <>
-                        <p className="mt-1 truncate text-lg font-bold tracking-tight tabular-nums">
+                        <p className="mt-1 truncate text-base font-bold tracking-tight tabular-nums sm:text-lg">
                             {summary.peakBucketLabel ? shortBucketLabel(summary.peakBucketLabel, data.range.interval) : '—'}
                         </p>
-                        <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+                        <p className="mt-1.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
                             {summary.peakBucketCount > 0 ? tr('report.timesCount', { count: formatNumber(summary.peakBucketCount) }) : tr('inspect.noSummaryData')}
                         </p>
                     </>
@@ -552,22 +552,22 @@ function SessionsView({
     }
     return (
         <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-4">
-                <div className="rounded-xl border bg-muted/35 p-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl border bg-muted/35 p-2.5 sm:p-3">
                     <p className="text-[11px] text-muted-foreground">{tr('inspect.voiceSummary')}</p>
-                    <p className="mt-0.5 text-base font-bold tabular-nums">{formatMinutes(summary.voiceMinutes)}</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums sm:text-base">{formatMinutes(summary.voiceMinutes)}</p>
                 </div>
-                <div className="rounded-xl border bg-muted/35 p-3">
+                <div className="rounded-xl border bg-muted/35 p-2.5 sm:p-3">
                     <p className="text-[11px] text-muted-foreground">{tr('inspect.sessionCount')}</p>
-                    <p className="mt-0.5 text-base font-bold tabular-nums">{formatNumber(summary.voiceSessions)}</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums sm:text-base">{formatNumber(summary.voiceSessions)}</p>
                 </div>
-                <div className="rounded-xl border bg-muted/35 p-3">
+                <div className="rounded-xl border bg-muted/35 p-2.5 sm:p-3">
                     <p className="text-[11px] text-muted-foreground">{tr('inspect.avgSession')}</p>
-                    <p className="mt-0.5 text-base font-bold tabular-nums">{formatMinutes(summary.avgVoiceSessionMinutes)}</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums sm:text-base">{formatMinutes(summary.avgVoiceSessionMinutes)}</p>
                 </div>
-                <div className="rounded-xl border bg-muted/35 p-3">
+                <div className="rounded-xl border bg-muted/35 p-2.5 sm:p-3">
                     <p className="text-[11px] text-muted-foreground">{tr('inspect.longestSession')}</p>
-                    <p className="mt-0.5 text-base font-bold tabular-nums">{formatMinutes(summary.longestVoiceSessionMinutes)}</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums sm:text-base">{formatMinutes(summary.longestVoiceSessionMinutes)}</p>
                 </div>
             </div>
             <div className="space-y-2">
@@ -576,9 +576,9 @@ function SessionsView({
                     return (
                         <div
                             key={`${session.userId}-${session.startedAt}-${i}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3.5 py-2.5 text-xs"
+                            className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card px-3 py-2.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5"
                         >
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -589,7 +589,7 @@ function SessionsView({
                                             defaultTab: 'sessions',
                                         })
                                     }
-                                    className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
+                                    className="inline-flex min-h-7 items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
                                 >
                                     <User className="size-3" />
                                     {session.userName}
@@ -605,7 +605,7 @@ function SessionsView({
                                                 defaultTab: 'sessions',
                                             })
                                         }
-                                        className="inline-flex items-center gap-1 rounded-md bg-info/10 px-2 py-0.5 font-semibold text-info hover:bg-info hover:text-white"
+                                        className="inline-flex min-h-7 items-center gap-1 rounded-md bg-info/10 px-2 py-0.5 font-semibold text-info hover:bg-info hover:text-white"
                                     >
                                         <Volume2 className="size-3" />
                                         {session.channelName}
@@ -754,15 +754,20 @@ function InspectModalBody({
     const hasLocalFeedFilters = Boolean(eventFilter || searchQuery || searchDraft.trim() || includeBots !== stats.range.includeBots);
 
     return (
-        <div className="flex max-h-[inherit] flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {/* แถบจับด้านบนเฉพาะมือถือ (Bottom-Sheet cue) */}
+            <div aria-hidden="true" className="flex justify-center bg-card pt-2 sm:hidden">
+                <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
+
             {/* ส่วนหัว: Breadcrumb + ปุ่มนำทาง + ชื่อเป้าหมาย */}
-            <div className="shrink-0 space-y-2.5 border-b border-border bg-card px-5 py-4 pr-12">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            <div className="shrink-0 space-y-2 border-b border-border bg-card px-4 py-3 pr-11 sm:space-y-2.5 sm:px-5 sm:py-4 sm:pr-12">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <nav aria-label="Breadcrumb" className="flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 text-xs text-muted-foreground">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="rounded-full bg-muted px-2.5 py-0.5 font-medium transition-colors hover:bg-accent hover:text-foreground"
+                            className="shrink-0 rounded-full bg-muted px-2.5 py-1 font-medium whitespace-nowrap transition-colors hover:bg-accent hover:text-foreground sm:py-0.5"
                         >
                             {tr('inspect.overviewRoot')}
                         </button>
@@ -770,7 +775,7 @@ function InspectModalBody({
                             const isLast = i === stack.length - 1;
                             const label = targetBreadcrumbLabel(item);
                             return (
-                                <span key={`${item.kind}-${label}-${i}`} className="inline-flex items-center gap-1">
+                                <span key={`${item.kind}-${label}-${i}`} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                                     <ChevronRight className="size-3.5 opacity-60" />
                                     {isLast ? (
                                         <span className="font-semibold text-foreground">{label}</span>
@@ -778,7 +783,7 @@ function InspectModalBody({
                                         <button
                                             type="button"
                                             onClick={() => onPopTo(i)}
-                                            className="rounded-full bg-muted px-2.5 py-0.5 font-medium transition-colors hover:bg-accent hover:text-foreground"
+                                            className="rounded-full bg-muted px-2.5 py-1 font-medium transition-colors hover:bg-accent hover:text-foreground sm:py-0.5"
                                         >
                                             {label}
                                         </button>
@@ -790,17 +795,33 @@ function InspectModalBody({
 
                     <div className="flex flex-wrap items-center gap-1.5">
                         {stack.length > 1 && (
-                            <Button type="button" variant="outline" size="xs" onClick={() => onPopTo(stack.length - 2)}>
+                            <Button type="button" variant="outline" size="xs" className="h-8 sm:h-7" onClick={() => onPopTo(stack.length - 2)}>
                                 <ArrowLeft className="size-3.5" /> {tr('inspect.actionBack')}
                             </Button>
                         )}
                         {target.kind === 'bucket' && (
                             <div className="inline-flex items-center gap-1">
-                                <Button type="button" variant="outline" size="xs" disabled={!canPrevBucket} onClick={() => stepBucket(-1)}>
-                                    <ChevronLeft className="size-3.5" /> {tr('inspect.actionPrevBucket')}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    className="h-8 sm:h-7"
+                                    disabled={!canPrevBucket}
+                                    onClick={() => stepBucket(-1)}
+                                >
+                                    <ChevronLeft className="size-3.5" />
+                                    <span>{tr('inspect.actionPrevBucket')}</span>
                                 </Button>
-                                <Button type="button" variant="outline" size="xs" disabled={!canNextBucket} onClick={() => stepBucket(1)}>
-                                    {tr('inspect.actionNextBucket')} <ChevronRight className="size-3.5" />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="xs"
+                                    className="h-8 sm:h-7"
+                                    disabled={!canNextBucket}
+                                    onClick={() => stepBucket(1)}
+                                >
+                                    <span>{tr('inspect.actionNextBucket')}</span>
+                                    <ChevronRight className="size-3.5" />
                                 </Button>
                             </div>
                         )}
@@ -808,28 +829,29 @@ function InspectModalBody({
                             type="button"
                             variant="outline"
                             size="xs"
+                            className="hidden sm:inline-flex"
                             onClick={onToggleExpand}
                             title={expanded ? tr('inspect.actionShrink') : tr('inspect.actionExpand')}
                         >
                             {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                            <span className="hidden sm:inline">{expanded ? tr('inspect.actionShrink') : tr('inspect.actionExpand')}</span>
+                            <span>{expanded ? tr('inspect.actionShrink') : tr('inspect.actionExpand')}</span>
                         </Button>
                     </div>
                 </div>
 
-                <DialogHeader className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                <DialogHeader className="space-y-1 text-left">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <Badge variant="secondary">{kindBadgeLabel(target.kind)}</Badge>
-                        {target.kind === 'event' && <code className="rounded bg-muted px-2 py-0.5 font-mono text-xs">{target.eventKey}</code>}
-                        <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
+                        {target.kind === 'event' && <code className="rounded bg-muted px-2 py-0.5 font-mono text-[11px] sm:text-xs">{target.eventKey}</code>}
+                        <DialogTitle className="text-base font-bold sm:text-lg">{title}</DialogTitle>
                     </div>
-                    <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs">
                         <span className="inline-flex items-center gap-1">
-                            <CalendarDays className="size-3.5" />
+                            <CalendarDays className="size-3.5 shrink-0" />
                             {formatDateTime(scope.from)} — {formatDateTime(scope.to)}
                         </span>
                         {data?.summary.firstEventAt && data?.summary.lastEventAt && (
-                            <span>
+                            <span className="hidden sm:inline">
                                 {tr('inspect.firstLastSeen', {
                                     first: formatDateTime(data.summary.firstEventAt),
                                     last: formatDateTime(data.summary.lastEventAt),
@@ -841,10 +863,10 @@ function InspectModalBody({
             </div>
 
             {/* เนื้อหาหลักที่เลื่อนได้ */}
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-3.5 sm:space-y-4 sm:px-5 sm:py-4">
                 {inspectQuery.isLoading ? (
                     <div className="space-y-3">
-                        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
                             {[0, 1, 2, 3].map((n) => (
                                 <Skeleton key={n} className="h-24 rounded-2xl" />
                             ))}
@@ -860,9 +882,9 @@ function InspectModalBody({
                             <ContextBanner data={data} target={target} />
                             <SummaryGrid data={data} />
 
-                            {/* แท็บสลับมุมมองภายใน Modal */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-                                <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-full bg-muted p-1 ring-1 ring-border">
+                            {/* แท็บสลับมุมมองภายใน Modal — มือถือเลื่อนแนวนอนได้เต็มความกว้าง */}
+                            <div className="flex flex-col gap-2 border-b border-border pb-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                                <div role="tablist" className="flex w-full overflow-x-auto rounded-full bg-muted p-1 ring-1 ring-border sm:inline-flex sm:w-auto">
                                     {(
                                         [
                                             { id: 'overview', label: tr('inspect.tabOverview') },
@@ -878,7 +900,7 @@ function InspectModalBody({
                                             aria-selected={tab === item.id}
                                             onClick={() => setTab(item.id)}
                                             className={cn(
-                                                'h-8 rounded-full px-3.5 text-xs font-semibold transition-colors',
+                                                'h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors sm:h-8',
                                                 tab === item.id
                                                     ? 'bg-card text-foreground shadow-sm dark:bg-primary dark:text-white'
                                                     : 'text-muted-foreground hover:text-foreground',
@@ -889,7 +911,7 @@ function InspectModalBody({
                                     ))}
                                 </div>
 
-                                <Label className="flex h-8 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground">
+                                <Label className="flex h-9 w-fit cursor-pointer items-center gap-2 self-end rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground sm:h-8 sm:self-auto">
                                     {tr('common.includeBots')}
                                     <Switch checked={includeBots} onCheckedChange={setIncludeBots} />
                                 </Label>
@@ -1125,14 +1147,14 @@ function InspectModalBody({
                             {tab === 'events' && (
                                 <div className="space-y-3">
                                     <form
-                                        className="flex flex-wrap items-center gap-2"
+                                        className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
                                         onSubmit={(e) => {
                                             e.preventDefault();
                                             setSearchQuery(searchDraft.trim());
                                         }}
                                     >
                                         <SearchInput
-                                            className="min-w-52 flex-1"
+                                            className="w-full sm:min-w-52 sm:flex-1"
                                             placeholder={tr('inspect.searchPlaceholder')}
                                             value={searchDraft}
                                             onChange={(v) => {
@@ -1140,33 +1162,36 @@ function InspectModalBody({
                                                 if (!v.trim() && searchQuery) setSearchQuery('');
                                             }}
                                         />
-                                        <Button type="submit" size="sm">
-                                            <Search className="size-3.5" /> {tr('common.search')}
-                                        </Button>
-                                        {hasLocalFeedFilters && (
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() => {
-                                                    setEventFilter(null);
-                                                    setSearchDraft('');
-                                                    setSearchQuery('');
-                                                    setIncludeBots(stats.range.includeBots);
-                                                }}
-                                            >
-                                                <RotateCcw className="size-3.5" /> {tr('common.resetFilters')}
+                                        <div className="flex items-center gap-2">
+                                            <Button type="submit" size="sm" className="h-9 flex-1 sm:h-8 sm:flex-none">
+                                                <Search className="size-3.5" /> {tr('common.search')}
                                             </Button>
-                                        )}
+                                            {hasLocalFeedFilters && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-9 sm:h-8"
+                                                    onClick={() => {
+                                                        setEventFilter(null);
+                                                        setSearchDraft('');
+                                                        setSearchQuery('');
+                                                        setIncludeBots(stats.range.includeBots);
+                                                    }}
+                                                >
+                                                    <RotateCcw className="size-3.5" /> {tr('common.resetFilters')}
+                                                </Button>
+                                            )}
+                                        </div>
                                     </form>
 
                                     {data.breakdown.length > 1 && (
-                                        <div className="flex flex-wrap gap-1.5">
+                                        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                                             <button
                                                 type="button"
                                                 onClick={() => setEventFilter(null)}
                                                 className={cn(
-                                                    'rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
+                                                    'shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-2.5 sm:py-1',
                                                     eventFilter === null
                                                         ? 'border-primary bg-primary text-primary-foreground'
                                                         : 'border-border bg-card text-muted-foreground hover:text-foreground',
@@ -1180,7 +1205,7 @@ function InspectModalBody({
                                                     type="button"
                                                     onClick={() => setEventFilter((cur) => (cur === row.eventKey ? null : row.eventKey))}
                                                     className={cn(
-                                                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
+                                                        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-2.5 sm:py-1',
                                                         eventFilter === row.eventKey
                                                             ? 'border-primary bg-primary text-primary-foreground'
                                                             : 'border-border bg-card text-muted-foreground hover:text-foreground',
@@ -1230,89 +1255,160 @@ function InspectModalBody({
                             {/* แท็บ 3: Voice Sessions */}
                             {tab === 'sessions' && <SessionsView sessions={data.voiceSessions} summary={data.summary} onPush={onPush} />}
 
-                            {/* แท็บ 4: ผู้เกี่ยวข้องทั้งหมดในรายการนี้ */}
+                            {/* แท็บ 4: ผู้เกี่ยวข้องทั้งหมดในรายการนี้ — การ์ดบนมือถือ / ตารางบนหน้าจอกว้าง */}
                             {tab === 'people' && (
-                                <div className="overflow-x-auto rounded-2xl border border-border">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="bg-muted/60 text-[11px] font-semibold text-muted-foreground uppercase">
-                                            <tr>
-                                                <th className="px-3 py-2.5">#</th>
-                                                <th className="px-3 py-2.5">{tr('common.user')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('common.event')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('inspect.sharePct')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('common.messages')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('report.voiceTime')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('common.command')}</th>
-                                                <th className="px-3 py-2.5 text-right">{tr('common.recent')}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border/70">
-                                            {data.topUsers.map((u, idx) => {
-                                                const share = data.summary.totalEvents > 0 ? Math.round((u.total / data.summary.totalEvents) * 100) : 0;
-                                                return (
-                                                    <tr
-                                                        key={u.userId}
-                                                        className="cursor-pointer transition-colors hover:bg-accent/70"
-                                                        onClick={() =>
-                                                            onPush({
-                                                                kind: 'user',
-                                                                userId: u.userId,
-                                                                userName: u.userName,
-                                                                avatarUrl: u.avatarUrl,
-                                                                isBot: u.isBot,
-                                                            })
-                                                        }
-                                                    >
-                                                        <td className="px-3 py-2.5 font-bold tabular-nums">{idx + 1}</td>
-                                                        <td className="px-3 py-2.5">
-                                                            <div className="flex items-center gap-2">
-                                                                <img
-                                                                    src={u.avatarUrl ?? fallbackAvatar(u.userId)}
-                                                                    alt=""
-                                                                    width={24}
-                                                                    height={24}
-                                                                    className="size-6 shrink-0 rounded-full object-cover"
-                                                                />
-                                                                <div className="min-w-0">
-                                                                    <p className="flex items-center gap-1.5 font-semibold">
-                                                                        {u.userName}
-                                                                        {u.isBot && <Badge variant="secondary">BOT</Badge>}
-                                                                    </p>
-                                                                    <p className="font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                <>
+                                    <div className="space-y-2 md:hidden">
+                                        {data.topUsers.map((u, idx) => {
+                                            const share = data.summary.totalEvents > 0 ? Math.round((u.total / data.summary.totalEvents) * 100) : 0;
+                                            return (
+                                                <button
+                                                    key={u.userId}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onPush({
+                                                            kind: 'user',
+                                                            userId: u.userId,
+                                                            userName: u.userName,
+                                                            avatarUrl: u.avatarUrl,
+                                                            isBot: u.isBot,
+                                                        })
+                                                    }
+                                                    className="w-full rounded-2xl border border-border/80 bg-card p-3 text-left transition-colors active:bg-accent"
+                                                >
+                                                    <div className="flex items-center gap-2.5">
+                                                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-bold tabular-nums">
+                                                            {idx + 1}
+                                                        </span>
+                                                        <img
+                                                            src={u.avatarUrl ?? fallbackAvatar(u.userId)}
+                                                            alt=""
+                                                            width={32}
+                                                            height={32}
+                                                            className="size-8 shrink-0 rounded-full object-cover"
+                                                        />
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                                                                {u.userName}
+                                                                {u.isBot && <Badge variant="secondary">BOT</Badge>}
+                                                            </p>
+                                                            <p className="truncate font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                                        </div>
+                                                        <div className="shrink-0 text-right">
+                                                            <p className="text-sm font-bold text-primary tabular-nums">
+                                                                {formatNumber(u.total)} <ArrowUpRight className="inline size-3.5" />
+                                                            </p>
+                                                            <p className="text-[10px] text-muted-foreground tabular-nums">{share}%</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-border/60 pt-2 text-[11px]">
+                                                        <div>
+                                                            <span className="text-muted-foreground">{tr('common.messages')}</span>
+                                                            <p className="font-semibold tabular-nums">{formatNumber(u.messages)}</p>
+                                                        </div>
+                                                        <div>
+                                                            <span className="text-muted-foreground">{tr('report.voiceTime')}</span>
+                                                            <p className="font-semibold tabular-nums">{formatMinutes(u.voiceMinutes)}</p>
+                                                        </div>
+                                                        <div>
+                                                            <span className="text-muted-foreground">{tr('common.command')}</span>
+                                                            <p className="font-semibold tabular-nums">{formatNumber(u.commands)}</p>
+                                                        </div>
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <div className="hidden overflow-x-auto rounded-2xl border border-border md:block">
+                                        <table className="w-full text-left text-xs">
+                                            <thead className="bg-muted/60 text-[11px] font-semibold text-muted-foreground uppercase">
+                                                <tr>
+                                                    <th className="px-3 py-2.5">#</th>
+                                                    <th className="px-3 py-2.5">{tr('common.user')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('common.event')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('inspect.sharePct')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('common.messages')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('report.voiceTime')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('common.command')}</th>
+                                                    <th className="px-3 py-2.5 text-right">{tr('common.recent')}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-border/70">
+                                                {data.topUsers.map((u, idx) => {
+                                                    const share = data.summary.totalEvents > 0 ? Math.round((u.total / data.summary.totalEvents) * 100) : 0;
+                                                    return (
+                                                        <tr
+                                                            key={u.userId}
+                                                            className="cursor-pointer transition-colors hover:bg-accent/70"
+                                                            onClick={() =>
+                                                                onPush({
+                                                                    kind: 'user',
+                                                                    userId: u.userId,
+                                                                    userName: u.userName,
+                                                                    avatarUrl: u.avatarUrl,
+                                                                    isBot: u.isBot,
+                                                                })
+                                                            }
+                                                        >
+                                                            <td className="px-3 py-2.5 font-bold tabular-nums">{idx + 1}</td>
+                                                            <td className="px-3 py-2.5">
+                                                                <div className="flex items-center gap-2">
+                                                                    <img
+                                                                        src={u.avatarUrl ?? fallbackAvatar(u.userId)}
+                                                                        alt=""
+                                                                        width={24}
+                                                                        height={24}
+                                                                        className="size-6 shrink-0 rounded-full object-cover"
+                                                                    />
+                                                                    <div className="min-w-0">
+                                                                        <p className="flex items-center gap-1.5 font-semibold">
+                                                                            {u.userName}
+                                                                            {u.isBot && <Badge variant="secondary">BOT</Badge>}
+                                                                        </p>
+                                                                        <p className="font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatNumber(u.total)}</td>
-                                                        <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums">{share}%</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(u.messages)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums">{formatMinutes(u.voiceMinutes)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(u.commands)}</td>
-                                                        <td className="px-3 py-2.5 text-right whitespace-nowrap text-muted-foreground">
-                                                            {formatDateTime(u.lastSeen)}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                                            </td>
+                                                            <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatNumber(u.total)}</td>
+                                                            <td className="px-3 py-2.5 text-right text-muted-foreground tabular-nums">{share}%</td>
+                                                            <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(u.messages)}</td>
+                                                            <td className="px-3 py-2.5 text-right tabular-nums">{formatMinutes(u.voiceMinutes)}</td>
+                                                            <td className="px-3 py-2.5 text-right tabular-nums">{formatNumber(u.commands)}</td>
+                                                            <td className="px-3 py-2.5 text-right whitespace-nowrap text-muted-foreground">
+                                                                {formatDateTime(u.lastSeen)}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
                             )}
                         </>
                     )
                 )}
             </div>
 
-            {/* ส่วนท้าย: สถานะ + Export CSV / JSON + ลิงก์ไป Activity Log */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-5 py-3 text-xs">
-                <span className="text-muted-foreground">{tr('inspect.eventsLoaded', { count: formatNumber(feedItems.length) })}</span>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" variant="outline" size="xs" disabled={feedItems.length === 0 && !(tab === 'sessions' && data?.voiceSessions.length)} onClick={handleExportCsv}>
+            {/* ส่วนท้าย: สถานะ + Export CSV / JSON + ลิงก์ไป Activity Log (รองรับ safe-area บนมือถือ) */}
+            <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-muted/40 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+                <span className="text-[11px] text-muted-foreground sm:text-xs">{tr('inspect.eventsLoaded', { count: formatNumber(feedItems.length) })}</span>
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="h-9 sm:h-7"
+                        disabled={feedItems.length === 0 && !(tab === 'sessions' && data?.voiceSessions.length)}
+                        onClick={handleExportCsv}
+                    >
                         <Download className="size-3.5" /> {tr('inspect.actionExportCsv')}
                     </Button>
-                    <Button type="button" variant="outline" size="xs" disabled={!data} onClick={handleExportJson}>
+                    <Button type="button" variant="outline" size="xs" className="h-9 sm:h-7" disabled={!data} onClick={handleExportJson}>
                         <Download className="size-3.5" /> {tr('inspect.actionExportJson')}
                     </Button>
-                    <Button type="button" size="xs" onClick={handleOpenInActivityLog}>
+                    <Button type="button" size="xs" className="col-span-2 h-9 sm:col-span-1 sm:h-7" onClick={handleOpenInActivityLog}>
                         {tr('inspect.actionOpenActivityLog')} <ExternalLink className="size-3.5" />
                     </Button>
                 </div>
@@ -1348,8 +1444,9 @@ export function OverviewInspectModal({
         <Dialog open={current !== null} onOpenChange={(open) => !open && onClose()}>
             <DialogContent
                 className={cn(
-                    'flex flex-col gap-0 overflow-hidden p-0 transition-[max-width,height] duration-200',
-                    expanded ? 'h-[94vh] max-h-[94vh] sm:max-w-[96vw]' : 'max-h-[90vh] sm:max-w-4xl lg:max-w-5xl',
+                    // Mobile-first: Bottom sheet เต็มความกว้าง (92dvh) → บนจอ sm+ เป็น Dialog ตรงกลาง
+                    'inset-x-0 top-auto bottom-0 left-0 flex h-[92dvh] max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-3xl rounded-b-none p-0 transition-[max-width,height] duration-200 sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl',
+                    expanded ? 'sm:h-[94dvh] sm:max-h-[94dvh] sm:max-w-[96vw]' : 'sm:max-h-[90dvh] sm:max-w-4xl lg:max-w-5xl',
                 )}
             >
                 {current && (
