@@ -21,6 +21,7 @@ jobs:
     # ส่ง secret ผ่าน env แทนการแทนค่าลงใน run โดยตรง (กัน script injection)
     env:
       SSH_TARGET: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/arlifzs/BotNotStack' }}
 
     steps:
       - name: Checkout Code
@@ -35,10 +36,13 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Build backend
+      - name: Validate & Build backend
         run: |
           pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
           pnpm turbo run build --filter=@notstack/backend...
+          pnpm test:unit
 
       # ไฟล์ที่เซิร์ฟเวอร์ต้องใช้เท่านั้น (ไม่มีหน้าเว็บ) — package.json ของ frontend ติดไปด้วยเพื่อให้ lockfile ตรงกับ workspace
       - name: Prepare backend bundle
@@ -76,9 +80,8 @@ jobs:
         run: |
           ssh $SSH_OPTS "$SSH_TARGET" "
             set -e
-            cd /home/arlifzs
-            if [ -d BotNotStack ]; then
-              rsync -a --delete --exclude node_modules --exclude '/logs' --exclude '.env*' BotNotStack/ BotNotStack-prev/
+            if [ -d \"$DEPLOY_PATH\" ]; then
+              rsync -a --delete --exclude node_modules --exclude '/logs' --exclude '.env*' \"$DEPLOY_PATH/\" \"${DEPLOY_PATH}-prev/\"
             fi
           "
 
@@ -95,7 +98,7 @@ jobs:
             --exclude '/database.sqlite' \
             --exclude '/prbot' \
             --exclude 'apps/backend/src/generated' \
-            --delete bundle/ "$SSH_TARGET":/home/arlifzs/BotNotStack/
+            --delete bundle/ "$SSH_TARGET":"$DEPLOY_PATH/"
 
       - name: Install, Migrate, Register Commands & Restart
         run: |
@@ -106,8 +109,8 @@ jobs:
             [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\"
             export PATH=\"\$PATH:\$HOME/.local/bin\"
 
-            cd /home/arlifzs/BotNotStack
-            command -v pnpm >/dev/null || corepack enable pnpm || npm install -g pnpm@10.6.5
+            cd \"$DEPLOY_PATH\"
+            command -v pnpm >/dev/null || corepack enable pnpm || npm install -g pnpm@10.34.9
 
             echo 'Installing dependencies...'
             pnpm --filter '@notstack/backend...' install --frozen-lockfile --prod
@@ -131,7 +134,7 @@ jobs:
             source ~/.bashrc
             export NVM_DIR=\"\$HOME/.nvm\"
             [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\"
-            cd /home/arlifzs/BotNotStack
+            cd \"$DEPLOY_PATH\"
             PORT=\$(grep -E '^PORT=[0-9]+' .env 2>/dev/null | tail -1 | cut -d= -f2)
             URL=\"http://127.0.0.1:\${PORT:-3035}/api/health\"
             for i in \$(seq 1 30); do
@@ -140,7 +143,7 @@ jobs:
             done
             echo 'Health check ไม่ผ่านภายใน 60 วินาที — log ล่าสุด:'
             pm2 logs BotNotStack --lines 80 --nostream || true
-            echo 'ย้อนกลับเวอร์ชันก่อนได้จาก /home/arlifzs/BotNotStack-prev (ดูวิธีในไฟล์ deploy.yml)'
+            echo \"ย้อนกลับเวอร์ชันก่อนได้จาก ${DEPLOY_PATH}-prev (ดูวิธีในไฟล์ deploy.yml)\"
             exit 1
           "
           echo "Deploy backend สำเร็จแล้ว! 🚀"

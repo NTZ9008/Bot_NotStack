@@ -1,5 +1,5 @@
 // Create a disposable local cluster; never reads the application's DATABASE_URL.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -45,24 +45,15 @@ try {
             stdio: 'inherit',
         },
     );
-    const result = spawnSync(
-        process.execPath,
-        [
-            '--test',
-            'tests/xp-database.test.cjs',
-            'tests/security-database.test.cjs',
-            'tests/pr-bot-database.test.cjs',
-            'tests/jira-database.test.cjs',
-            'tests/fund-database.test.cjs',
-            'tests/activity-database.test.cjs',
-            'tests/relations-database.test.cjs',
-        ],
-        {
-            cwd: root,
-            env: { ...process.env, XP_TEST_DATABASE_URL: url },
-            stdio: 'inherit',
-        },
-    );
+    const dbTests = readdirSync(join(root, 'tests'))
+        .filter((file) => file.endsWith('-database.test.cjs'))
+        .sort()
+        .map((file) => `tests/${file}`);
+    const result = spawnSync(process.execPath, ['--test', ...dbTests], {
+        cwd: root,
+        env: { ...process.env, XP_TEST_DATABASE_URL: url },
+        stdio: 'inherit',
+    });
     process.exitCode = result.status ?? 1;
 } finally {
     if (started) execFileSync('pg_ctl', ['-D', `${dir}/data`, '-m', 'immediate', '-w', 'stop'], { stdio: 'pipe' });
