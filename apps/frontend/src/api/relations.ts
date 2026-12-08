@@ -14,8 +14,11 @@ export interface RelationFilters {
 export const relationBoardQuery = (guildId: string, filters: RelationFilters) =>
     queryOptions({
         queryKey: [...guildKey(guildId), 'relations', 'board', filters],
-        queryFn: () =>
-            api<RelationBoard>(`/guilds/${guildId}/relations`, { query: { days: filters.days, includeBots: filters.includeBots ? 'true' : undefined } }),
+        queryFn: ({ signal }) =>
+            api<RelationBoard>(`/guilds/${guildId}/relations`, {
+                query: { days: filters.days, includeBots: filters.includeBots ? 'true' : undefined },
+                signal,
+            }),
         staleTime: 60 * 1000,
     });
 
@@ -33,14 +36,15 @@ export const relationPresenceQuery = (guildId: string, userIds: readonly string[
 export const relationLinkQuery = (guildId: string, a: string, b: string, days: number) =>
     queryOptions({
         queryKey: [...guildKey(guildId), 'relations', 'link', a, b, days],
-        queryFn: () => api<RelationLinkDetail>(`/guilds/${guildId}/relations/links/${a}/${b}`, { query: { days } }),
+        queryFn: ({ signal }) => api<RelationLinkDetail>(`/guilds/${guildId}/relations/links/${a}/${b}`, { query: { days }, signal }),
         staleTime: 60 * 1000,
     });
 
 export const relationHistoryQuery = (guildId: string, userId: string) =>
     infiniteQueryOptions({
         queryKey: [...guildKey(guildId), 'relations', 'history', userId],
-        queryFn: ({ pageParam }) => api<RelationHistoryPage>(`/guilds/${guildId}/relations/people/${userId}/history`, { query: { cursor: pageParam } }),
+        queryFn: ({ pageParam, signal }) =>
+            api<RelationHistoryPage>(`/guilds/${guildId}/relations/people/${userId}/history`, { query: { cursor: pageParam }, signal }),
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextCursor ?? undefined,
         staleTime: 30 * 1000,

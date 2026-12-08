@@ -19,7 +19,7 @@ import { guildKey } from './guilds';
 // ==========================================
 export const usersQuery = queryOptions({
     queryKey: ['admin', 'users'],
-    queryFn: () => api<AdminUser[]>('/admin/users'),
+    queryFn: ({ signal }) => api<AdminUser[]>('/admin/users', { signal }),
 });
 
 export const usersApi = {
@@ -43,7 +43,7 @@ const auditPath = (guildId?: string) => (guildId ? `/guilds/${guildId}/audit-log
 export const auditLogsQuery = (filters: AuditFilters, guildId?: string) =>
     infiniteQueryOptions({
         queryKey: [...(guildId ? guildKey(guildId) : ['admin']), 'audit-logs', filters],
-        queryFn: ({ pageParam }) => api<AuditLogPage>(auditPath(guildId), { query: { ...filters, limit: 50, cursor: pageParam } }),
+        queryFn: ({ pageParam, signal }) => api<AuditLogPage>(auditPath(guildId), { query: { ...filters, limit: 50, cursor: pageParam }, signal }),
         initialPageParam: undefined as number | undefined,
         getNextPageParam: (last) => last.nextCursor ?? undefined,
     });
@@ -51,7 +51,7 @@ export const auditLogsQuery = (filters: AuditFilters, guildId?: string) =>
 export const auditActionsQuery = (guildId?: string) =>
     queryOptions({
         queryKey: [...(guildId ? guildKey(guildId) : ['admin']), 'audit-logs', 'actions'],
-        queryFn: () => api<string[]>(`${auditPath(guildId)}/actions`),
+        queryFn: ({ signal }) => api<string[]>(`${auditPath(guildId)}/actions`, { signal }),
     });
 
 // ==========================================
@@ -67,8 +67,9 @@ export interface ActivityFilters {
 export const activityQuery = (guildId: string, filters: ActivityFilters) =>
     infiniteQueryOptions({
         queryKey: [...guildKey(guildId), 'activity', filters],
-        queryFn: ({ pageParam }) =>
+        queryFn: ({ pageParam, signal }) =>
             api<ActivityPage>(`/guilds/${guildId}/activity`, {
+                signal,
                 query: {
                     eventKey: filters.eventKey,
                     from: new Date(Date.now() - filters.hours * 3600000).toISOString(),
@@ -85,7 +86,7 @@ export const activityQuery = (guildId: string, filters: ActivityFilters) =>
 export const activityMetaQuery = (guildId: string) =>
     queryOptions({
         queryKey: [...guildKey(guildId), 'activity', 'meta'],
-        queryFn: () => api<ActivityMeta>(`/guilds/${guildId}/activity/meta`),
+        queryFn: ({ signal }) => api<ActivityMeta>(`/guilds/${guildId}/activity/meta`, { signal }),
     });
 
 export interface StatsParams {

@@ -10,7 +10,7 @@ import type {
 } from '@notstack/shared';
 import { formatTicketNumber } from '@notstack/shared';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { api, type ApiBlobResponse } from '@/lib/api';
+import { api, downloadBlob, type ApiBlobResponse } from '@/lib/api';
 import { guildKey } from './guilds';
 
 const g = (guildId: string, path: string) => `/guilds/${guildId}/tickets${path}`;
@@ -49,17 +49,6 @@ export const ticketsApi = {
             query: { format },
             responseType: 'blob',
         });
-        const downloadName = filename ?? `ticket-${formatTicketNumber(ticketNumber)}.${format}`;
-        const url = URL.createObjectURL(blob);
-        try {
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = downloadName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-        } finally {
-            URL.revokeObjectURL(url);
-        }
+        downloadBlob(blob, filename ?? `ticket-${formatTicketNumber(ticketNumber)}.${format}`);
     },
 };

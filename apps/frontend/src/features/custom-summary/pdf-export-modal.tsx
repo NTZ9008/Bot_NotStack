@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { errorMessage } from '@/lib/api';
+import { downloadBlob, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatBangkokDateTime } from './timezone';
 
@@ -64,14 +64,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                 maskIds,
             });
 
-            const downloadUrl = URL.createObjectURL(blob);
-            const anchor = document.createElement('a');
-            anchor.href = downloadUrl;
-            anchor.download = filename || `notstack-summary-${guildId}.pdf`;
-            document.body.appendChild(anchor);
-            anchor.click();
-            anchor.remove();
-            setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+            downloadBlob(blob, filename || `notstack-summary-${guildId}.pdf`);
 
             const kb = Math.max(1, Math.round(blob.size / 1024));
             setLastExportInfo(tr('customSummary.pdfCreatedKbDownloaded', { 0: kb.toLocaleString('en-US') }));
@@ -114,10 +107,13 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
 
                     {/* 2. เลือกโทนสี PDF */}
                     <div className="space-y-1.5">
-                        <Label className="text-xs font-medium text-muted-foreground">{tr('customSummary.pdfColorScheme')}</Label>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <span id="pdf-theme-label" className="block text-xs font-medium text-muted-foreground">
+                            {tr('customSummary.pdfColorScheme')}
+                        </span>
+                        <div role="group" aria-labelledby="pdf-theme-label" className="grid gap-3 sm:grid-cols-2">
                             <button
                                 type="button"
+                                aria-pressed={theme === 'dark'}
                                 onClick={() => setTheme('dark')}
                                 className={cn(
                                     'flex items-start gap-3 rounded-xl border p-3 text-left transition-all',
@@ -135,6 +131,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
 
                             <button
                                 type="button"
+                                aria-pressed={theme === 'light'}
                                 onClick={() => setTheme('light')}
                                 className={cn(
                                     'flex items-start gap-3 rounded-xl border p-3 text-left transition-all',
@@ -154,10 +151,13 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
 
                     {/* 3. ซ่อน/แสดง Log รายบรรทัด */}
                     <div className="space-y-1.5">
-                        <Label className="text-xs font-medium text-muted-foreground">{tr('customSummary.reportDetailLevel')}</Label>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <span id="pdf-detail-label" className="block text-xs font-medium text-muted-foreground">
+                            {tr('customSummary.reportDetailLevel')}
+                        </span>
+                        <div role="group" aria-labelledby="pdf-detail-label" className="grid gap-3 sm:grid-cols-2">
                             <button
                                 type="button"
+                                aria-pressed={detailMode === 'executive'}
                                 onClick={() => setDetailMode('executive')}
                                 className={cn(
                                     'rounded-xl border p-3 text-left transition-all',
@@ -170,6 +170,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
 
                             <button
                                 type="button"
+                                aria-pressed={detailMode === 'detailed'}
                                 onClick={() => setDetailMode('detailed')}
                                 className={cn(
                                     'rounded-xl border p-3 text-left transition-all',
@@ -205,7 +206,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                         )}
                     >
                         <div className="flex items-center justify-between border-b pb-2 text-[11px] opacity-80">
-                            <span className="font-semibold text-highlight">Bot_NotStack V4.2.0 • {summary.guild.name}</span>
+                            <span className="font-semibold text-highlight">Bot_NotStack V5.0.0 • {summary.guild.name}</span>
                             <span>{tr('customSummary.a4AutomaticPageBreaks')}</span>
                         </div>
                         <div className="mt-2 font-semibold">{title.trim() || defaultTitle}</div>
