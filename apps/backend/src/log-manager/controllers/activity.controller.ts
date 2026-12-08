@@ -2,9 +2,10 @@ import type { Response } from 'express';
 import { ResultCache } from '../../common/utils/result-cache';
 import { withServerTiming } from '../../common/utils/server-timing';
 import { Controller, Get, Query, Res } from '@nestjs/common';
-import type { ActivityInterval, ActivityMeta, ActivityPage, ActivityStats } from '@notstack/shared';
+import type { ActivityInspectResponse, ActivityInterval, ActivityMeta, ActivityPage, ActivityStats } from '@notstack/shared';
 import { GuildId } from '../../guilds/decorators/guild-id.decorator';
 import { GuildRoute } from '../../guilds/decorators/guild-route.decorator';
+import { ActivityInspectQueryDto } from '../dto/activity-inspect-query.dto';
 import { ActivityQueryDto } from '../dto/activity-query.dto';
 import { ActivityStatsQueryDto } from '../dto/activity-stats-query.dto';
 import { ActivityStatsService } from '../services/activity-stats.service';
@@ -33,6 +34,7 @@ function resolveRange(query: { from?: Date; to?: Date; interval?: ActivityInterv
 @Controller('guilds/:guildId/activity')
 export class ActivityController {
     private readonly statsCache = new ResultCache<ActivityStats>(15_000, 64, 4 * 1024 * 1024, (value) => Buffer.byteLength(JSON.stringify(value)));
+    private readonly inspectCache = new ResultCache<ActivityInspectResponse>(15_000, 128, 4 * 1024 * 1024, (value) => Buffer.byteLength(JSON.stringify(value)));
     constructor(
         private readonly activity: ActivityService,
         private readonly activityStats: ActivityStatsService,
@@ -59,6 +61,26 @@ export class ActivityController {
         return withServerTiming(res, () => this.statsCache.get(key, load, query.fresh));
     }
 
+    @Get('inspect')
+    inspect(@GuildId() guildId: string, @Query() query: ActivityInspectQueryDto, @Res({ passthrough: true }) res: Response): Promise<ActivityInspectResponse> {
+        const range = resolveRange(query);
+        const input = {
+            guildId,
+            kind: query.kind,
+            ...range,
+            timeZone: query.tz ?? 'Asia/Bangkok',
+            limit: query.limit,
+            userId: query.userId,
+            channelId: query.channelId,
+            executorId: query.executorId,
+            eventKeys: query.eventKey,
+            metric: query.metric,
+        };
+        const key = JSON.stringify(input);
+        res.set('Cache-Control', 'no-store');
+        return withServerTiming(res, () => this.inspectCache.get(key, () => this.activityStats.inspect(input)));
+    }
+
     @Get()
     list(@GuildId() guildId: string, @Query() query: ActivityQueryDto): Promise<ActivityPage> {
         const range = resolveRange(query);
@@ -70,6 +92,7 @@ export class ActivityController {
             eventKeys: query.eventKey,
             userId: query.userId,
             channelId: query.channelId,
+            executorId: query.executorId,
             q: query.q,
             cursor: query.cursor,
             limit: query.limit,

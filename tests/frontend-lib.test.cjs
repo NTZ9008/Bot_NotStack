@@ -811,3 +811,92 @@ test('fund report themes metadata covers all 5 themes with Thai and English loca
         assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
     }
 });
+
+test('overview inspect helpers compute clamped bucket ranges, deltas, CSV exports, and i18n parity', () => {
+    const {
+        bucketTimeRange,
+        buildEventsCsv,
+        buildSessionsCsv,
+        escapeCsvCell,
+        formatDeltaPercent,
+        metricFeedEventKeys,
+        targetBreadcrumbLabel,
+        trendViewEventKeys,
+    } = require('../apps/frontend/src/features/overview/inspect-types.ts');
+
+    const rangeFrom = new Date(2026, 11, 8, 12, 30, 0, 0).toISOString();
+    const rangeTo = new Date(2026, 11, 8, 16, 45, 0, 0).toISOString();
+
+    const middleHour = bucketTimeRange('2026-12-08 14:00', 'hour', rangeFrom, rangeTo);
+    assert.equal(new Date(middleHour.to).getTime() - new Date(middleHour.from).getTime(), 3600_000 - 1);
+
+    // Clamped to rangeTo when bucket extends past end of selected range
+    const lastHour = bucketTimeRange('2026-12-08 16:00', 'hour', rangeFrom, rangeTo);
+    assert.equal(lastHour.to, rangeTo);
+
+    // Fallback for invalid bucket format
+    assert.deepEqual(bucketTimeRange('invalid', 'hour', rangeFrom, rangeTo), { from: rangeFrom, to: rangeTo });
+
+    assert.equal(trendViewEventKeys('all'), undefined);
+    assert.ok(trendViewEventKeys('members').includes('memberJoin'));
+    assert.ok(trendViewEventKeys('voice').includes('voiceJoin'));
+    assert.deepEqual(metricFeedEventKeys('messages'), ['messageSent']);
+    assert.equal(metricFeedEventKeys('activeUsers'), undefined);
+
+    assert.equal(formatDeltaPercent(10, null), null);
+    assert.deepEqual(formatDeltaPercent(0, 0), { direction: 'flat', pct: 0, formatted: '0%' });
+    assert.deepEqual(formatDeltaPercent(5, 0), { direction: 'new', pct: null, formatted: '+100%' });
+    assert.deepEqual(formatDeltaPercent(15, 10), { direction: 'up', pct: 50, formatted: '+50%' });
+    assert.deepEqual(formatDeltaPercent(5, 10), { direction: 'down', pct: -50, formatted: '-50%' });
+
+    // CSV formula neutralization & RFC 4180 quoting
+    assert.equal(escapeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+    assert.equal(escapeCsvCell('hello, "world"'), '"hello, ""world"""');
+
+    const csv = buildEventsCsv([
+        {
+            id: 1,
+            createdAt: '2026-12-08T09:00:00.000Z',
+            eventKey: 'messageSent',
+            label: 'ส่งข้อความ',
+            group: 'ข้อความ',
+            guildId: 'g1',
+            userId: 'u1',
+            userName: 'Dorime',
+            isBot: false,
+            channelId: 'c1',
+            channelName: 'ทั่วไป',
+            executorId: null,
+            executorName: null,
+            summary: '=cmd',
+            metadata: null,
+        },
+    ]);
+    assert.ok(csv.startsWith('\uFEFFid,createdAt,eventKey'));
+    assert.match(csv, /'=cmd/);
+
+    const sessionCsv = buildSessionsCsv([
+        {
+            userId: 'u1',
+            userName: 'Dorime',
+            channelId: 'c1',
+            channelName: 'ทั่วไป',
+            startedAt: '2026-12-08T08:00:00.000Z',
+            endedAt: '2026-12-08T09:00:00.000Z',
+            durationMinutes: 60,
+            endReason: 'left',
+        },
+    ]);
+    assert.ok(sessionCsv.includes(',60,left'));
+
+    assert.equal(targetBreadcrumbLabel({ kind: 'channel', channelId: '1', channelName: 'ทั่วไป' }), '#ทั่วไป');
+    assert.equal(targetBreadcrumbLabel({ kind: 'user', userId: '1', userName: 'Dorime' }), 'Dorime');
+
+    const th = JSON.parse(fs.readFileSync(require.resolve('../apps/frontend/src/locales/th.json'), 'utf8'));
+    const en = JSON.parse(fs.readFileSync(require.resolve('../apps/frontend/src/locales/en.json'), 'utf8'));
+    const inspectKeys = Object.keys(th).filter((k) => k.startsWith('inspect.'));
+    assert.ok(inspectKeys.length >= 60);
+    for (const key of inspectKeys) {
+        assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
+    }
+});

@@ -1,23 +1,38 @@
-name: Release
+name: CD — GitHub Release
+
 # merge release/vX.Y.Z เข้า main แล้ว: ถ้า version ใน package.json ยังไม่มี tag จะติด tag vX.Y.Z
 # และสร้าง GitHub Release พร้อม changelog (รายการ PR ตั้งแต่ tag ก่อนหน้า จัดหมวดตาม .github/release.yml)
 on:
   push:
     branches: [main]
     paths: [package.json]
+  workflow_dispatch:
+
 permissions: {}
+
+concurrency:
+  group: cd-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
+    name: Create Tag & GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - env:
+      - name: Create release if tag does not exist
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$(node -p "require('./package.json').version")"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag มีอยู่แล้ว ข้าม"; exit 0; fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists, skipping."
+            exit 0
+          fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes --latest
+          echo "Created GitHub Release \`$tag\` for commit \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"

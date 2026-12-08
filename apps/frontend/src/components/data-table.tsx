@@ -19,6 +19,7 @@ export function DataTable<TData>({
     empty = tr('common.noData'),
     globalFilter,
     rowClassName,
+    onRowClick,
     className,
     label,
     pageSize,
@@ -30,6 +31,7 @@ export function DataTable<TData>({
     empty?: ReactNode;
     globalFilter?: string;
     rowClassName?: (row: TData) => string | undefined;
+    onRowClick?: (row: TData) => void;
     className?: string;
     label?: string;
     pageSize?: number;
@@ -113,7 +115,25 @@ export function DataTable<TData>({
                     <TableBody>
                         {rows.length ? (
                             rows.map((row) => (
-                                <TableRow key={row.id} className={rowClassName?.(row.original)}>
+                                <TableRow
+                                    key={row.id}
+                                    tabIndex={onRowClick ? 0 : undefined}
+                                    onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                                    onKeyDown={
+                                        onRowClick
+                                            ? (e) => {
+                                                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                                      e.preventDefault();
+                                                      onRowClick(row.original);
+                                                  }
+                                              }
+                                            : undefined
+                                    }
+                                    className={cn(
+                                        rowClassName?.(row.original),
+                                        onRowClick && 'cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none',
+                                    )}
+                                >
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                                     ))}

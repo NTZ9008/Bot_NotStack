@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Info } from '@/components/icons';
+import { ArrowUpRight, Info } from '@/components/icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -52,6 +52,9 @@ export interface Kpi {
     // แถวล่าง: ตัวเลขรอง
     foot?: ReactNode;
     tone?: 'up' | 'down';
+    // คลิกเพื่อเจาะลึกข้อมูลของการ์ด KPI
+    onClick?: () => void;
+    inspectLabel?: string;
 }
 
 // การ์ดเดียวแบ่งเป็นช่อง (เส้นคั่นบางๆ) แบบแถบสรุปของ dashboard
@@ -64,21 +67,36 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
             <div {...glide} className={cn('relative grid gap-px bg-border', colsClass)}>
                 <GlideMark className="rounded-none" />
                 {items.map((kpi) => (
-                    <div key={kpi.label} data-glide className="group/kpi bg-card p-5">
-                        {/* z-[2] ให้เนื้อหาอยู่เหนือไฮไลต์ที่เลื่อนตามเมาส์ */}
-                        <div className="relative z-[2] flex h-full flex-col gap-2.5">
+                    <div key={kpi.label} data-glide className={cn('group/kpi relative bg-card p-5', kpi.onClick && 'cursor-pointer')}>
+                        {kpi.onClick && (
+                            <button
+                                type="button"
+                                onClick={kpi.onClick}
+                                aria-label={kpi.inspectLabel ?? kpi.label}
+                                className="absolute inset-0 z-[1] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                            />
+                        )}
+                        {/* z-[2] ให้เนื้อหาอยู่เหนือไฮไลต์ที่เลื่อนตามเมาส์; pointer-events-none เมื่อคลิกได้เพื่อให้ปุ่มพื้นหลังรับคลิกทั้งหมด */}
+                        <div className={cn('relative z-[2] flex h-full flex-col gap-2.5', kpi.onClick && 'pointer-events-none')}>
                             <div className="flex items-center gap-2.5">
                                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground transition-transform duration-200 group-hover/kpi:scale-105">
                                     <kpi.icon className="size-4.5" />
                                 </span>
                                 <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">{kpi.label}</p>
+                                {kpi.onClick && (
+                                    <ArrowUpRight
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0 text-primary opacity-0 transition-[opacity,transform] duration-200 group-hover/kpi:translate-x-0.5 group-hover/kpi:-translate-y-0.5 group-hover/kpi:opacity-100"
+                                    />
+                                )}
                                 {kpi.hint && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
                                             <button
                                                 type="button"
                                                 aria-label={`${kpi.label}: ${kpi.hint}`}
-                                                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="pointer-events-auto relative z-[3] inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                             >
                                                 <Info className="size-3.5" />
                                             </button>
@@ -115,6 +133,8 @@ export interface RankRow {
     value: number;
     display: string;
     lead?: ReactNode;
+    onClick?: () => void;
+    inspectLabel?: string;
 }
 
 // อันดับ + แถบยาวตามสัดส่วนของอันดับ 1 (อ่านง่ายกว่าตาราง) — แถบค่อยๆ ยืดออกตอนเปิดหน้า
@@ -125,33 +145,59 @@ export function RankList({ rows, empty }: { rows: RankRow[]; empty: string }) {
     return (
         <ol {...glide} className="relative -mx-2 space-y-1">
             <GlideMark />
-            {rows.map((row, i) => (
-                <li key={row.key} data-glide className="group/row relative z-[2] flex items-center gap-3 rounded-xl px-2 py-1.5">
-                    {row.lead ?? (
-                        <span
-                            className={cn(
-                                'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums transition-transform duration-500 ease-spring group-hover/row:scale-105',
-                                i === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                            )}
-                        >
-                            {i + 1}
-                        </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-3 text-sm">
-                            <span className="min-w-0 truncate font-medium">{row.name}</span>
-                            <span className="shrink-0 font-semibold tabular-nums">{row.display}</span>
+            {rows.map((row, i) => {
+                const content = (
+                    <>
+                        {row.lead ?? (
+                            <span
+                                className={cn(
+                                    'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums transition-transform duration-500 ease-spring group-hover/row:scale-105',
+                                    i === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                                )}
+                            >
+                                {i + 1}
+                            </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-3 text-sm">
+                                <span className="min-w-0 truncate font-medium">{row.name}</span>
+                                <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums">
+                                    {row.display}
+                                    {row.onClick && (
+                                        <ArrowUpRight
+                                            aria-hidden="true"
+                                            className="size-3.5 text-primary opacity-0 transition-[opacity,transform] duration-200 group-hover/row:translate-x-0.5 group-hover/row:-translate-y-0.5 group-hover/row:opacity-100"
+                                        />
+                                    )}
+                                </span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted transition-[height] duration-500 ease-spring group-hover/row:h-2">
+                                <div
+                                    className="dash-bar-in h-full rounded-full bg-gradient-to-r from-primary to-ink"
+                                    style={{ width: `${Math.max(3, (row.value / max) * 100)}%`, animationDelay: `${i * 50}ms` }}
+                                />
+                            </div>
+                            {row.sub && <p className="mt-1 truncate text-xs text-muted-foreground">{row.sub}</p>}
                         </div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted transition-[height] duration-500 ease-spring group-hover/row:h-2">
-                            <div
-                                className="dash-bar-in h-full rounded-full bg-gradient-to-r from-primary to-ink"
-                                style={{ width: `${Math.max(3, (row.value / max) * 100)}%`, animationDelay: `${i * 50}ms` }}
-                            />
-                        </div>
-                        {row.sub && <p className="mt-1 truncate text-xs text-muted-foreground">{row.sub}</p>}
-                    </div>
-                </li>
-            ))}
+                    </>
+                );
+                return (
+                    <li key={row.key} data-glide className="relative z-[2]">
+                        {row.onClick ? (
+                            <button
+                                type="button"
+                                onClick={row.onClick}
+                                aria-label={row.inspectLabel}
+                                className="group/row flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                {content}
+                            </button>
+                        ) : (
+                            <div className="group/row flex items-center gap-3 rounded-xl px-2 py-1.5">{content}</div>
+                        )}
+                    </li>
+                );
+            })}
         </ol>
     );
 }

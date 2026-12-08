@@ -1,4 +1,5 @@
-name: OpenSSF Scorecard
+name: Security — OpenSSF Scorecard
+
 on:
   push:
     branches: [main]
@@ -7,10 +8,13 @@ on:
   # ให้คะแนนใหม่เมื่อมีคนแก้ branch protection
   branch_protection_rule:
   workflow_dispatch:
+
 permissions: {}
+
 jobs:
   analysis:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       # อัปโหลดผลเข้าแท็บ Security > Code scanning
       security-events: write

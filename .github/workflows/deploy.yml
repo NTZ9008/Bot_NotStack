@@ -1,51 +1,51 @@
-name: Deploy BotNotStack
+name: CD — Deploy Backend
 
-# กด Deploy backend เองจากแท็บ Actions
-# frontend deploy แยกผ่าน Cloudflare Workers ตาม apps/frontend/wrangler.jsonc
+# กด Deploy backend เองจากแท็บ Actions (เฉพาะ branch main และ release/**)
+# frontend deploy แยกอัตโนมัติผ่าน Cloudflare Workers ตาม apps/frontend/wrangler.jsonc
 on:
   workflow_dispatch:
+    inputs:
+      register_commands:
+        description: Register Discord slash commands after deploy
+        type: boolean
+        default: true
+      dry_run:
+        description: Build and package release bundle only (do not deploy to server)
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: cd-backend-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  backend:
-    # อนุญาตให้กด Deploy ได้เฉพาะ branch main และ branch ที่ขึ้นต้นด้วย release/ เท่านั้น
+  package:
+    name: Build & Package Backend Artifact
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
-    environment: prod
-    # ส่ง secret ผ่าน env แทนการแทนค่าลงใน run โดยตรง (กัน script injection)
-    env:
-      SSH_TARGET: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/arlifzs/BotNotStack' }}
-
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - name: Checkout Code
+      - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
-          cache: pnpm
+          persist-credentials: false
 
-      - name: Validate & Build backend
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Validate & build backend
         run: |
-          pnpm install --frozen-lockfile
           pnpm typecheck
           pnpm lint
           pnpm turbo run build --filter=@notstack/backend...
           pnpm test:unit
 
       # ไฟล์ที่เซิร์ฟเวอร์ต้องใช้เท่านั้น (ไม่มีหน้าเว็บ) — package.json ของ frontend ติดไปด้วยเพื่อให้ lockfile ตรงกับ workspace
-      - name: Prepare backend bundle
+      - name: Prepare backend release bundle
         run: |
           mkdir -p bundle/apps/backend bundle/apps/frontend bundle/packages/shared
           cp package.json pnpm-lock.yaml pnpm-workspace.yaml ecosystem.config.cjs bundle/
@@ -53,14 +53,41 @@ jobs:
           cp apps/frontend/package.json bundle/apps/frontend/
           cp -r packages/shared/dist packages/shared/package.json bundle/packages/shared/
 
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-release-bundle
+          path: bundle/
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Production Server
+    needs: [package]
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: prod
+    permissions:
+      contents: read
+    # ส่ง secret ผ่าน env แทนการแทนค่าลงใน run โดยตรง (กัน script injection)
+    env:
+      SSH_TARGET: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/arlifzs/BotNotStack' }}
+      REGISTER_COMMANDS: ${{ inputs.register_commands }}
+    steps:
+      - name: Download verified release bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-release-bundle
+          path: bundle/
+
       - name: Connect Tailscale
         uses: tailscale/github-action@4e4c49acaa9818630ce0bd7a564372c17e33fb4d # v2
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
 
       # ใส่ secret SERVER_SSH_KNOWN_HOSTS (ผลของ `ssh-keyscan <host>` ที่ตรวจแล้วว่าเป็นเครื่องจริง) เพื่อให้เช็ค host key เต็มรูปแบบ
-      # ไม่มี verified host key = หยุด deploy
-      - name: Setup SSH Key
+      - name: Setup SSH key & known_hosts
         env:
           SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.SERVER_SSH_KNOWN_HOSTS }}
@@ -72,10 +99,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           echo "SSH_OPTS=-o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
 
-      # สำรองเวอร์ชันที่รันอยู่ไว้ที่ BotNotStack-prev ก่อนอัปโหลด (ไม่รวม node_modules / log / .env)
-      # ย้อนกลับเอง: rsync -a --delete --exclude node_modules --exclude '/logs' --exclude '.env*' ../BotNotStack-prev/ ./
-      #   แล้ว pnpm --filter '@notstack/backend...' install --frozen-lockfile --prod && pm2 restart BotNotStack
-      #   (migration ที่รันไปแล้วไม่ถูกย้อน — migration ของ repo นี้เป็นแบบเพิ่มอย่างเดียว เวอร์ชันเก่าจึงยังรันได้)
+      # สำรองเวอร์ชันที่รันอยู่ไว้ที่ BotNotStack-prev ก่อนอัปโหลด (ใช้ร่วมกับ workflow "CD — Rollback Backend")
       - name: Backup current release
         run: |
           ssh $SSH_OPTS "$SSH_TARGET" "
@@ -85,11 +109,9 @@ jobs:
             fi
           "
 
-      - name: Upload (rsync)
+      - name: Upload bundle via rsync
         run: |
-          echo "กำลังอัปโหลดไฟล์ไปยัง Server..."
-          # --delete ลบไฟล์ของเวอร์ชันก่อนที่ไม่ได้ใช้แล้ว — ยกเว้นไฟล์บนเซิร์ฟเวอร์ที่ต้องเก็บไว้
-          # (.env, log, node_modules, ข้อมูล SQLite เดิม, Prisma client ที่ generate ตอนติดตั้ง)
+          echo "Uploading release bundle to production server..."
           rsync -avz -e "ssh $SSH_OPTS" \
             --exclude '.env*' \
             --exclude 'node_modules' \
@@ -100,7 +122,7 @@ jobs:
             --exclude 'apps/backend/src/generated' \
             --delete bundle/ "$SSH_TARGET":"$DEPLOY_PATH/"
 
-      - name: Install, Migrate, Register Commands & Restart
+      - name: Install prod deps, migrate DB, register commands & reload PM2
         run: |
           ssh $SSH_OPTS "$SSH_TARGET" "
             set -e
@@ -112,24 +134,27 @@ jobs:
             cd \"$DEPLOY_PATH\"
             command -v pnpm >/dev/null || corepack enable pnpm || npm install -g pnpm@10.34.9
 
-            echo 'Installing dependencies...'
+            echo 'Installing production dependencies...'
             pnpm --filter '@notstack/backend...' install --frozen-lockfile --prod
 
             echo 'Applying Prisma migrations...'
             pnpm db:migrate
 
-            # ลงทะเบียนคำสั่ง / ให้ตรงกับโค้ดเวอร์ชันนี้ (ใช้ TOKEN จาก .env บนเซิร์ฟเวอร์) — ไม่สำเร็จก็ deploy ต่อ แค่คำสั่งยังเป็นแบบเดิม
-            echo 'Registering slash commands...'
-            pnpm discord:deploy-commands || echo 'WARNING: ลงทะเบียนคำสั่ง / ไม่สำเร็จ — คำสั่งใน Discord ยังเป็นเวอร์ชันก่อน'
+            if [ \"$REGISTER_COMMANDS\" = \"true\" ]; then
+              echo 'Registering Discord slash commands...'
+              pnpm discord:deploy-commands || echo 'WARNING: Slash command registration failed — previous commands remain active'
+            else
+              echo 'Skipping slash command registration (register_commands=false)'
+            fi
 
-            # บอท Discord รันได้ทีละโปรเซสเดียว (ถ้ารัน 2 ตัวพร้อมกัน ทุก event จะถูกทำซ้ำ) จึงเป็นการรีสตาร์ท ไม่ใช่ zero-downtime
-            echo 'Restarting PM2 process...'
+            echo 'Reloading PM2 process...'
             pm2 startOrReload ecosystem.config.cjs --update-env
             pm2 save
           "
 
-      - name: Health check
+      - name: Verify production health check
         run: |
+          VERSION=$(node -p "require('./bundle/package.json').version")
           ssh $SSH_OPTS "$SSH_TARGET" "
             source ~/.bashrc
             export NVM_DIR=\"\$HOME/.nvm\"
@@ -138,12 +163,19 @@ jobs:
             PORT=\$(grep -E '^PORT=[0-9]+' .env 2>/dev/null | tail -1 | cut -d= -f2)
             URL=\"http://127.0.0.1:\${PORT:-3035}/api/health\"
             for i in \$(seq 1 30); do
-              if curl -fsS --max-time 5 \"\$URL\"; then echo; echo 'Health check ผ่าน'; exit 0; fi
+              if curl -fsS --max-time 5 \"\$URL\"; then echo; echo 'Health check passed'; exit 0; fi
               sleep 2
             done
-            echo 'Health check ไม่ผ่านภายใน 60 วินาที — log ล่าสุด:'
+            echo 'Health check failed within 60s — recent logs:'
             pm2 logs BotNotStack --lines 80 --nostream || true
-            echo \"ย้อนกลับเวอร์ชันก่อนได้จาก ${DEPLOY_PATH}-prev (ดูวิธีในไฟล์ deploy.yml)\"
+            echo 'Use the "CD — Rollback Backend" workflow to restore the previous release.'
             exit 1
           "
-          echo "Deploy backend สำเร็จแล้ว! 🚀"
+          {
+            echo "## Backend Deployment Succeeded"
+            echo ""
+            echo "- **Version:** \`v$VERSION\`"
+            echo "- **Ref:** \`$GITHUB_REF_NAME\`"
+            echo "- **Commit:** \`$GITHUB_SHA\`"
+            echo "- **Slash commands registered:** \`$REGISTER_COMMANDS\`"
+          } >> "$GITHUB_STEP_SUMMARY"

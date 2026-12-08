@@ -4,8 +4,8 @@ import { DateTimeInput } from '@/components/date-time-input';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Activity, CalendarDays, Clock3, Crown, Headphones, MessageSquare, RefreshCw, TrendingDown, TrendingUp, UserPlus, Users } from '@/components/icons';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Activity, ArrowUpRight, CalendarDays, Clock3, Crown, Headphones, MessageSquare, RefreshCw, TrendingDown, TrendingUp, UserPlus, Users } from '@/components/icons';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { ViewportContent } from '@/components/viewport-content';
 import { activityStatsQuery, type StatsParams } from '@/api/admin';
 import { DataTable } from '@/components/data-table';
@@ -22,6 +22,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime, formatMinutes, formatNumber, shortBucketLabel, toLocalInput } from '@/lib/format';
 import { KpiStrip, PillTabs, RankList, ReportCard, type Kpi } from '@/components/report';
+import { OverviewInspectModal } from '@/features/overview/inspect-modal';
+import type { InspectTarget } from '@/features/overview/inspect-types';
 import { useGuildId } from '@/hooks/use-guild';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/overview')({
@@ -74,24 +76,31 @@ const topUserColumns = byLang((): ColumnDef<TopUser>[] => [
     { accessorKey: 'lastSeen', header: tr('common.recent'), cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.lastSeen)}</span> },
 ]);
 
-// ไฮไลต์: ประโยคสั้นๆ ที่ไม่ซ้ำกับโพเดียม/รายการด้านล่าง (สมาชิกเพิ่ม-ลด + ช่วงที่คึกคักที่สุด)
-function highlights(data: ActivityStats): { icon: typeof Crown; text: string; tone?: 'up' | 'down' }[] {
+// ไฮไลต์: ประโยคสั้นๆ ที่ไม่ซ้ำกับโพเดียม/รายการด้านล่าง (สมาชิกเพิ่ม-ลด + ช่วงที่คึกคักที่สุด) — คลิกเพื่อเจาะลึกได้
+function highlights(data: ActivityStats): { icon: typeof Crown; text: string; tone?: 'up' | 'down'; target: InspectTarget }[] {
     const { summary } = data;
     const net = summary.serverJoin - summary.serverLeave;
-    const list: { icon: typeof Crown; text: string; tone?: 'up' | 'down' }[] = [
-        net > 0
-            ? { icon: TrendingUp, text: tr('report.hlGrow', { count: formatNumber(net) }), tone: 'up' }
-            : net < 0
-              ? { icon: TrendingDown, text: tr('report.hlShrink', { count: formatNumber(-net) }), tone: 'down' }
-              : { icon: Users, text: tr('report.hlSteady') },
+    const list: { icon: typeof Crown; text: string; tone?: 'up' | 'down'; target: InspectTarget }[] = [
+        {
+            ...(net > 0
+                ? { icon: TrendingUp, text: tr('report.hlGrow', { count: formatNumber(net) }), tone: 'up' as const }
+                : net < 0
+                  ? { icon: TrendingDown, text: tr('report.hlShrink', { count: formatNumber(-net) }), tone: 'down' as const }
+                  : { icon: Users, text: tr('report.hlSteady') }),
+            target: { kind: 'metric', metric: 'memberChange', label: tr('report.memberChange'), defaultTab: 'events' },
+        },
     ];
     const totals = data.datasets.total;
     const peak = totals.reduce((best, v, i) => (v > (totals[best] ?? 0) ? i : best), 0);
-    if ((totals[peak] ?? 0) > 0)
+    const peakBucket = data.labels[peak];
+    if ((totals[peak] ?? 0) > 0 && peakBucket) {
+        const peakLabel = shortBucketLabel(peakBucket, data.range.interval);
         list.push({
             icon: Clock3,
-            text: tr('report.hlBusiest', { label: shortBucketLabel(data.labels[peak] ?? '', data.range.interval), count: formatNumber(totals[peak] ?? 0) }),
+            text: tr('report.hlBusiest', { label: peakLabel, count: formatNumber(totals[peak] ?? 0) }),
+            target: { kind: 'bucket', bucketIndex: peak, bucket: peakBucket, interval: data.range.interval, view: 'all', label: peakLabel },
         });
+    }
     return list;
 }
 
@@ -102,14 +111,14 @@ const PODIUM = [
     { place: 3, height: 'h-14', delay: 0, tone: 'from-[oklch(0.72_0.1_55)] to-[oklch(0.58_0.11_45)]' },
 ] as const;
 
-function Podium({ users }: { users: ActivityStats['topUsers'] }) {
+function Podium({ users, onInspect }: { users: ActivityStats['topUsers']; onInspect: (target: InspectTarget) => void }) {
     if (users.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">{tr('overview.noDataInThisPeriodYet2')}</p>;
     return (
         <ol className="grid grid-cols-3 items-end gap-2 pt-6">
             {PODIUM.map(({ place, height, delay, tone }) => {
                 const user = users[place - 1];
-                return (
-                    <li key={place} className="group/podium flex flex-col items-center text-center" aria-label={tr('report.rank', { rank: place })}>
+                const inner = (
+                    <>
                         {user && (
                             <div className="dash-pop mb-2 flex w-full flex-col items-center gap-1" style={{ animationDelay: `${delay + 350}ms` }}>
                                 <span className="relative">
@@ -147,6 +156,30 @@ function Podium({ users }: { users: ActivityStats['topUsers'] }) {
                         >
                             <span className="text-4xl font-black text-white/90 [-webkit-text-stroke:1px_oklch(1_0_0/40%)]">{place}</span>
                         </div>
+                    </>
+                );
+                return (
+                    <li key={place} aria-label={tr('report.rank', { rank: place })}>
+                        {user ? (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onInspect({
+                                        kind: 'user',
+                                        userId: user.userId,
+                                        userName: user.userName,
+                                        avatarUrl: user.avatarUrl,
+                                        isBot: user.isBot,
+                                    })
+                                }
+                                aria-label={`${tr('inspect.clickToInspect')}: ${user.userName}`}
+                                className="group/podium flex w-full cursor-pointer flex-col items-center rounded-2xl text-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                {inner}
+                            </button>
+                        ) : (
+                            <div className="group/podium flex flex-col items-center text-center">{inner}</div>
+                        )}
                     </li>
                 );
             })}
@@ -154,7 +187,7 @@ function Podium({ users }: { users: ActivityStats['topUsers'] }) {
     );
 }
 
-function Report({ data }: { data: ActivityStats }) {
+function Report({ data, onInspect }: { data: ActivityStats; onInspect: (target: InspectTarget) => void }) {
     const { summary } = data;
     const net = summary.serverJoin - summary.serverLeave;
     const empty = tr('overview.noDataInThisPeriodYet2');
@@ -167,6 +200,8 @@ function Report({ data }: { data: ActivityStats }) {
             icon: Users,
             hint: tr('report.activeUsersHint'),
             foot: `${tr('overview.allEvents')} ${formatNumber(summary.totalEvents)}`,
+            onClick: () => onInspect({ kind: 'metric', metric: 'activeUsers', label: tr('report.activeUsers'), defaultTab: 'people' }),
+            inspectLabel: `${tr('inspect.clickToInspect')}: ${tr('report.activeUsers')}`,
         },
         {
             label: tr('report.messages'),
@@ -174,6 +209,8 @@ function Report({ data }: { data: ActivityStats }) {
             icon: MessageSquare,
             hint: tr('report.messagesHint'),
             foot: tr('report.perPerson', { count: formatNumber(summary.activeUsers ? Math.round(summary.messages / summary.activeUsers) : 0) }),
+            onClick: () => onInspect({ kind: 'metric', metric: 'messages', label: tr('report.messages') }),
+            inspectLabel: `${tr('inspect.clickToInspect')}: ${tr('report.messages')}`,
         },
         {
             label: tr('report.voiceTime'),
@@ -181,6 +218,8 @@ function Report({ data }: { data: ActivityStats }) {
             icon: Headphones,
             hint: tr('report.voiceHint'),
             foot: tr('report.voiceJoinsCount', { count: formatNumber(summary.voiceJoin) }),
+            onClick: () => onInspect({ kind: 'metric', metric: 'voice', label: tr('report.voiceTime'), defaultTab: 'sessions' }),
+            inspectLabel: `${tr('inspect.clickToInspect')}: ${tr('report.voiceTime')}`,
         },
         {
             label: tr('report.memberChange'),
@@ -190,6 +229,8 @@ function Report({ data }: { data: ActivityStats }) {
             tone: net > 0 ? 'up' : net < 0 ? 'down' : undefined,
             hint: tr('report.memberChangeHint'),
             foot: tr('report.joinLeave', { join: formatNumber(summary.serverJoin), leave: formatNumber(summary.serverLeave) }),
+            onClick: () => onInspect({ kind: 'metric', metric: 'memberChange', label: tr('report.memberChange'), defaultTab: 'events' }),
+            inspectLabel: `${tr('inspect.clickToInspect')}: ${tr('report.memberChange')}`,
         },
     ];
     return (
@@ -198,23 +239,27 @@ function Report({ data }: { data: ActivityStats }) {
                 <KpiStrip items={kpis} />
             </section>
 
-            {/* ไฮไลต์เป็นชิปสั้นๆ แถวเดียว — สมาชิกเพิ่ม/ลด + ช่วงที่คึกคักที่สุด */}
+            {/* ไฮไลต์เป็นชิปสั้นๆ แถวเดียว — สมาชิกเพิ่ม/ลด + ช่วงที่คึกคักที่สุด (คลิกเจาะลึกได้) */}
             <ul aria-label={tr('report.highlights')} className="flex flex-wrap gap-2">
                 {highlights(data).map((item) => (
-                    <li
-                        key={item.text}
-                        className="group/hl flex items-center gap-2 rounded-full bg-card py-1.5 pr-4 pl-1.5 text-sm shadow-soft ring-1 ring-border transition-transform duration-500 ease-spring hover:-translate-y-0.5"
-                    >
-                        <span
-                            className={cn(
-                                'grid size-7 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground transition-transform duration-500 ease-spring group-hover/hl:scale-105',
-                                item.tone === 'up' && 'bg-success/15 text-success',
-                                item.tone === 'down' && 'bg-destructive/15 text-destructive',
-                            )}
+                    <li key={item.text}>
+                        <button
+                            type="button"
+                            onClick={() => onInspect(item.target)}
+                            className="group/hl flex cursor-pointer items-center gap-2 rounded-full bg-card py-1.5 pr-3.5 pl-1.5 text-sm shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-300 ease-spring hover:-translate-y-0.5 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
-                            <item.icon className="size-4" />
-                        </span>
-                        <span className="font-medium">{item.text}</span>
+                            <span
+                                className={cn(
+                                    'grid size-7 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground transition-transform duration-300 ease-spring group-hover/hl:scale-105',
+                                    item.tone === 'up' && 'bg-success/15 text-success',
+                                    item.tone === 'down' && 'bg-destructive/15 text-destructive',
+                                )}
+                            >
+                                <item.icon className="size-4" />
+                            </span>
+                            <span className="font-medium">{item.text}</span>
+                            <ArrowUpRight className="size-3.5 text-primary opacity-60 transition-transform group-hover/hl:translate-x-0.5 group-hover/hl:-translate-y-0.5 group-hover/hl:opacity-100" />
+                        </button>
                     </li>
                 ))}
             </ul>
@@ -223,12 +268,25 @@ function Report({ data }: { data: ActivityStats }) {
                 <ReportCard className="lg:col-span-2" title={tr('report.trend')}>
                     <ViewportContent fallback={<ChartsSkeleton />}>
                         <Suspense fallback={<ChartsSkeleton />}>
-                            <Charts data={data} part="trend" />
+                            <Charts
+                                data={data}
+                                part="trend"
+                                onSelectBucket={({ index, bucket, view }) =>
+                                    onInspect({
+                                        kind: 'bucket',
+                                        bucketIndex: index,
+                                        bucket,
+                                        interval: data.range.interval,
+                                        view,
+                                        label: shortBucketLabel(bucket, data.range.interval),
+                                    })
+                                }
+                            />
                         </Suspense>
                     </ViewportContent>
                 </ReportCard>
-                <ReportCard title={tr('report.podium')}>
-                    <Podium users={data.topUsers} />
+                <ReportCard title={tr('report.podium')} hint={tr('inspect.clickToInspect')}>
+                    <Podium users={data.topUsers} onInspect={onInspect} />
                     {data.topUsers.length > 3 && (
                         <div className="mt-4 border-t pt-3">
                             <RankList
@@ -238,6 +296,15 @@ function Report({ data }: { data: ActivityStats }) {
                                     name: u.userName,
                                     value: u.total,
                                     display: formatNumber(u.total),
+                                    onClick: () =>
+                                        onInspect({
+                                            kind: 'user',
+                                            userId: u.userId,
+                                            userName: u.userName,
+                                            avatarUrl: u.avatarUrl,
+                                            isBot: u.isBot,
+                                        }),
+                                    inspectLabel: `${tr('inspect.clickToInspect')}: ${u.userName}`,
                                     lead: (
                                         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold text-muted-foreground tabular-nums">
                                             {i + 4}
@@ -254,7 +321,7 @@ function Report({ data }: { data: ActivityStats }) {
                 <Activity className="size-5 text-ink" /> {tr('report.deepDive')}
             </h2>
             <div className="grid gap-6 lg:grid-cols-3">
-                <ReportCard title={tr('report.topVoiceUsers')}>
+                <ReportCard title={tr('report.topVoiceUsers')} hint={tr('inspect.clickToInspect')}>
                     <RankList
                         empty={empty}
                         rows={data.topVoiceUsers.slice(0, 6).map((u) => ({
@@ -263,10 +330,18 @@ function Report({ data }: { data: ActivityStats }) {
                             value: u.minutes,
                             display: formatMinutes(u.minutes),
                             sub: tr('report.sessions', { count: formatNumber(u.sessions) }),
+                            onClick: () =>
+                                onInspect({
+                                    kind: 'user',
+                                    userId: u.userId,
+                                    userName: u.userName,
+                                    defaultTab: 'sessions',
+                                }),
+                            inspectLabel: `${tr('inspect.clickToInspect')}: ${u.userName}`,
                         }))}
                     />
                 </ReportCard>
-                <ReportCard title={tr('report.topVoiceChannels')}>
+                <ReportCard title={tr('report.topVoiceChannels')} hint={tr('inspect.clickToInspect')}>
                     <RankList
                         empty={empty}
                         rows={data.topVoiceChannels.slice(0, 6).map((c) => ({
@@ -275,24 +350,52 @@ function Report({ data }: { data: ActivityStats }) {
                             value: c.joins,
                             display: tr('report.timesCount', { count: formatNumber(c.joins) }),
                             sub: `${tr('report.membersCount', { count: formatNumber(c.members) })} · ${formatMinutes(minutesByChannel.get(c.channelId) ?? 0)}`,
+                            onClick: () =>
+                                onInspect({
+                                    kind: 'channel',
+                                    channelId: c.channelId,
+                                    channelName: c.channelName,
+                                    defaultTab: 'sessions',
+                                }),
+                            inspectLabel: `${tr('inspect.clickToInspect')}: ${c.channelName}`,
                         }))}
                     />
                 </ReportCard>
-                <ReportCard title={tr('report.eventShare')}>
+                <ReportCard title={tr('report.eventShare')} hint={tr('inspect.clickToInspect')}>
                     <ViewportContent fallback={<ChartsSkeleton />}>
                         <Suspense fallback={<ChartsSkeleton />}>
-                            <Charts data={data} part="share" />
+                            <Charts
+                                data={data}
+                                part="share"
+                                onSelectEvent={(row) =>
+                                    onInspect({
+                                        kind: 'event',
+                                        eventKey: row.eventKey,
+                                        label: row.label,
+                                        group: row.group,
+                                    })
+                                }
+                            />
                         </Suspense>
                     </ViewportContent>
                 </ReportCard>
             </div>
 
-            <ReportCard title={tr('report.allActiveUsers')}>
+            <ReportCard title={tr('report.allActiveUsers')} hint={tr('inspect.clickToInspect')}>
                 <DataTable
                     label={tr('report.allActiveUsers')}
                     columns={topUserColumns()}
                     data={data.topUsers.map((u, i) => ({ ...u, rank: i + 1 }))}
                     empty={empty}
+                    onRowClick={(u) =>
+                        onInspect({
+                            kind: 'user',
+                            userId: u.userId,
+                            userName: u.userName,
+                            avatarUrl: u.avatarUrl,
+                            isBot: u.isBot,
+                        })
+                    }
                 />
             </ReportCard>
         </>
@@ -308,6 +411,16 @@ function OverviewPage() {
     // ช่วงเวลาที่ใช้ดึงข้อมูลจริง (คำนวณใหม่เมื่อเลือกช่วง / กดรีเฟรช / กดดูข้อมูล)
     // The API defaults to the last seven days. Keep its cache key stable on remount.
     const [range, setRange] = useState<Pick<StatsParams, 'from' | 'to' | 'hours'>>({});
+    const [inspectStack, setInspectStack] = useState<InspectTarget[]>([]);
+
+    const openInspect = useCallback((target: InspectTarget) => setInspectStack([target]), []);
+    const pushInspect = useCallback((target: InspectTarget) => setInspectStack((prev) => [...prev, target]), []);
+    const replaceTopInspect = useCallback(
+        (target: InspectTarget) => setInspectStack((prev) => (prev.length ? [...prev.slice(0, -1), target] : [target])),
+        [],
+    );
+    const popInspectTo = useCallback((index: number) => setInspectStack((prev) => prev.slice(0, index + 1)), []);
+    const closeInspect = useCallback(() => setInspectStack([]), []);
 
     const params = useMemo<StatsParams>(
         // ความละเอียด (รายชั่วโมง/รายวัน) ให้ API เลือกเองตามช่วงเวลา
@@ -400,7 +513,26 @@ function OverviewPage() {
                 </CardContent>
             </Card>
 
-            {isLoading ? <OverviewStatsSkeleton /> : error ? <ErrorState error={error} onRetry={refresh} /> : data && <Report data={data} />}
+            {isLoading ? (
+                <OverviewStatsSkeleton />
+            ) : error ? (
+                <ErrorState error={error} onRetry={refresh} />
+            ) : (
+                data && (
+                    <>
+                        <Report data={data} onInspect={openInspect} />
+                        <OverviewInspectModal
+                            guildId={guildId}
+                            stats={data}
+                            stack={inspectStack}
+                            onPush={pushInspect}
+                            onReplaceTop={replaceTopInspect}
+                            onPopTo={popInspectTo}
+                            onClose={closeInspect}
+                        />
+                    </>
+                )
+            )}
         </>
     );
 }

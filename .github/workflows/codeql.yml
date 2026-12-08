@@ -1,14 +1,22 @@
-name: CodeQL
+name: Security — CodeQL
+
 on:
   pull_request:
   push:
     branches: [main, 'release/**']
   schedule:
     - cron: '0 3 * * 1'
+
 permissions: {}
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       # อัปโหลดผลเข้าแท็บ Security > Code scanning
       security-events: write

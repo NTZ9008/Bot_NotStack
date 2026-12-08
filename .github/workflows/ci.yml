@@ -1,17 +1,134 @@
-name: Validate application
+name: CI — Validate & Test
+
 on:
   pull_request:
   push:
     branches: [main, 'release/**']
-permissions:
-  contents: read
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  lint:
+    name: Lint & Typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Verify workspace versions stay aligned
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = ["package.json", "apps/backend/package.json", "apps/frontend/package.json", "packages/shared/package.json"];
+            const versions = files.map((f) => [f, JSON.parse(fs.readFileSync(f, "utf8")).version]);
+            const expected = versions[0][1];
+            const mismatched = versions.filter(([, v]) => v !== expected);
+            if (mismatched.length) {
+              console.error("Version mismatch across workspace:", versions);
+              process.exit(1);
+            }
+            console.log("Workspace version aligned:", expected);
+          '
+
+      - name: Typecheck all packages
+        run: pnpm typecheck
+
+      - name: Lint all packages
+        run: pnpm lint
+
+  build:
+    name: Build Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Build shared, backend, and frontend
+        run: pnpm build
+
+      - name: Verify build outputs exist
+        run: |
+          test -f packages/shared/dist/index.js
+          test -f apps/backend/dist/main.js
+          test -f apps/frontend/dist/index.html
+
+  unit-tests:
+    name: Unit Tests & Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       # ให้ Codecov ยืนยันตัวตนด้วย OIDC แทน CODECOV_TOKEN
       id-token: write
+    steps:
+      - name: Checkout code (full history for SonarQube)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Build backend & shared for unit tests
+        run: pnpm turbo run build --filter=@notstack/backend...
+
+      - name: Run unit tests with coverage
+        run: pnpm test:coverage
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage/lcov.info
+          # PR จาก fork ขอ OIDC token ไม่ได้ ให้ Codecov ใช้โหมด tokenless ของ fork แทน
+          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
+          fail_ci_if_error: false
+
+      # ข้ามเมื่อยังไม่ได้ตั้ง secret SONAR_TOKEN หรือเป็น PR จาก fork (ไม่ได้รับ secret)
+      - name: Check SonarQube availability
+        id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        if: steps.sonar.outputs.enabled == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  integration-tests:
+    name: Database Migrations & Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:18
@@ -28,40 +145,83 @@ jobs:
       DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
       XP_TEST_DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          # SonarQube ต้องใช้ประวัติ git เต็มเพื่อหาโค้ดใหม่ / blame
-          fetch-depth: 0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Build backend & shared
+        run: pnpm turbo run build --filter=@notstack/backend...
+
+      - name: Apply Prisma migrations
+        run: pnpm db:migrate
+
+      - name: Verify no Prisma schema drift
+        run: pnpm --filter @notstack/backend exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: Run Postgres integration tests
+        run: node --test tests/*-database.test.cjs
+
+  security-audit:
+    name: Dependency Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm audit --audit-level=moderate
-      - run: pnpm lint
-      # build ทั้ง backend และหน้าเว็บ (เทสต์ใช้ dist ของ backend / หน้าเว็บต้อง build ผ่านก่อน deploy)
-      - run: pnpm build
-      # unit test ชุดเดียวกับ pnpm test:unit แต่เก็บ coverage ไว้ที่ coverage/lcov.info
-      - run: pnpm test:coverage
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Audit dependencies (moderate+)
+        run: pnpm audit --audit-level=moderate
+
+      - name: Dependency Review (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          files: ./coverage/lcov.info
-          # PR จาก fork ขอ OIDC token ไม่ได้ ให้ Codecov ใช้โหมด tokenless ของ fork แทน
-          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
-          # อัปโหลดไม่ผ่าน (เช่น Codecov ยังไม่ได้เปิดใช้กับ repo) ไม่ทำให้ CI ล้ม
-          fail_ci_if_error: false
-      # ข้ามเมื่อยังไม่ได้ตั้ง secret SONAR_TOKEN หรือเป็น PR จาก fork (ไม่ได้รับ secret)
-      - id: sonar
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: echo "enabled=${{ env.SONAR_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
-      - uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
-        if: steps.sonar.outputs.enabled == 'true'
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      - run: pnpm db:migrate
-      - run: pnpm --filter @notstack/backend exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
-      # ทุกไฟล์ *-database.test.cjs (ชุดเดียวกับ pnpm test:integration) — ไฟล์ใหม่ไม่ต้องมาเพิ่มชื่อที่นี่
-      - run: node --test tests/*-database.test.cjs
+          fail-on-severity: high
+
+  # Required status check gate สำหรับ Branch Protection Ruleset (context: "check")
+  check:
+    name: check
+    if: always()
+    needs: [lint, build, unit-tests, integration-tests, security-audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      RESULT_LINT: ${{ needs.lint.result }}
+      RESULT_BUILD: ${{ needs.build.result }}
+      RESULT_UNIT: ${{ needs.unit-tests.result }}
+      RESULT_INTEGRATION: ${{ needs.integration-tests.result }}
+      RESULT_SECURITY: ${{ needs.security-audit.result }}
+    steps:
+      - name: Summarize CI pipeline results
+        run: |
+          {
+            echo "## CI Pipeline Summary"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| Lint & Typecheck | \`$RESULT_LINT\` |"
+            echo "| Build Packages | \`$RESULT_BUILD\` |"
+            echo "| Unit Tests & Coverage | \`$RESULT_UNIT\` |"
+            echo "| DB Migrations & Integration Tests | \`$RESULT_INTEGRATION\` |"
+            echo "| Dependency Security Audit | \`$RESULT_SECURITY\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for r in "$RESULT_LINT" "$RESULT_BUILD" "$RESULT_UNIT" "$RESULT_INTEGRATION" "$RESULT_SECURITY"; do
+            if [ "$r" != "success" ]; then
+              echo "::error::One or more CI stages did not succeed."
+              exit 1
+            fi
+          done

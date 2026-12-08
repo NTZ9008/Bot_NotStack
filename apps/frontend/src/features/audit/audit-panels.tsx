@@ -275,8 +275,29 @@ const RANGES = byLang(() => [
 ]);
 
 // เหตุการณ์ในเซิร์ฟเวอร์ Discord (Activity Log ของเซิร์ฟเวอร์นั้น)
-export function DiscordActivity({ guildId, initialQuery }: { guildId: string; initialQuery?: string }) {
-    const [filters, setFilters] = useState<ActivityFilters>({ hours: 168, includeBots: false, ...(initialQuery ? { q: initialQuery } : {}) });
+export function DiscordActivity({
+    guildId,
+    initialQuery,
+    initialEventKey,
+    initialUserId,
+    initialChannelId,
+    initialIncludeBots,
+}: {
+    guildId: string;
+    initialQuery?: string;
+    initialEventKey?: string;
+    initialUserId?: string;
+    initialChannelId?: string;
+    initialIncludeBots?: boolean;
+}) {
+    const [filters, setFilters] = useState<ActivityFilters>({
+        hours: 168,
+        includeBots: Boolean(initialIncludeBots),
+        ...(initialQuery ? { q: initialQuery } : {}),
+        ...(initialEventKey ? { eventKey: initialEventKey } : {}),
+        ...(initialUserId ? { userId: initialUserId } : {}),
+        ...(initialChannelId ? { channelId: initialChannelId } : {}),
+    });
     const [q, setQ] = useState(initialQuery ?? '');
     const [detail, setDetail] = useState<ActivityItem | null>(null);
     const meta = useQuery(activityMetaQuery(guildId));
@@ -343,7 +364,7 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
 
     const { fields = [], ...restMetadata } = detail?.metadata ?? {};
 
-    const hasFilters = Boolean(filters.eventKey || filters.q || q.trim() || filters.hours !== 168 || filters.includeBots);
+    const hasFilters = Boolean(filters.eventKey || filters.userId || filters.channelId || filters.q || q.trim() || filters.hours !== 168 || filters.includeBots);
     const resetFilters = () => {
         setQ('');
         setFilters({ hours: 168, includeBots: false });
@@ -411,6 +432,37 @@ export function DiscordActivity({ guildId, initialQuery }: { guildId: string; in
                     </Button>
                 )}
             </form>
+
+            {(filters.userId || filters.channelId) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {filters.userId && (
+                        <Badge variant="secondary" className="gap-1.5 font-mono">
+                            User ID: {filters.userId}
+                            <button
+                                type="button"
+                                aria-label={tr('common.resetFilters')}
+                                onClick={() => setFilters((f) => ({ ...f, userId: undefined }))}
+                                className="ml-0.5 rounded hover:text-foreground"
+                            >
+                                ×
+                            </button>
+                        </Badge>
+                    )}
+                    {filters.channelId && (
+                        <Badge variant="secondary" className="gap-1.5 font-mono">
+                            Channel ID: {filters.channelId}
+                            <button
+                                type="button"
+                                aria-label={tr('common.resetFilters')}
+                                onClick={() => setFilters((f) => ({ ...f, channelId: undefined }))}
+                                className="ml-0.5 rounded hover:text-foreground"
+                            >
+                                ×
+                            </button>
+                        </Badge>
+                    )}
+                </div>
+            )}
 
             {logs.isLoading ? (
                 <AuditTableSkeleton />

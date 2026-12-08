@@ -432,3 +432,415 @@ test('LogFilesService caches ensured dirs, recovers on ENOENT, and reads/lists l
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test('activityInspectQuerySchema validates kinds, metrics, snowflakes, event lists, and limits', () => {
+    const { activityInspectQuerySchema, activityQuerySchema } = require('../packages/shared/dist');
+
+    assert.equal(activityInspectQuerySchema.safeParse({ kind: 'invalid' }).success, false);
+    assert.equal(activityInspectQuerySchema.safeParse({ kind: 'metric', metric: 'unknown' }).success, false);
+
+    const parsed = activityInspectQuerySchema.parse({
+        kind: 'user',
+        userId: '123456789012345678',
+        channelId: 'not-a-snowflake',
+        executorId: '987654321098765432',
+        eventKey: 'voiceJoin, voiceLeave , , messageSent',
+        includeBots: 'true',
+        limit: '999',
+    });
+    assert.equal(parsed.kind, 'user');
+    assert.equal(parsed.userId, '123456789012345678');
+    assert.equal(parsed.channelId, undefined);
+    assert.equal(parsed.executorId, '987654321098765432');
+    assert.deepEqual(parsed.eventKey, ['voiceJoin', 'voiceLeave', 'messageSent']);
+    assert.equal(parsed.includeBots, true);
+    assert.equal(parsed.limit, 50);
+
+    const queryParsed = activityQuerySchema.parse({ executorId: '123456789012345678' });
+    assert.equal(queryParsed.executorId, '123456789012345678');
+
+    const defaultInspect = activityInspectQuerySchema.parse({ kind: 'bucket' });
+    assert.equal(defaultInspect.eventKey, undefined);
+    assert.equal(defaultInspect.includeBots, false);
+    assert.equal(defaultInspect.limit, 12);
+});
+
+test('activity inspect utility helpers summarize voice sessions, hourly distribution, and metric event keys', () => {
+    const {
+        buildHourlyDistribution,
+        buildScopedSeries,
+        mapVoiceEndReason,
+        metricEventKeys,
+        summarizeVoiceSessions,
+    } = require('../apps/backend/dist/log-manager/utils/activity-stats.util');
+
+    assert.deepEqual(metricEventKeys('messages'), ['messageSent']);
+    assert.ok(metricEventKeys('voice').includes('voiceJoin'));
+    assert.ok(metricEventKeys('memberChange').includes('memberJoin'));
+    assert.equal(metricEventKeys('activeUsers'), undefined);
+
+    const dist = buildHourlyDistribution([
+        { hour: 14, total: 5 },
+        { hour: 14, total: 3 },
+        { hour: 23, total: 2 },
+        { hour: 99, total: 10 },
+    ]);
+    assert.equal(dist.length, 24);
+    assert.equal(dist[14], 8);
+    assert.equal(dist[23], 2);
+    assert.equal(dist[0], 0);
+
+    assert.deepEqual(
+        buildScopedSeries(
+            ['2026-12-08 14:00', '2026-12-08 15:00', '2026-12-08 16:00'],
+            [
+                { bucket: '2026-12-08 14:00', total: 4 },
+                { bucket: '2026-12-08 16:00', total: 9 },
+            ],
+        ),
+        [4, 0, 9],
+    );
+
+    assert.equal(mapVoiceEndReason(null), 'ongoing');
+    assert.equal(mapVoiceEndReason('voiceLeave'), 'left');
+    assert.equal(mapVoiceEndReason('voiceSwitch'), 'switched');
+    assert.equal(mapVoiceEndReason('voiceMoved'), 'moved');
+    assert.equal(mapVoiceEndReason('voiceDisconnected'), 'disconnected');
+
+    const start = new Date('2026-12-08T10:00:00.000Z');
+    const summary = summarizeVoiceSessions([
+        {
+            userId: 'u1',
+            userName: 'Dorime',
+            channelId: 'c1',
+            channelName: 'ทั่วไป',
+            startedAt: start,
+            endedAt: new Date(start.getTime() + 90 * 60000),
+            nextEventKey: 'voiceLeave',
+            ms: 90 * 60000,
+        },
+        {
+            userId: 'u1',
+            userName: 'Dorime',
+            channelId: 'c1',
+            channelName: 'ทั่วไป',
+            startedAt: start,
+            endedAt: new Date(start.getTime() + 30 * 60000),
+            nextEventKey: null,
+            ms: 30 * 60000,
+        },
+        {
+            userId: 'u2',
+            userName: 'Zero',
+            channelId: 'c1',
+            channelName: 'ทั่วไป',
+            startedAt: start,
+            endedAt: start,
+            nextEventKey: 'voiceLeave',
+            ms: 0,
+        },
+    ]);
+    assert.equal(summary.sessionCount, 2);
+    assert.equal(summary.totalMinutes, 120);
+    assert.equal(summary.avgMinutes, 60);
+    assert.equal(summary.longestMinutes, 90);
+    assert.equal(summary.minutesByUser.get('u1'), 120);
+    assert.equal(summary.minutesByChannel.get('c1'), 120);
+    assert.equal(summary.sessions[1].endReason, 'ongoing');
+});
+
+test('ActivityStatsService.inspect aggregates scoped stats, voice sessions, and Discord cache context', async () => {
+    const { ActivityStatsService } = require('../apps/backend/dist/log-manager/services/activity-stats.service');
+    const { ChannelType } = backendRequire('discord.js');
+
+    const from = new Date('2026-12-08T07:00:00.000Z');
+    const to = new Date('2026-12-08T11:00:00.000Z');
+    let call = 0;
+    const responses = [
+        [
+            { bucket: '2026-12-08 15:00', event_key: 'voiceJoin', total: 2 },
+            { bucket: '2026-12-08 16:00', event_key: 'messageSent', total: 5 },
+        ],
+        [
+            { hour: 15, total: 2 },
+            { hour: 16, total: 5 },
+        ],
+        [
+            {
+                unique_users: 2,
+                unique_channels: 1,
+                unique_executors: 1,
+                first_event: new Date('2026-12-08T08:05:00.000Z'),
+                last_event: new Date('2026-12-08T09:40:00.000Z'),
+            },
+        ],
+        [{ total: 20 }],
+        [{ total: 4 }],
+        [
+            {
+                user_id: '111111111111111111',
+                user_name: 'Dorime',
+                is_bot: false,
+                total: 7,
+                messages: 5,
+                voice_joins: 2,
+                commands: 0,
+                last_seen: new Date('2026-12-08T09:40:00.000Z'),
+            },
+        ],
+        [{ channel_id: '222222222222222222', channel_name: 'ทั่วไป', total: 7, unique_users: 2 }],
+        [{ executor_id: '333333333333333333', executor_name: 'Admin', total: 1 }],
+        [
+            {
+                userId: '111111111111111111',
+                userName: 'Dorime',
+                channelId: '222222222222222222',
+                channelName: 'ทั่วไป',
+                startedAt: new Date('2026-12-08T08:05:00.000Z'),
+                endedAt: new Date('2026-12-08T09:05:00.000Z'),
+                nextEventKey: 'voiceLeave',
+                ms: 60 * 60000,
+            },
+        ],
+    ];
+    const prisma = { $queryRaw: async () => responses[call++] ?? [] };
+    const rolesMap = new Map([
+        ['g1', { id: 'g1', name: '@everyone', position: 0, color: 0, hexColor: '#000000' }],
+        ['r1', { id: 'r1', name: 'Core Team', position: 5, color: 0x2945ff, hexColor: '#2945ff' }],
+    ]);
+    const discord = {
+        client: {
+            guilds: {
+                cache: new Map([
+                    [
+                        'g1',
+                        {
+                            id: 'g1',
+                            members: {
+                                cache: new Map([
+                                    [
+                                        '111111111111111111',
+                                        {
+                                            displayName: 'Dorime',
+                                            joinedAt: new Date('2025-01-01T00:00:00.000Z'),
+                                            presence: { status: 'online' },
+                                            roles: { cache: rolesMap },
+                                            displayAvatarURL: () => 'https://cdn/dorime.png',
+                                            user: {
+                                                username: 'dorime',
+                                                bot: false,
+                                                displayAvatarURL: () => 'https://cdn/dorime.png',
+                                            },
+                                        },
+                                    ],
+                                ]),
+                            },
+                            channels: {
+                                cache: new Map([
+                                    [
+                                        '222222222222222222',
+                                        {
+                                            name: 'ทั่วไป',
+                                            type: ChannelType.GuildVoice,
+                                            parent: { name: 'Voice Rooms' },
+                                            isVoiceBased: () => true,
+                                            members: new Map([['111111111111111111', {}]]),
+                                        },
+                                    ],
+                                ]),
+                            },
+                        },
+                    ],
+                ]),
+            },
+            users: { cache: new Map() },
+        },
+    };
+
+    const result = await new ActivityStatsService(prisma, discord).inspect({
+        guildId: 'g1',
+        kind: 'user',
+        from,
+        to,
+        interval: 'hour',
+        timeZone: 'Asia/Bangkok',
+        includeBots: false,
+        limit: 12,
+        userId: '111111111111111111',
+        channelId: '222222222222222222',
+    });
+
+    assert.equal(result.summary.totalEvents, 7);
+    assert.equal(result.summary.previousPeriodEvents, 4);
+    assert.equal(result.summary.serverTotalEvents, 20);
+    assert.equal(result.summary.messages, 5);
+    assert.equal(result.summary.voiceMinutes, 60);
+    assert.equal(result.summary.voiceSessions, 1);
+    assert.equal(result.summary.peakBucketLabel, '2026-12-08 16:00');
+    assert.equal(result.summary.peakBucketCount, 5);
+    assert.equal(result.hourlyDistribution[16], 5);
+    assert.equal(result.topUsers[0].voiceMinutes, 60);
+    assert.equal(result.topChannels[0].voiceMinutes, 60);
+    assert.equal(result.topExecutors[0].executorName, 'Admin');
+    assert.equal(result.voiceSessions.length, 1);
+    assert.equal(result.memberContext.displayName, 'Dorime');
+    assert.equal(result.memberContext.presenceStatus, 'online');
+    assert.deepEqual(result.memberContext.roles, [{ id: 'r1', name: 'Core Team', color: '#2945ff' }]);
+    assert.equal(result.channelContext.type, 'voice');
+    assert.equal(result.channelContext.categoryName, 'Voice Rooms');
+    assert.equal(result.channelContext.activeMembersNow, 1);
+
+    // Non-voice metric skips voice session SQL, and missing Discord client / invisible presence / channel types are handled cleanly
+    let nonVoiceCalls = 0;
+    const emptyPrisma = {
+        $queryRaw: async () => {
+            nonVoiceCalls++;
+            return [];
+        },
+    };
+    const metricResult = await new ActivityStatsService(emptyPrisma).inspect({
+        guildId: 'g1',
+        kind: 'metric',
+        metric: 'messages',
+        from,
+        to,
+        interval: 'hour',
+        timeZone: 'Asia/Bangkok',
+        includeBots: true,
+        limit: 10,
+    });
+    assert.equal(metricResult.summary.totalEvents, 0);
+    assert.equal(metricResult.memberContext, null);
+    assert.equal(metricResult.channelContext, null);
+    assert.equal(nonVoiceCalls, 8); // 9 minus skipped scopedVoiceSessions
+
+    const extraChannels = new Map([
+        ['c-stage', { name: 'stage', type: ChannelType.GuildStageVoice, parent: null, isVoiceBased: () => true, members: new Map() }],
+        ['c-text', { name: 'chat', type: ChannelType.GuildText, parent: null, isVoiceBased: () => false }],
+        ['c-news', { name: 'news', type: ChannelType.GuildAnnouncement, parent: null, isVoiceBased: () => false }],
+        ['c-thread', { name: 't1', type: ChannelType.PublicThread, parent: null, isVoiceBased: () => false }],
+        ['c-forum', { name: 'f1', type: ChannelType.GuildForum, parent: null, isVoiceBased: () => false }],
+        ['c-other', { name: 'o1', type: ChannelType.GuildCategory, parent: null, isVoiceBased: () => false }],
+    ]);
+    const extraDiscord = {
+        client: {
+            guilds: {
+                cache: new Map([
+                    [
+                        'g1',
+                        {
+                            id: 'g1',
+                            members: {
+                                cache: new Map([
+                                    [
+                                        'u-invis',
+                                        {
+                                            displayName: 'Ghost',
+                                            joinedAt: null,
+                                            presence: { status: 'invisible' },
+                                            roles: { cache: new Map() },
+                                            displayAvatarURL: () => null,
+                                            user: { username: 'ghost', bot: true, displayAvatarURL: () => null },
+                                        },
+                                    ],
+                                ]),
+                            },
+                            channels: { cache: extraChannels },
+                        },
+                    ],
+                ]),
+            },
+            users: { cache: new Map() },
+        },
+    };
+    const svcWithExtra = new ActivityStatsService({ $queryRaw: async () => [] }, extraDiscord);
+    for (const [channelId, expectedType] of [
+        ['c-stage', 'stage'],
+        ['c-text', 'text'],
+        ['c-news', 'announcement'],
+        ['c-thread', 'thread'],
+        ['c-forum', 'forum'],
+        ['c-other', 'other'],
+    ]) {
+        const res = await svcWithExtra.inspect({
+            guildId: 'g1',
+            kind: 'channel',
+            from,
+            to,
+            interval: 'hour',
+            timeZone: 'Asia/Bangkok',
+            includeBots: false,
+            limit: 5,
+            userId: 'u-invis',
+            channelId,
+            executorId: '333333333333333333',
+        });
+        assert.equal(res.channelContext.type, expectedType);
+        assert.equal(res.memberContext.presenceStatus, 'offline');
+    }
+});
+
+test('ActivityController.inspect caches responses and ActivityController.list + ActivityService.query filter by executorId', async () => {
+    const { ActivityController } = require('../apps/backend/dist/log-manager/controllers/activity.controller');
+    const { ActivityService } = require('../apps/backend/dist/log-manager/services/activity.service');
+
+    let inspectCalls = 0;
+    let lastListArgs = null;
+    const controller = new ActivityController(
+        {
+            query: async (args) => {
+                lastListArgs = args;
+                return { items: [], nextCursor: null };
+            },
+            meta: async () => ({ total: 0, since: null, retentionDays: 30, enabled: true, eventTypes: [] }),
+        },
+        {
+            stats: async () => ({}),
+            inspect: async (input) => {
+                inspectCalls++;
+                return { kind: input.kind, range: { from: input.from.toISOString(), to: input.to.toISOString(), interval: input.interval, timeZone: input.timeZone, includeBots: input.includeBots } };
+            },
+        },
+        { listOptions: async () => ({ activityRecording: true }) },
+    );
+
+    const headers = {};
+    const res = {
+        set: (k, v) => {
+            headers[k] = v;
+        },
+        setHeader: (k, v) => {
+            headers[k] = v;
+        },
+        getHeader: (k) => headers[k],
+    };
+    const from = new Date('2026-12-08T00:00:00.000Z');
+    const to = new Date('2026-12-08T06:00:00.000Z');
+    const q = { kind: 'user', from, to, includeBots: false, limit: 10, userId: '111111111111111111', executorId: '333333333333333333' };
+    const first = await controller.inspect('g1', q, res);
+    const second = await controller.inspect('g1', q, res);
+    assert.equal(first.kind, 'user');
+    assert.equal(second.kind, 'user');
+    assert.equal(inspectCalls, 1);
+    assert.equal(headers['Cache-Control'], 'no-store');
+
+    await controller.list('g1', { from, to, includeBots: false, limit: 20, executorId: '333333333333333333' });
+    assert.equal(lastListArgs.executorId, '333333333333333333');
+
+    let capturedWhere = null;
+    const activitySvc = new ActivityService(
+        {
+            activityEvent: {
+                findMany: async ({ where }) => {
+                    capturedWhere = where;
+                    return [];
+                },
+            },
+        },
+        { client: { users: { cache: new Map() }, channels: { cache: new Map() }, guilds: { cache: new Map() } } },
+        { publish() {} },
+        { get: () => 30 },
+    );
+    await activitySvc.query({ guildId: 'g1', executorId: '333333333333333333', limit: 10 });
+    assert.equal(capturedWhere.executorId, '333333333333333333');
+});

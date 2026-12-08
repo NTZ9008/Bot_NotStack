@@ -1,0 +1,95 @@
+name: CD — Rollback Backend
+
+# ย้อนกลับ backend ไปยังเวอร์ชันก่อนหน้า (BotNotStack-prev) จากแท็บ Actions
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type ROLLBACK to confirm restoring the previous backend release
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: cd-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Restore Previous Backend Release
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: prod
+    permissions:
+      contents: read
+    env:
+      CONFIRM: ${{ inputs.confirm }}
+      SSH_TARGET: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/arlifzs/BotNotStack' }}
+    steps:
+      - name: Verify rollback confirmation
+        run: |
+          if [ "$CONFIRM" != "ROLLBACK" ]; then
+            echo "::error::Confirmation must equal ROLLBACK"
+            exit 1
+          fi
+
+      - name: Connect Tailscale
+        uses: tailscale/github-action@4e4c49acaa9818630ce0bd7a564372c17e33fb4d # v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Setup SSH key & known_hosts
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SERVER_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          test -n "$KNOWN_HOSTS" || { echo "::error::SERVER_SSH_KNOWN_HOSTS is required"; exit 1; }
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "SSH_OPTS=-o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+
+      - name: Restore backup, reinstall deps & restart PM2
+        run: |
+          ssh $SSH_OPTS "$SSH_TARGET" "
+            set -e
+            source ~/.bashrc
+            export NVM_DIR=\"\$HOME/.nvm\"
+            [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\"
+            export PATH=\"\$PATH:\$HOME/.local/bin\"
+
+            test -d \"${DEPLOY_PATH}-prev\" || { echo 'Backup directory ${DEPLOY_PATH}-prev not found'; exit 1; }
+            rsync -a --delete --exclude node_modules --exclude '/logs' --exclude '.env*' --exclude '/levels*.json' --exclude '/database.sqlite' --exclude '/prbot' --exclude 'apps/backend/src/generated' \"${DEPLOY_PATH}-prev/\" \"$DEPLOY_PATH/\"
+
+            cd \"$DEPLOY_PATH\"
+            pnpm --filter '@notstack/backend...' install --frozen-lockfile --prod
+            pm2 startOrReload ecosystem.config.cjs --update-env
+            pm2 save
+          "
+
+      - name: Verify rolled-back health check
+        run: |
+          ssh $SSH_OPTS "$SSH_TARGET" "
+            source ~/.bashrc
+            export NVM_DIR=\"\$HOME/.nvm\"
+            [ -s \"\$NVM_DIR/nvm.sh\" ] && \. \"\$NVM_DIR/nvm.sh\"
+            cd \"$DEPLOY_PATH\"
+            PORT=\$(grep -E '^PORT=[0-9]+' .env 2>/dev/null | tail -1 | cut -d= -f2)
+            URL=\"http://127.0.0.1:\${PORT:-3035}/api/health\"
+            for i in \$(seq 1 30); do
+              if curl -fsS --max-time 5 \"\$URL\"; then echo; echo 'Rollback health check passed'; exit 0; fi
+              sleep 2
+            done
+            pm2 logs BotNotStack --lines 80 --nostream || true
+            exit 1
+          "
+          {
+            echo "## Backend Rollback Succeeded"
+            echo ""
+            echo "- Restored from \`${DEPLOY_PATH}-prev\`"
+            echo "- Triggered by \`$GITHUB_ACTOR\`"
+          } >> "$GITHUB_STEP_SUMMARY"
