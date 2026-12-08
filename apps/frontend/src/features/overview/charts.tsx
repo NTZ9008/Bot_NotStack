@@ -71,16 +71,16 @@ function Trend({ data, onSelectBucket }: { data: ActivityStats; onSelectBucket?:
 
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
                 <PillTabs<TrendView>
                     label={tr('report.trend')}
                     value={view}
                     onChange={setView}
                     options={(Object.keys(views) as TrendView[]).map((key) => ({ value: key, label: views[key].label }))}
                 />
-                {onSelectBucket && <span className="text-xs text-muted-foreground">{tr('inspect.clickPointHint')}</span>}
+                {onSelectBucket && <span className="text-[11px] text-muted-foreground sm:text-xs">{tr('inspect.clickPointHint')}</span>}
             </div>
-            <ChartContainer config={config} className={cn('aspect-auto h-80 w-full', onSelectBucket && 'cursor-pointer')}>
+            <ChartContainer config={config} className={cn('aspect-auto h-60 w-full sm:h-80', onSelectBucket && 'cursor-pointer')}>
                 <AreaChart
                     data={series}
                     margin={{ left: 0, right: 8, top: 8 }}
@@ -149,16 +149,16 @@ function Share({ data, onSelectEvent }: { data: ActivityStats; onSelectEvent?: (
     if (breakdown.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">{tr('overview.noDataInThisPeriodYet2')}</p>;
     return (
         <div className="space-y-2.5">
-            <div className="grid items-center gap-4 sm:grid-cols-[11rem_1fr]">
-                <ChartContainer config={config} className="mx-auto aspect-square h-44">
+            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[11rem_1fr]">
+                <ChartContainer config={config} className="mx-auto aspect-square h-40 sm:h-44">
                     <PieChart>
                         <ChartTooltip content={<ChartTooltipContent nameKey="eventKey" hideLabel />} />
                         <Pie
                             data={breakdown}
                             dataKey="total"
                             nameKey="eventKey"
-                            innerRadius={48}
-                            outerRadius={80}
+                            innerRadius={44}
+                            outerRadius={74}
                             strokeWidth={2}
                             animationDuration={700}
                             onClick={(_entry, index) => {
@@ -184,15 +184,15 @@ function Share({ data, onSelectEvent }: { data: ActivityStats; onSelectEvent?: (
                                 <button
                                     type="button"
                                     onClick={() => onSelectEvent(row)}
-                                    className="group flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="group flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors active:bg-accent hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-h-0 sm:py-1"
                                 >
                                     <span className="size-2.5 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />
-                                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                                    <span className="text-muted-foreground tabular-nums">{formatNumber(row.total)}</span>
-                                    <span className="w-10 text-right font-semibold tabular-nums">{Math.round((row.total / total) * 100)}%</span>
+                                    <span className="min-w-0 flex-1 truncate text-xs sm:text-sm">{row.label}</span>
+                                    <span className="text-xs text-muted-foreground tabular-nums sm:text-sm">{formatNumber(row.total)}</span>
+                                    <span className="w-10 text-right text-xs font-semibold tabular-nums sm:text-sm">{Math.round((row.total / total) * 100)}%</span>
                                     <ArrowUpRight
                                         aria-hidden="true"
-                                        className="size-3.5 shrink-0 text-primary opacity-0 transition-opacity group-hover:opacity-100"
+                                        className="size-3.5 shrink-0 text-primary opacity-55 transition-opacity group-hover:opacity-100 sm:opacity-0"
                                     />
                                 </button>
                             ) : (
@@ -207,7 +207,7 @@ function Share({ data, onSelectEvent }: { data: ActivityStats; onSelectEvent?: (
                     ))}
                 </ul>
             </div>
-            {onSelectEvent && <p className="text-right text-[11px] text-muted-foreground">{tr('inspect.clickSliceHint')}</p>}
+            {onSelectEvent && <p className="text-center text-[11px] text-muted-foreground sm:text-right">{tr('inspect.clickSliceHint')}</p>}
         </div>
     );
 }
