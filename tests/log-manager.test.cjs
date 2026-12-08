@@ -458,6 +458,11 @@ test('activityInspectQuerySchema validates kinds, metrics, snowflakes, event lis
 
     const queryParsed = activityQuerySchema.parse({ executorId: '123456789012345678' });
     assert.equal(queryParsed.executorId, '123456789012345678');
+
+    const defaultInspect = activityInspectQuerySchema.parse({ kind: 'bucket' });
+    assert.equal(defaultInspect.eventKey, undefined);
+    assert.equal(defaultInspect.includeBots, false);
+    assert.equal(defaultInspect.limit, 12);
 });
 
 test('activity inspect utility helpers summarize voice sessions, hourly distribution, and metric event keys', () => {
@@ -684,4 +689,158 @@ test('ActivityStatsService.inspect aggregates scoped stats, voice sessions, and 
     assert.equal(result.channelContext.type, 'voice');
     assert.equal(result.channelContext.categoryName, 'Voice Rooms');
     assert.equal(result.channelContext.activeMembersNow, 1);
+
+    // Non-voice metric skips voice session SQL, and missing Discord client / invisible presence / channel types are handled cleanly
+    let nonVoiceCalls = 0;
+    const emptyPrisma = {
+        $queryRaw: async () => {
+            nonVoiceCalls++;
+            return [];
+        },
+    };
+    const metricResult = await new ActivityStatsService(emptyPrisma).inspect({
+        guildId: 'g1',
+        kind: 'metric',
+        metric: 'messages',
+        from,
+        to,
+        interval: 'hour',
+        timeZone: 'Asia/Bangkok',
+        includeBots: true,
+        limit: 10,
+    });
+    assert.equal(metricResult.summary.totalEvents, 0);
+    assert.equal(metricResult.memberContext, null);
+    assert.equal(metricResult.channelContext, null);
+    assert.equal(nonVoiceCalls, 8); // 9 minus skipped scopedVoiceSessions
+
+    const extraChannels = new Map([
+        ['c-stage', { name: 'stage', type: ChannelType.GuildStageVoice, parent: null, isVoiceBased: () => true, members: new Map() }],
+        ['c-text', { name: 'chat', type: ChannelType.GuildText, parent: null, isVoiceBased: () => false }],
+        ['c-news', { name: 'news', type: ChannelType.GuildAnnouncement, parent: null, isVoiceBased: () => false }],
+        ['c-thread', { name: 't1', type: ChannelType.PublicThread, parent: null, isVoiceBased: () => false }],
+        ['c-forum', { name: 'f1', type: ChannelType.GuildForum, parent: null, isVoiceBased: () => false }],
+        ['c-other', { name: 'o1', type: ChannelType.GuildCategory, parent: null, isVoiceBased: () => false }],
+    ]);
+    const extraDiscord = {
+        client: {
+            guilds: {
+                cache: new Map([
+                    [
+                        'g1',
+                        {
+                            id: 'g1',
+                            members: {
+                                cache: new Map([
+                                    [
+                                        'u-invis',
+                                        {
+                                            displayName: 'Ghost',
+                                            joinedAt: null,
+                                            presence: { status: 'invisible' },
+                                            roles: { cache: new Map() },
+                                            displayAvatarURL: () => null,
+                                            user: { username: 'ghost', bot: true, displayAvatarURL: () => null },
+                                        },
+                                    ],
+                                ]),
+                            },
+                            channels: { cache: extraChannels },
+                        },
+                    ],
+                ]),
+            },
+            users: { cache: new Map() },
+        },
+    };
+    const svcWithExtra = new ActivityStatsService({ $queryRaw: async () => [] }, extraDiscord);
+    for (const [channelId, expectedType] of [
+        ['c-stage', 'stage'],
+        ['c-text', 'text'],
+        ['c-news', 'announcement'],
+        ['c-thread', 'thread'],
+        ['c-forum', 'forum'],
+        ['c-other', 'other'],
+    ]) {
+        const res = await svcWithExtra.inspect({
+            guildId: 'g1',
+            kind: 'channel',
+            from,
+            to,
+            interval: 'hour',
+            timeZone: 'Asia/Bangkok',
+            includeBots: false,
+            limit: 5,
+            userId: 'u-invis',
+            channelId,
+            executorId: '333333333333333333',
+        });
+        assert.equal(res.channelContext.type, expectedType);
+        assert.equal(res.memberContext.presenceStatus, 'offline');
+    }
+});
+
+test('ActivityController.inspect caches responses and ActivityController.list + ActivityService.query filter by executorId', async () => {
+    const { ActivityController } = require('../apps/backend/dist/log-manager/controllers/activity.controller');
+    const { ActivityService } = require('../apps/backend/dist/log-manager/services/activity.service');
+
+    let inspectCalls = 0;
+    let lastListArgs = null;
+    const controller = new ActivityController(
+        {
+            query: async (args) => {
+                lastListArgs = args;
+                return { items: [], nextCursor: null };
+            },
+            meta: async () => ({ total: 0, since: null, retentionDays: 30, enabled: true, eventTypes: [] }),
+        },
+        {
+            stats: async () => ({}),
+            inspect: async (input) => {
+                inspectCalls++;
+                return { kind: input.kind, range: { from: input.from.toISOString(), to: input.to.toISOString(), interval: input.interval, timeZone: input.timeZone, includeBots: input.includeBots } };
+            },
+        },
+        { listOptions: async () => ({ activityRecording: true }) },
+    );
+
+    const headers = {};
+    const res = {
+        set: (k, v) => {
+            headers[k] = v;
+        },
+        setHeader: (k, v) => {
+            headers[k] = v;
+        },
+        getHeader: (k) => headers[k],
+    };
+    const from = new Date('2026-12-08T00:00:00.000Z');
+    const to = new Date('2026-12-08T06:00:00.000Z');
+    const q = { kind: 'user', from, to, includeBots: false, limit: 10, userId: '111111111111111111', executorId: '333333333333333333' };
+    const first = await controller.inspect('g1', q, res);
+    const second = await controller.inspect('g1', q, res);
+    assert.equal(first.kind, 'user');
+    assert.equal(second.kind, 'user');
+    assert.equal(inspectCalls, 1);
+    assert.equal(headers['Cache-Control'], 'no-store');
+
+    await controller.list('g1', { from, to, includeBots: false, limit: 20, executorId: '333333333333333333' });
+    assert.equal(lastListArgs.executorId, '333333333333333333');
+
+    let capturedWhere = null;
+    const activitySvc = new ActivityService(
+        {
+            activityEvent: {
+                findMany: async ({ where }) => {
+                    capturedWhere = where;
+                    return [];
+                },
+            },
+        },
+        { client: { users: { cache: new Map() }, channels: { cache: new Map() }, guilds: { cache: new Map() } } },
+        { publish() {} },
+        { get: () => 30 },
+    );
+    await activitySvc.query({ guildId: 'g1', executorId: '333333333333333333', limit: 10 });
+    assert.equal(capturedWhere.executorId, '333333333333333333');
 });

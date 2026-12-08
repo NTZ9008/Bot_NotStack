@@ -655,11 +655,7 @@ function InspectModalBody({
 }) {
     const navigate = useNavigate();
     const initialTab: InspectTab =
-        target.kind === 'user' || target.kind === 'channel' || target.kind === 'metric'
-            ? (target.defaultTab ?? 'overview')
-            : target.kind === 'bucket'
-              ? 'overview'
-              : 'overview';
+        target.kind === 'user' || target.kind === 'channel' || target.kind === 'metric' ? (target.defaultTab ?? 'overview') : 'overview';
     const [tab, setTab] = useState<InspectTab>(initialTab);
     const [includeBots, setIncludeBots] = useState(stats.range.includeBots);
     const [eventFilter, setEventFilter] = useState<string | null>(null);
