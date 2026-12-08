@@ -19,6 +19,12 @@ export class BotConfigService {
     // หลาย event อาจอ่าน config ของเซิร์ฟเวอร์เดียวกันพร้อมกันตอน cache หมดอายุ
     // ให้ทุก caller รอ query เดียวกัน แทนการยิง findMany ซ้ำ
     private readonly loading = new Map<string, Promise<Map<string, string | null>>>();
+    private readonly versions = new Map<string, number>();
+
+    private bumpVersion(guildId: string): void {
+        this.versions.set(guildId, (this.versions.get(guildId) ?? 0) + 1);
+        this.cache.delete(guildId);
+    }
 
     constructor(
         private readonly prisma: PrismaService,
@@ -33,16 +39,21 @@ export class BotConfigService {
         let pending = this.loading.get(guildId);
         if (!pending) {
             if (this.loading.size >= 64) throw serviceUnavailable('กำลังโหลดการตั้งค่าหลายรายการ กรุณาลองใหม่');
+            const version = this.versions.get(guildId) ?? 0;
             pending = this.prisma.config
                 .findMany({ where: { guildId }, select: { key: true, value: true } })
                 .then((rows) => {
                     const values = new Map(rows.map((row) => [row.key, row.value]));
-                    if (this.cache.size >= 1000) this.cache.delete(this.cache.keys().next().value!);
-                    // เซิร์ฟเวอร์ที่ยังไม่มีการตั้งค่าก็ต้องแคช ไม่งั้นทุก event ของบอทจะ query ซ้ำ (webhook ที่ยังไม่ยืนยันตัวตนไม่ผ่านแคชนี้แล้ว)
-                    this.cache.set(guildId, { values, at: Date.now() });
+                    if ((this.versions.get(guildId) ?? 0) === version) {
+                        if (this.cache.size >= 1000) this.cache.delete(this.cache.keys().next().value!);
+                        // เซิร์ฟเวอร์ที่ยังไม่มีการตั้งค่าก็ต้องแคช ไม่งั้นทุก event ของบอทจะ query ซ้ำ (webhook ที่ยังไม่ยืนยันตัวตนไม่ผ่านแคชนี้แล้ว)
+                        this.cache.set(guildId, { values, at: Date.now() });
+                    }
                     return values;
                 })
-                .finally(() => this.loading.delete(guildId));
+                .finally(() => {
+                    if (this.loading.get(guildId) === pending) this.loading.delete(guildId);
+                });
             this.loading.set(guildId, pending);
         }
         return pending;
@@ -101,11 +112,11 @@ export class BotConfigService {
             create: { guildId, key, value, description: description ?? null },
             update: { value },
         });
-        this.cache.delete(guildId);
+        this.bumpVersion(guildId);
     }
 
     async remove(guildId: string, key: string): Promise<void> {
         await this.prisma.config.deleteMany({ where: { guildId, key } });
-        this.cache.delete(guildId);
+        this.bumpVersion(guildId);
     }
 }

@@ -51,16 +51,27 @@ export class UsersController {
 
     @Get()
     async list(@CurrentUser() me: User): Promise<AdminUser[]> {
+        const now = new Date();
         const rows = await this.prisma.user.findMany({
             orderBy: { id: 'asc' },
             include: {
-                _count: { select: { refreshTokens: { where: { revokedAt: null, expiresAt: { gt: new Date() } } } } },
+                _count: {
+                    select: {
+                        sessions: {
+                            where: {
+                                revokedAt: null,
+                                expiresAt: { gt: now },
+                                absoluteExpiresAt: { gt: now },
+                            },
+                        },
+                    },
+                },
             },
         });
         return rows.map((row) => ({
             ...publicUser(row),
             failedLogins: row.failedLogins,
-            activeSessions: row._count.refreshTokens,
+            activeSessions: row._count.sessions,
             isSelf: row.id === me.id,
         }));
     }

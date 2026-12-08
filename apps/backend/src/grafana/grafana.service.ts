@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EmbedBuilder } from 'discord.js';
 import { BotConfigService } from '../bot-config/bot-config.service';
+import { badRequest } from '../common/exceptions/api.exception';
 import type { Env } from '../config/env.validation';
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -155,10 +156,10 @@ export class GrafanaService {
 
     async updateSettings(guildId: string, input: { defaultChannelId: string; labelChannels: Record<string, string> }) {
         for (const [key, value] of Object.entries(input.labelChannels)) {
-            if (!/^(env|severity):[^:]+$/i.test(key)) throw new Error(`Invalid Grafana label mapping key: ${key}`);
-            if (value && !(await this.discord.fetchGuildChannel(guildId, value))) throw new Error(`Channel ${value} does not belong to this guild`);
+            if (!/^(env|severity):[^:]+$/i.test(key)) throw badRequest(`Invalid Grafana label mapping key: ${key}`);
+            if (value && !(await this.discord.fetchGuildChannel(guildId, value))) throw badRequest(`Channel ${value} does not belong to this guild`);
         }
-        if (input.defaultChannelId && !(await this.discord.fetchGuildChannel(guildId, input.defaultChannelId))) throw new Error('Default channel does not belong to this guild');
+        if (input.defaultChannelId && !(await this.discord.fetchGuildChannel(guildId, input.defaultChannelId))) throw badRequest('Default channel does not belong to this guild');
         await this.botConfig.set(guildId, KEYS.channel, input.defaultChannelId, 'Grafana alerts default Discord channel');
         await this.botConfig.set(guildId, KEYS.mapping, JSON.stringify(input.labelChannels), 'Grafana label to Discord channel mappings');
         return this.readSettings(guildId);

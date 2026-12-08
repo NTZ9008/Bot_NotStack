@@ -25,6 +25,7 @@ export class LogFilesService implements OnApplicationBootstrap {
     private readonly logger = new Logger('LogFiles');
     readonly dir: string;
     private readonly retentionDays: number;
+    private readonly ensuredDirs = new Set<string>();
 
     constructor(config: ConfigService<Env, true>) {
         this.dir = config.get('LOG_DIR', { infer: true }) ?? DEFAULT_LOG_DIR;
@@ -37,9 +38,28 @@ export class LogFilesService implements OnApplicationBootstrap {
 
     private append(relative: string, line: string): void {
         const file = path.join(this.dir, relative);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const dir = path.dirname(file);
+        if (!this.ensuredDirs.has(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+            this.ensuredDirs.add(dir);
+        }
         fs.appendFile(file, line, (err) => {
-            if (err) this.logger.error(`เขียนไฟล์ ${relative} ไม่สำเร็จ: ${err.message}`);
+            if (!err) return;
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                this.ensuredDirs.delete(dir);
+                fs.mkdir(dir, { recursive: true }, (mkErr) => {
+                    if (mkErr) {
+                        this.logger.error(`สร้างโฟลเดอร์ log ไม่สำเร็จ: ${mkErr.message}`);
+                        return;
+                    }
+                    this.ensuredDirs.add(dir);
+                    fs.appendFile(file, line, (retryErr) => {
+                        if (retryErr) this.logger.error(`เขียนไฟล์ ${relative} ไม่สำเร็จ: ${retryErr.message}`);
+                    });
+                });
+                return;
+            }
+            this.logger.error(`เขียนไฟล์ ${relative} ไม่สำเร็จ: ${err.message}`);
         });
     }
 

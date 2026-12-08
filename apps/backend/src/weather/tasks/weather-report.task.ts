@@ -2,7 +2,6 @@ import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } fro
 import { WEATHER_TIMEZONE } from '@notstack/shared';
 import { CronJob } from 'cron';
 import { Events, type Guild } from 'discord.js';
-import { sleep } from '../../common/utils/parse.util';
 import { OnDiscord } from '../../discord/decorators/on-discord.decorator';
 import { WeatherException } from '../exceptions/weather.exception';
 import { WeatherService, type StoredWeatherSettings } from '../weather.service';
@@ -18,6 +17,8 @@ const RETRY_DELAYS_MS = [60 * 1000, 5 * 60 * 1000];
 export class WeatherReportTask implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly logger = new Logger('Weather');
     private readonly jobs = new Map<string, CronJob>();
+    private readonly activeRuns = new Set<string>();
+    private readonly shutdownController = new AbortController();
 
     constructor(private readonly weather: WeatherService) {}
 
@@ -32,6 +33,7 @@ export class WeatherReportTask implements OnApplicationBootstrap, OnApplicationS
     }
 
     onApplicationShutdown(): void {
+        this.shutdownController.abort();
         for (const job of this.jobs.values()) void job.stop();
         this.jobs.clear();
     }
@@ -71,26 +73,50 @@ export class WeatherReportTask implements OnApplicationBootstrap, OnApplicationS
         return job ? job.nextDate().toJSDate() : null;
     }
 
+    private waitRetry(ms: number): Promise<boolean> {
+        if (this.shutdownController.signal.aborted) return Promise.resolve(false);
+        return new Promise<boolean>((resolve) => {
+            const onAbort = () => {
+                clearTimeout(timer);
+                resolve(false);
+            };
+            const timer = setTimeout(() => {
+                this.shutdownController.signal.removeEventListener('abort', onAbort);
+                resolve(true);
+            }, ms);
+            timer.unref?.();
+            this.shutdownController.signal.addEventListener('abort', onAbort, { once: true });
+        });
+    }
+
     private async run(guildId: string): Promise<void> {
-        for (let attempt = 0; ; attempt++) {
-            // อ่านค่าใหม่ทุกรอบ — ระหว่างรอลองใหม่ แอดมินอาจปิดรายงานหรือเปลี่ยนห้องไปแล้ว
-            const settings = await this.weather.getSettings(guildId);
-            if (!settings.enabled) return;
-            try {
-                const channel = await this.weather.sendReport(guildId, settings);
-                await this.weather.recordRun(guildId, null);
-                this.logger.log(`ส่งรายงานสภาพอากาศเข้า #${channel.name ?? settings.channelId} (${guildId}) แล้ว`);
-                return;
-            } catch (err) {
-                const retryable = !(err instanceof WeatherException) || err.retryable;
-                const retry = retryable && attempt < RETRY_DELAYS_MS.length;
-                this.logger.error(`ส่งรายงานไม่สำเร็จ (${guildId} ครั้งที่ ${attempt + 1})${retry ? ' — จะลองใหม่' : ''}: ${(err as Error).message}`);
-                if (!retry) {
-                    await this.weather.recordRun(guildId, (err as Error).message || String(err));
+        if (this.activeRuns.has(guildId) || this.shutdownController.signal.aborted) return;
+        this.activeRuns.add(guildId);
+        try {
+            for (let attempt = 0; ; attempt++) {
+                if (this.shutdownController.signal.aborted) return;
+                // อ่านค่าใหม่ทุกรอบ — ระหว่างรอลองใหม่ แอดมินอาจปิดรายงานหรือเปลี่ยนห้องไปแล้ว
+                const settings = await this.weather.getSettings(guildId);
+                if (!settings.enabled) return;
+                try {
+                    const channel = await this.weather.sendReport(guildId, settings);
+                    await this.weather.recordRun(guildId, null);
+                    this.logger.log(`ส่งรายงานสภาพอากาศเข้า #${channel.name ?? settings.channelId} (${guildId}) แล้ว`);
                     return;
+                } catch (err) {
+                    const retryable = !(err instanceof WeatherException) || err.retryable;
+                    const retry = retryable && attempt < RETRY_DELAYS_MS.length;
+                    this.logger.error(`ส่งรายงานไม่สำเร็จ (${guildId} ครั้งที่ ${attempt + 1})${retry ? ' — จะลองใหม่' : ''}: ${(err as Error).message}`);
+                    if (!retry) {
+                        await this.weather.recordRun(guildId, (err as Error).message || String(err));
+                        return;
+                    }
+                    const shouldContinue = await this.waitRetry(RETRY_DELAYS_MS[attempt]!);
+                    if (!shouldContinue) return;
                 }
-                await sleep(RETRY_DELAYS_MS[attempt]!);
             }
+        } finally {
+            this.activeRuns.delete(guildId);
         }
     }
 }

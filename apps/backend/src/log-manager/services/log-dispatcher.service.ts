@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { formatLogEmbed } from '@notstack/shared';
 import {
     AuditLogEvent,
@@ -34,6 +34,7 @@ const AUDIT_BUFFER_MAX = 300;
 const FLUSH_DELAY = 1200;
 const MAX_EMBEDS_PER_MESSAGE = 10;
 const MAX_CHARS_PER_MESSAGE = 5500;
+const MAX_QUEUED_EMBEDS_PER_CHANNEL = 100;
 
 // รูปแบบลิงก์เชิญของ Discord ทุกโดเมนที่ใช้กันจริง
 const INVITE_PATTERN = /(?:discord(?:app)?\.com\/invite|discord\.gg|discord\.me|dsc\.gg)\/([a-zA-Z0-9-]+)/gi;
@@ -51,7 +52,7 @@ function embedLength(embed: EmbedBuilder): number {
 // รวม embed หลายอันส่งเป็นข้อความเดียว (Discord รับได้ 10 embed/ข้อความ) ไม่ให้ชน rate limit
 // ==========================================
 @Injectable()
-export class LogDispatcher {
+export class LogDispatcher implements OnApplicationShutdown {
     private readonly logger = new Logger('LogManager');
 
     // audit entry ที่ไหลเข้ามาจาก gateway (guildAuditLogEntryCreate) แยกตามเซิร์ฟเวอร์ — ให้ event ต่างๆ มาจับคู่หา "ใครเป็นคนทำ"
@@ -61,13 +62,29 @@ export class LogDispatcher {
     private readonly auditGatewayGuilds = new Set<string>();
 
     // แยกคิวตาม guildId:channelId — embed ของคนละเซิร์ฟเวอร์ต้องไม่ถูกรวมเป็นข้อความเดียวกัน
-    private readonly queues = new Map<string, { embeds: EmbedBuilder[]; timer: NodeJS.Timeout | null }>();
+    private readonly queues = new Map<string, { embeds: EmbedBuilder[]; timer: NodeJS.Timeout | null; flushing: boolean }>();
 
     constructor(
         private readonly discord: DiscordService,
         private readonly settings: LogSettingsService,
         private readonly activity: ActivityService,
     ) {}
+
+    async onApplicationShutdown(): Promise<void> {
+        const pending: Promise<void>[] = [];
+        for (const [key, queue] of [...this.queues.entries()]) {
+            if (queue.timer) {
+                clearTimeout(queue.timer);
+                queue.timer = null;
+            }
+            const [guildId, channelId] = key.split(':');
+            if (guildId && channelId && queue.embeds.length > 0) {
+                pending.push(this.flushQueue(guildId, channelId));
+            }
+        }
+        await Promise.allSettled(pending);
+        this.queues.clear();
+    }
 
     // ==========================================
     // 🕵️ AUDIT LOG
@@ -191,23 +208,30 @@ export class LogDispatcher {
         const key = `${guildId}:${channelId}`;
         let queue = this.queues.get(key);
         if (!queue) {
-            queue = { embeds: [], timer: null };
+            queue = { embeds: [], timer: null, flushing: false };
             this.queues.set(key, queue);
+        }
+        if (queue.embeds.length >= MAX_QUEUED_EMBEDS_PER_CHANNEL) {
+            queue.embeds.shift();
         }
         queue.embeds.push(embed);
 
-        if (queue.embeds.length >= MAX_EMBEDS_PER_MESSAGE) {
+        if (queue.embeds.length >= MAX_EMBEDS_PER_MESSAGE && !queue.flushing) {
             void this.flushQueue(guildId, channelId);
             return;
         }
-        queue.timer ??= setTimeout(() => void this.flushQueue(guildId, channelId), FLUSH_DELAY);
+        if (!queue.timer && !queue.flushing) {
+            queue.timer = setTimeout(() => void this.flushQueue(guildId, channelId), FLUSH_DELAY);
+            queue.timer.unref?.();
+        }
     }
 
     private async flushQueue(guildId: string, channelId: string): Promise<void> {
         const key = `${guildId}:${channelId}`;
         const queue = this.queues.get(key);
-        if (!queue || queue.embeds.length === 0) return;
+        if (!queue || queue.flushing || queue.embeds.length === 0) return;
 
+        queue.flushing = true;
         if (queue.timer) clearTimeout(queue.timer);
         queue.timer = null;
 
@@ -226,10 +250,13 @@ export class LogDispatcher {
             if (channel) await channel.send({ embeds: batch, allowedMentions: { parse: [] } });
         } catch (err) {
             this.logger.error(`ส่งเข้าห้อง ${channelId} ไม่สำเร็จ: ${(err as Error).message}`);
+        } finally {
+            queue.flushing = false;
         }
 
         if (queue.embeds.length) {
             queue.timer = setTimeout(() => void this.flushQueue(guildId, channelId), FLUSH_DELAY);
+            queue.timer.unref?.();
         } else {
             this.queues.delete(key);
         }
