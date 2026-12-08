@@ -1,12 +1,22 @@
-name: Label pull request
+name: Repo — Label Pull Request
+
 on:
-  # pull_request_target ทำให้ติด label ให้ PR จาก fork ได้ด้วย — workflow นี้ห้าม checkout หรือรันโค้ดจาก PR
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
+
 permissions: {}
+
+concurrency:
+  group: labeler-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   label:
+    name: Sync PR Labels
+    # PR จาก fork มีสิทธิ์ read-only บน pull_request จึงข้ามอย่างปลอดภัย
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
