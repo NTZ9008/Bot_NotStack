@@ -38,11 +38,19 @@ function parseOriginPattern(pattern: string): { cors: string | RegExp; hostMatch
         return { cors: '', hostMatcher: () => false };
     }
 
-    // กรณีไม่มี Wildcard (*) ให้เช็คแบบตรงตัว (Exact Match)
+    // กรณีไม่มี Wildcard (*) ให้เช็คแบบตรงตัว (Exact Match) โดย normalize เป็น origin (ตัด path/case) ให้ตรงกับ CsrfGuard
     if (!trimmed.includes('*')) {
-        const host = hostOf(trimmed);
+        let normalizedOrigin = trimmed;
+        let host: string | null = null;
+        try {
+            const parsed = new URL(trimmed);
+            normalizedOrigin = parsed.origin;
+            host = parsed.host;
+        } catch {
+            host = hostOf(trimmed);
+        }
         return {
-            cors: trimmed,
+            cors: normalizedOrigin,
             hostMatcher: (h) => host !== null && h.toLowerCase() === host.toLowerCase(),
         };
     }

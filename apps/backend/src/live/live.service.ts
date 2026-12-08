@@ -55,6 +55,7 @@ interface LiveRecord {
 export interface LiveSink {
     send(event: 'hello' | 'batch', data: LiveHello | LiveBatch): void;
     ping(): void;
+    close?(): void;
 }
 
 interface Subscriber {
@@ -100,6 +101,13 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
 
     onApplicationShutdown(): void {
         this.stopTimer();
+        for (const sub of [...this.subscribers]) {
+            try {
+                sub.sink.close?.();
+            } catch {
+                // ignore shutdown close errors
+            }
+        }
         this.subscribers.clear();
     }
 

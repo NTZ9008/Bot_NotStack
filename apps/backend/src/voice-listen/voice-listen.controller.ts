@@ -1,12 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Optional, Post, Req, Res } from '@nestjs/common';
 import type { SuccessResponse, VoiceListenStatus } from '@notstack/shared';
 import { voiceListenJoinSchema } from '@notstack/shared';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import { TokensService } from '../auth/tokens.service';
 import { AuditCtx } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { createZodDto } from '../common/dto/create-zod-dto';
 import { ApiException } from '../common/exceptions/api.exception';
-import type { AuditContext } from '../common/interfaces/app-request.interface';
+import type { AppRequest, AuditContext } from '../common/interfaces/app-request.interface';
 import type { User } from '../generated/prisma/client';
 import { GuildId } from '../guilds/decorators/guild-id.decorator';
 import { GuildRoute } from '../guilds/decorators/guild-route.decorator';
@@ -35,6 +36,7 @@ export class VoiceListenController {
     constructor(
         private readonly voice: VoiceListenService,
         private readonly access: GuildAccessService,
+        @Optional() private readonly tokens?: TokensService,
     ) {}
 
     @Get()
@@ -58,19 +60,35 @@ export class VoiceListenController {
     }
 
     @Get('stream')
-    stream(@GuildId() guildId: string, @CurrentUser() user: User, @Req() req: Request, @Res() res: Response): void {
+    stream(@GuildId() guildId: string, @CurrentUser() user: User, @Req() req: AppRequest, @Res() res: Response): void {
         const count = this.connections.get(user.id) ?? 0;
         if (count >= MAX_PER_USER) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, 'เปิดฟังค้างไว้หลายแท็บเกินไป');
         this.connections.set(user.id, count + 1);
 
         let closed = false;
+        let streamStarted = false;
         let unsubscribe = () => {};
-        // สิทธิ์เปลี่ยนได้ระหว่างที่เปิดฟังค้างไว้ (ถูกถอดยศ / บอทออกจากเซิร์ฟเวอร์)
+        const sessionId = req.authSessionId;
+        const release = () => {
+            const left = (this.connections.get(user.id) ?? 1) - 1;
+            if (left <= 0) this.connections.delete(user.id);
+            else this.connections.set(user.id, left);
+        };
+        // สิทธิ์และ session เปลี่ยนได้ระหว่างที่เปิดฟังค้างไว้ (ถูกปิดบัญชี / ยกเลิก session / ถอดยศ / บอทออก)
         const recheck = setInterval(() => {
-            void this.access
-                .resolve(user, guildId)
-                .then((level) => level === 'manage' || close())
-                .catch(close);
+            void (async () => {
+                let effectiveUser = user;
+                if (this.tokens && sessionId) {
+                    const validated = await this.tokens.validateSession(sessionId, user.id, user.tokenVersion);
+                    if (!validated) {
+                        close();
+                        return;
+                    }
+                    effectiveUser = validated;
+                }
+                const level = await this.access.resolve(effectiveUser, guildId);
+                if (level !== 'manage') close();
+            })().catch(close);
         }, ACCESS_RECHECK_MS);
         recheck.unref?.();
         const close = () => {
@@ -78,10 +96,8 @@ export class VoiceListenController {
             closed = true;
             clearInterval(recheck);
             unsubscribe();
-            const left = (this.connections.get(user.id) ?? 1) - 1;
-            if (left <= 0) this.connections.delete(user.id);
-            else this.connections.set(user.id, left);
-            if (!res.writableEnded) res.end();
+            release();
+            if (streamStarted && !res.writableEnded) res.end();
         };
 
         try {
@@ -101,6 +117,7 @@ export class VoiceListenController {
             throw err;
         }
 
+        streamStarted = true;
         // application/octet-stream ไม่ผ่าน compression (ไม่ใช่ชนิดที่บีบอัดได้) — ข้อมูลไปถึงหน้าเว็บทันที
         res.status(200);
         res.setHeader('Content-Type', 'application/octet-stream');

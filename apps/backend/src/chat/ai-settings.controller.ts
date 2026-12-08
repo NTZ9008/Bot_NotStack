@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, UseGuards } from '@nestjs/common';
+import { RenderRateLimitGuard } from '../auth/guards/rate-limit.guard';
 import { bangkokDay } from '../common/utils/parse.util';
 import { Audit, AuditCtx } from '../common/decorators/audit.decorator';
 import type { AuditContext } from '../common/interfaces/app-request.interface';
@@ -46,7 +47,19 @@ export class AiSettingsController {
     @GuildAccess('manage')
     @Audit('guild.ai.update')
     @Patch()
-    async update(@GuildId() guildId: string, @Body() body: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }, @AuditCtx() audit: AuditContext) {
+    update(@GuildId() guildId: string, @Body() body: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }, @AuditCtx() audit: AuditContext) {
+        return this.saveSettings(guildId, body, audit);
+    }
+
+    @GuildAccess('manage')
+    @Audit('guild.ai.update')
+    @Post()
+    @HttpCode(HttpStatus.OK)
+    updatePost(@GuildId() guildId: string, @Body() body: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }, @AuditCtx() audit: AuditContext) {
+        return this.saveSettings(guildId, body, audit);
+    }
+
+    private async saveSettings(guildId: string, body: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }, audit: AuditContext) {
         if (body.aiEnabled !== undefined && typeof body.aiEnabled !== 'boolean') throw new BadRequestException('aiEnabled must be a boolean');
         if (body.apiKey !== undefined && body.apiKey !== null && typeof body.apiKey !== 'string') throw new BadRequestException('apiKey must be a string or null');
         if (body.dailyLimit !== undefined && (!Number.isInteger(body.dailyLimit) || body.dailyLimit < 1 || body.dailyLimit > 100000)) throw new BadRequestException('dailyLimit must be between 1 and 100000');
@@ -67,6 +80,7 @@ export class AiSettingsController {
     }
 
     @GuildAccess('manage')
+    @UseGuards(RenderRateLimitGuard)
     @Audit('guild.ai.test-key')
     @Post('test-key')
     async test(@GuildId() guildId: string, @Body() body: { apiKey?: string }, @AuditCtx() audit: AuditContext) {

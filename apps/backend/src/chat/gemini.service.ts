@@ -2,11 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenerativeAI, type GenerationConfig, type GenerativeModel } from '@google/generative-ai';
 import { createHash } from 'node:crypto';
+import { badRequest } from '../common/exceptions/api.exception';
 import { bangkokDay } from '../common/utils/parse.util';
 import type { Env } from '../config/env.validation';
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { decryptGeminiKey, encryptGeminiKey, maskGeminiKey } from './ai-key-crypto';
+import { encryptGeminiKey, maskGeminiKey, tryDecryptGeminiKey } from './ai-key-crypto';
+
+const MAX_CACHED_GUILDS = 250;
 
 // เก็บสถิติการใช้ย้อนหลังกี่วัน (ใช้แค่วันปัจจุบัน ที่เหลือไว้ดูย้อนหลังเฉยๆ)
 const USAGE_RETENTION_DAYS = 14;
@@ -113,6 +116,7 @@ export class GeminiService {
     readonly guildDailyLimit: number;
     private readonly fallbackKey?: string;
     private readonly encryptionSecret: string;
+    private readonly decryptionSecrets: readonly string[];
 
     constructor(
         config: ConfigService<Env, true>,
@@ -122,7 +126,13 @@ export class GeminiService {
         this.dailyLimit = config.get('AI_DAILY_LIMIT', { infer: true });
         this.guildDailyLimit = config.get('AI_GUILD_DAILY_LIMIT', { infer: true });
         this.fallbackKey = config.get('GEMINI_KEY', { infer: true });
-        this.encryptionSecret = config.get('AI_KEY_ENCRYPTION_SECRET', { infer: true }) || config.get('JWT_SECRET', { infer: true }) || config.get('SESSION_SECRET', { infer: true }) || this.fallbackKey || '';
+        const aiSecret = config.get('AI_KEY_ENCRYPTION_SECRET', { infer: true });
+        const dataKey = config.get('DATA_ENCRYPTION_KEY', { infer: true });
+        const jwtSecret = config.get('JWT_SECRET', { infer: true });
+        const sessionSecret = config.get('SESSION_SECRET', { infer: true });
+        const candidates = [aiSecret, dataKey, jwtSecret, sessionSecret, this.fallbackKey].filter((v): v is string => Boolean(v));
+        this.decryptionSecrets = [...new Set(candidates)];
+        this.encryptionSecret = aiSecret || dataKey || jwtSecret || sessionSecret || this.fallbackKey || '';
     }
 
     clearCache(guildId: string): void { this.modelCache.delete(guildId); }
@@ -133,7 +143,7 @@ export class GeminiService {
     }
 
     async saveConfig(guildId: string, input: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }) {
-        if (input.apiKey?.trim() && !this.encryptionSecret) throw new Error('Configure AI_KEY_ENCRYPTION_SECRET before saving API keys');
+        if (input.apiKey?.trim() && !this.encryptionSecret) throw badRequest('ยังไม่ได้ตั้งค่า AI_KEY_ENCRYPTION_SECRET หรือ DATA_ENCRYPTION_KEY สำหรับเข้ารหัส API Key');
         const data: { aiEnabled?: boolean; geminiApiKeyEncrypted?: string | null; aiDailyLimit?: number } = {};
         if (input.aiEnabled !== undefined) data.aiEnabled = input.aiEnabled;
         if (input.apiKey !== undefined) data.geminiApiKeyEncrypted = input.apiKey?.trim() ? encryptGeminiKey(input.apiKey.trim(), this.encryptionSecret) : null;
@@ -153,13 +163,24 @@ export class GeminiService {
     private async modelsFor(guildId: string): Promise<GuildModels | null> {
         const config = await this.getConfig(guildId);
         let key: string | undefined;
-        if (config?.aiEnabled && config.geminiApiKeyEncrypted) key = decryptGeminiKey(config.geminiApiKeyEncrypted, this.encryptionSecret);
-        else if (this.discord.isHome(guildId) && !config?.geminiApiKeyEncrypted && (!config || config.aiEnabled)) key = this.fallbackKey;
+        if (config?.aiEnabled && config.geminiApiKeyEncrypted) {
+            key = tryDecryptGeminiKey(config.geminiApiKeyEncrypted, this.decryptionSecrets) ?? undefined;
+        } else if (this.discord.isHome(guildId) && !config?.geminiApiKeyEncrypted && (!config || config.aiEnabled)) {
+            key = this.fallbackKey;
+        }
         if (!key || (!this.discord.isHome(guildId) && !config?.aiEnabled)) return null;
         const hash = createHash('sha256').update(key).digest('hex');
         const cached = this.modelCache.get(guildId);
-        if (cached?.keyHash === hash) return cached;
+        if (cached?.keyHash === hash) {
+            this.modelCache.delete(guildId);
+            this.modelCache.set(guildId, cached);
+            return cached;
+        }
         const models = this.createModels(key);
+        if (this.modelCache.size >= MAX_CACHED_GUILDS) {
+            const oldestKey = this.modelCache.keys().next().value;
+            if (oldestKey !== undefined) this.modelCache.delete(oldestKey);
+        }
         this.modelCache.set(guildId, models);
         return models;
     }
@@ -171,8 +192,12 @@ export class GeminiService {
 
     async testConfiguredKey(guildId: string): Promise<void> {
         const config = await this.getConfig(guildId);
-        const key = config?.geminiApiKeyEncrypted ? decryptGeminiKey(config.geminiApiKeyEncrypted, this.encryptionSecret) : this.discord.isHome(guildId) && (!config || config.aiEnabled) ? this.fallbackKey : undefined;
-        if (!key) throw new Error('ไม่พบ API Key ที่ตั้งค่าไว้');
+        const key = config?.geminiApiKeyEncrypted
+            ? (tryDecryptGeminiKey(config.geminiApiKeyEncrypted, this.decryptionSecrets) ?? undefined)
+            : this.discord.isHome(guildId) && (!config || config.aiEnabled)
+              ? this.fallbackKey
+              : undefined;
+        if (!key) throw badRequest('ไม่พบ API Key ที่ตั้งค่าไว้ หรือไม่สามารถถอดรหัส Key เดิมได้ (กรุณาบันทึก API Key ใหม่)');
         await this.testKey(key);
     }
 
@@ -180,8 +205,9 @@ export class GeminiService {
     maskFallbackKey(): string | null { return this.fallbackKey ? maskGeminiKey(this.fallbackKey) : null; }
 
     maskKey(encrypted: string | null | undefined): string | null {
-        if (!encrypted || !this.encryptionSecret) return null;
-        return maskGeminiKey(decryptGeminiKey(encrypted, this.encryptionSecret));
+        if (!encrypted || this.decryptionSecrets.length === 0) return null;
+        const plain = tryDecryptGeminiKey(encrypted, this.decryptionSecrets);
+        return plain ? maskGeminiKey(plain) : null;
     }
 
     // จองโควตา 1 ครั้งก่อนเรียก Gemini (นับตอนเรียก ไม่ใช่ตอนสำเร็จ — Google ก็นับแบบนั้น)
@@ -193,9 +219,9 @@ export class GeminiService {
                 await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-quota:${day}`}))`;
                 const config = tx.guildAiConfig ? await tx.guildAiConfig.findUnique({ where: { guildId } }) : null;
                 const total = await tx.aiUsage.aggregate({ where: { day }, _sum: { count: true } });
-                if (this.discord.isHome(guildId) && !config?.geminiApiKeyEncrypted && (total._sum.count ?? 0) >= this.dailyLimit) return 'global';
-                const row = await tx.aiUsage.findUnique({ where: { day_guildId: { day, guildId } } });
                 const usesHomeFallback = this.discord.isHome(guildId) && !config?.geminiApiKeyEncrypted;
+                if (usesHomeFallback && (total._sum.count ?? 0) >= this.dailyLimit) return 'global';
+                const row = await tx.aiUsage.findUnique({ where: { day_guildId: { day, guildId } } });
                 const limit = usesHomeFallback ? (config?.aiDailyLimit ?? Number.POSITIVE_INFINITY) : (config?.aiDailyLimit ?? 500);
                 if ((row?.count ?? 0) >= limit) return 'guild';
                 await tx.aiUsage.upsert({ where: { day_guildId: { day, guildId } }, create: { day, guildId, count: 1 }, update: { count: { increment: 1 } } });
@@ -294,11 +320,13 @@ export class GeminiService {
 
                 scheduleHedge();
 
+                let usageRecorded = false;
                 entry.model
                     .generateContent(prompt, { signal: controller.signal })
                     .then((result) => {
                         clearTimeout(attemptTimeout);
                         const totalTokenCount = result.response.usageMetadata?.totalTokenCount ?? 0;
+                        usageRecorded = true;
                         void this.recordUsage(guildId, entry.name, totalTokenCount);
                         if (settled) return;
                         const text = result.response.text();
@@ -310,9 +338,10 @@ export class GeminiService {
                     .catch((err: unknown) => {
                         clearTimeout(attemptTimeout);
                         inFlight--;
-                        // Count failed attempts (including 429s) toward RPD as well.
-                        // Token usage is only available for successful responses.
-                        void this.recordUsage(guildId, entry.name, 0);
+                        // Don't double-count if .text() threw after .then() already recorded usage, or if a hedged sibling already won and aborted us
+                        if (!usageRecorded && !settled) {
+                            void this.recordUsage(guildId, entry.name, 0);
+                        }
                         if (settled) return;
                         lastError = err;
                         this.recordFailure(guildId, entry.name, err);

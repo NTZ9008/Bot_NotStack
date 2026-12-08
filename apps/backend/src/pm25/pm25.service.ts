@@ -20,7 +20,7 @@ import {
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { badRequest, notFound } from '../common/exceptions/api.exception';
 import { ResultCache } from '../common/utils/result-cache';
-import { assertSafeExternalUrl, SsrfBlockedError, type DnsLookupAll } from '../common/utils/ssrf-guard';
+import { assertSafeExternalUrl, fetchSafeExternalUrl, SsrfBlockedError, type DnsLookupAll } from '../common/utils/ssrf-guard';
 import { DiscordService } from '../discord/discord.service';
 import type { Pm25Monitor, Pm25UserSubscription } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -99,7 +99,7 @@ export class Pm25Service {
     private readonly logger = new Logger('PM25');
     private readonly activeChecks = new Map<number, Promise<Pm25MonitorSummary>>();
     private readonly chartCache = new ResultCache<Buffer>(CHART_CACHE_TTL_MS, 64, 16 * 1024 * 1024, (buf) => buf.byteLength);
-    fetchImpl: typeof fetch = (...args) => fetch(...args);
+    fetchImpl?: typeof fetch;
     lookupImpl?: DnsLookupAll;
 
     constructor(
@@ -708,7 +708,6 @@ export class Pm25Service {
     ): Promise<boolean> {
         if (!monitor.webhookUrl) return false;
         try {
-            const safeUrl = await assertSafeExternalUrl(monitor.webhookUrl, this.lookupImpl);
             const level = pm25LevelInfo(payload.pm25);
             const body = {
                 event: payload.event,
@@ -733,14 +732,16 @@ export class Pm25Service {
                 },
             };
 
-            const res = await this.fetchImpl(safeUrl.toString(), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
-                body: JSON.stringify(body),
-                redirect: 'manual',
-                signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
-            });
-            await res.body?.cancel().catch(() => undefined);
+            const res = await fetchSafeExternalUrl(
+                monitor.webhookUrl,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+                    body: JSON.stringify(body),
+                    timeoutMs: WEBHOOK_TIMEOUT_MS,
+                },
+                { fetchImpl: this.fetchImpl, lookupImpl: this.lookupImpl },
+            );
             return res.ok;
         } catch (err) {
             this.logger.warn(`ส่ง Outgoing Webhook ของ PM2.5 #${monitor.id} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);

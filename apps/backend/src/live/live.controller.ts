@@ -1,8 +1,10 @@
-import { Controller, Get, HttpStatus, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Optional, Query, Req, Res } from '@nestjs/common';
 import { AUTH_ERROR_CODES, isSnowflake } from '@notstack/shared';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import { TokensService } from '../auth/tokens.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ApiException, notFound } from '../common/exceptions/api.exception';
+import type { AppRequest } from '../common/interfaces/app-request.interface';
 import type { User } from '../generated/prisma/client';
 import { GuildAccessService } from '../guilds/guild-access.service';
 import { GuildsService } from '../guilds/guilds.service';
@@ -26,10 +28,11 @@ export class LiveController {
         private readonly live: LiveService,
         private readonly guilds: GuildsService,
         private readonly access: GuildAccessService,
+        @Optional() private readonly tokens?: TokensService,
     ) {}
 
     @Get()
-    async privateStream(@CurrentUser() user: User, @Req() req: Request, @Res() res: Response, @Query('guild') guild?: string): Promise<void> {
+    async privateStream(@CurrentUser() user: User, @Req() req: AppRequest, @Res() res: Response, @Query('guild') guild?: string): Promise<void> {
         const only = typeof guild === 'string' && guild ? guild : null;
         if (only && !isSnowflake(only)) throw notFound('ไม่พบเซิร์ฟเวอร์นี้');
         const key = `user:${user.id}`;
@@ -41,15 +44,25 @@ export class LiveController {
             this.release(key);
             throw err;
         }
-        // สิทธิ์ในเซิร์ฟเวอร์เปลี่ยนได้ระหว่างที่เปิดหน้าค้างไว้ (ถูกถอดยศ / บอทออกจากเซิร์ฟเวอร์)
+        const sessionId = req.authSessionId;
+        // สิทธิ์และ session เปลี่ยนได้ระหว่างที่เปิดหน้าค้างไว้ (ถูกปิดบัญชี / ยกเลิก session / ถอดยศ / บอทออก)
         let sink: LiveSink | null = null;
         const recheck = setInterval(() => {
             if (!sink) return;
             const target = sink;
-            void this.managedGuilds(user, only)
-                .then((ids) => this.live.updateScope(target, ids))
-                // ตรวจไม่ผ่าน (ถูกถอดสิทธิ์) → หยุดส่งจนกว่าจะตรวจผ่านอีกครั้ง
-                .catch(() => this.live.updateScope(target, new Set()));
+            void (async () => {
+                let effectiveUser = user;
+                if (this.tokens && sessionId) {
+                    const validated = await this.tokens.validateSession(sessionId, user.id, user.tokenVersion);
+                    if (!validated) {
+                        target.close?.();
+                        return;
+                    }
+                    effectiveUser = validated;
+                }
+                const ids = await this.managedGuilds(effectiveUser, only);
+                this.live.updateScope(target, ids);
+            })().catch(() => this.live.updateScope(target, new Set()));
         }, ACCESS_RECHECK_MS);
         recheck.unref?.();
         sink = this.open(req, res, guildIds, () => {
@@ -83,7 +96,7 @@ export class LiveController {
         else this.connections.set(key, count);
     }
 
-    private open(req: Request, res: Response, guildIds: Set<string> | null, onClose: () => void): LiveSink | null {
+    private open(req: AppRequest, res: Response, guildIds: Set<string> | null, onClose: () => void): LiveSink | null {
         // ปิดแท็บไปก่อนตรวจสิทธิ์เสร็จ — event close ผ่านไปแล้ว จะไม่มีใครเรียก onClose ให้
         if (res.destroyed || req.socket.destroyed) {
             onClose();
@@ -98,6 +111,16 @@ export class LiveController {
         res.flushHeaders();
         res.write('retry: 5000\n\n');
 
+        let closed = false;
+        let unsubscribe = () => {};
+        const close = () => {
+            if (closed) return;
+            closed = true;
+            unsubscribe();
+            onClose();
+            if (!res.writableEnded && !res.destroyed) res.end();
+        };
+
         const write = (chunk: string) => {
             if (res.writableEnded || res.destroyed) throw new Error('closed');
             if (res.writableLength > MAX_BUFFERED_BYTES) {
@@ -109,15 +132,7 @@ export class LiveController {
         const sink: LiveSink = {
             send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
             ping: () => write(': ping\n\n'),
-        };
-
-        let closed = false;
-        let unsubscribe = () => {};
-        const close = () => {
-            if (closed) return;
-            closed = true;
-            unsubscribe();
-            onClose();
+            close,
         };
         req.on('close', close);
         res.on('error', close);
@@ -125,7 +140,6 @@ export class LiveController {
             unsubscribe = this.live.subscribe(guildIds, sink);
         } catch {
             close();
-            res.end();
             return null;
         }
         if (closed) unsubscribe();

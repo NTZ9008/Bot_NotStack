@@ -24,12 +24,7 @@ async function bootstrap(): Promise<void> {
     const logger = new Logger('Server');
     const config = app.get<ConfigService<Env, true>>(ConfigService);
 
-    app.use(app.get(MetricsService).middleware);
     app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
-    app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
-        res.setHeader('Cache-Control', 'no-store');
-        next();
-    });
     const limiter = (limit: number) =>
         rateLimit({
             windowMs: 60_000,
@@ -41,9 +36,6 @@ async function bootstrap(): Promise<void> {
                 res.status(429).json({ error: 'Too many requests' });
             },
         });
-    app.use(limiter(600));
-    app.use('/webhook', limiter(120));
-
     app.use(
         helmet({
             contentSecurityPolicy: {
@@ -62,6 +54,14 @@ async function bootstrap(): Promise<void> {
             crossOriginResourcePolicy: { policy: 'cross-origin' },
         }),
     );
+    app.use('/api/metrics', limiter(60));
+    app.use(app.get(MetricsService).middleware);
+    app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+        res.setHeader('Cache-Control', 'no-store');
+        next();
+    });
+    app.use(limiter(600));
+    app.use('/webhook', limiter(120));
 
     const corsOrigins = config.get('CORS_ORIGINS', { infer: true });
     if (corsOrigins.length) {
@@ -88,8 +88,8 @@ async function bootstrap(): Promise<void> {
     // GitHub webhook: ต้องใช้ raw body ตรวจลายเซ็น HMAC
     app.use('/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
     app.use(express.json({ limit: '1mb' }));
-    // อัปโหลดรูปพื้นหลังการ์ดต้อนรับเป็นไฟล์ดิบ (body = ตัวไฟล์รูป)
-    app.use(express.raw({ type: 'image/*', limit: WELCOME_MAX_UPLOAD_BYTES }));
+    // อัปโหลดรูปพื้นหลังการ์ดต้อนรับเป็นไฟล์ดิบ (จำกัดเฉพาะ route อัปโหลดรูปต้อนรับเท่านั้น)
+    app.use('/api/guilds/:guildId/welcome/assets', express.raw({ type: 'image/*', limit: WELCOME_MAX_UPLOAD_BYTES }));
 
     // error จาก body parser (เช่นไฟล์ใหญ่เกิน, JSON พัง) — ตอบเป็น JSON เหมือน error อื่น
     app.use((err: Error & { status?: number; statusCode?: number; expose?: boolean }, req: Request, res: Response, next: NextFunction) => {

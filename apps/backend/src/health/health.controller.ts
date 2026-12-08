@@ -19,17 +19,45 @@ export interface HealthResponse {
 @Public()
 @Controller('health')
 export class HealthController {
+    private activeProbe?: Promise<boolean>;
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly discord: DiscordService,
     ) {}
 
+    private probeDatabase(): Promise<boolean> {
+        if (this.activeProbe) return this.activeProbe;
+        const job = (async () => {
+            try {
+                if (typeof this.prisma.$transaction === 'function') {
+                    await this.prisma.$transaction(
+                        async (tx) => {
+                            await tx.$executeRaw`SET LOCAL statement_timeout = '3000ms'`;
+                            await tx.$queryRaw`SELECT 1`;
+                        },
+                        { maxWait: 1000, timeout: 4000 },
+                    );
+                } else {
+                    await Promise.race([
+                        this.prisma.$queryRaw`SELECT 1`,
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000).unref?.()),
+                    ]);
+                }
+                return true;
+            } catch {
+                return false;
+            }
+        })().finally(() => {
+            if (this.activeProbe === job) this.activeProbe = undefined;
+        });
+        this.activeProbe = job;
+        return job;
+    }
+
     @Get()
     async check(@Res({ passthrough: true }) res: Response): Promise<HealthResponse> {
-        const database = await this.prisma.$queryRaw`SELECT 1`.then(
-            () => true,
-            () => false,
-        );
+        const database = await this.probeDatabase();
         res.status(database ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
         res.setHeader('Cache-Control', 'no-store');
         return { status: database ? 'ok' : 'error', database, discord: this.discord.ready !== null, uptimeSec: Math.round(process.uptime()) };
