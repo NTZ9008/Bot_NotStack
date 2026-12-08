@@ -25,7 +25,7 @@ import { KpiStrip, PillTabs, RankList, ReportCard, type Kpi } from '@/components
 import { useGuildId } from '@/hooks/use-guild';
 
 export const Route = createFileRoute('/_app/servers/$guildId/_manage/overview')({
-    loader: ({ context, params }) => context.queryClient.ensureQueryData(activityStatsQuery(params.guildId, { includeBots: false })),
+    loader: ({ context, params }) => context.queryClient.ensureQueryData(activityStatsQuery(params.guildId, { includeBots: false })).catch(() => undefined),
     component: OverviewPage,
 });
 

@@ -6,11 +6,14 @@ import type {
 } from '@notstack/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api, type ApiBlobResponse } from '../lib/api';
+import { guildKey } from './guilds';
+
+export const customSummaryKey = (guildId: string) => [...guildKey(guildId), 'custom-summary'] as const;
 
 export const customSummaryChannelsQuery = (guildId: string) =>
     queryOptions({
-        queryKey: ['guilds', guildId, 'custom-summary', 'channels'],
-        queryFn: () => api<CustomSummaryChannelOption[]>(`/guilds/${guildId}/custom-summary/channels`),
+        queryKey: [...customSummaryKey(guildId), 'channels'],
+        queryFn: ({ signal }) => api<CustomSummaryChannelOption[]>(`/guilds/${guildId}/custom-summary/channels`, { signal }),
         staleTime: 60_000,
     });
 

@@ -27,7 +27,7 @@ export function usePluginMutations(guildId: string) {
         queryClient.setQueryData<GuildSummary>(guildQuery(guildId).queryKey, (prev) =>
             prev ? { ...prev, installedPlugins: data.installedIds } : prev,
         );
-        void queryClient.invalidateQueries({ queryKey: ['guilds', guildId, 'custom-summary'] });
+        void queryClient.invalidateQueries({ queryKey: [...guildKey(guildId), 'custom-summary'] });
     };
 
     const install = useMutation({

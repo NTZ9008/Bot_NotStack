@@ -11,6 +11,7 @@ import { useConfirm } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
 import { FeatureSwitch, SaveBar } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
+import { ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -21,7 +22,10 @@ import { useGuildId } from '@/hooks/use-guild';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { errorMessage } from '@/lib/api';
 
-export const Route = createFileRoute('/_app/servers/$guildId/_manage/ai')({ component: AiSettingsPage });
+export const Route = createFileRoute('/_app/servers/$guildId/_manage/ai')({
+    loader: ({ context, params }) => context.queryClient.ensureQueryData(aiSettingsQuery(params.guildId)).catch(() => undefined),
+    component: AiSettingsPage,
+});
 
 function compact(value: number): string {
     if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
@@ -46,7 +50,7 @@ function AiSettingsPage() {
     const guildId = useGuildId();
     const client = useQueryClient();
     const query = aiSettingsQuery(guildId);
-    const { data, isLoading, refetch, isFetching } = useQuery(query);
+    const { data, isLoading, error, refetch, isFetching } = useQuery(query);
     const [apiKey, setApiKey] = useState('');
     const [showKey, setShowKey] = useState(false);
     const [dailyLimit, setDailyLimit] = useState('500');
@@ -133,6 +137,8 @@ function AiSettingsPage() {
                             <Spinner className="size-4" />
                             {tr('ai.loadingSettings')}
                         </div>
+                    ) : error ? (
+                        <ErrorState error={error} onRetry={() => void refetch()} />
                     ) : (
                         <>
                             <div className="space-y-1 rounded-lg border p-4">

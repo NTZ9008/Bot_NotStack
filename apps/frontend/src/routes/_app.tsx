@@ -8,6 +8,7 @@ import { findNavItem } from '@/components/layout/nav-items';
 import { TopBar } from '@/components/layout/top-bar';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { ErrorState } from '@/components/states';
 import { SplashScreen } from '@/components/splash-screen';
 import { ChristmasThemePromo } from '@/components/layout/christmas-promo';
 
@@ -23,12 +24,17 @@ export const Route = createFileRoute('/_app')({
         return { me };
     },
     component: AppLayout,
+    errorComponent: ({ error, reset }) => (
+        <AppLayout>
+            <ErrorState error={error} onRetry={reset} />
+        </AppLayout>
+    ),
     // splash ต่อจากใน index.html ทันที (ไม่รอ pendingMs) จะได้ไม่มีจังหวะจอว่าง
     pendingComponent: () => <SplashScreen />,
     pendingMs: 0,
 });
 
-function AppLayout() {
+function AppLayout({ children }: { children?: React.ReactNode } = {}) {
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const routePath = useRouterState({ select: (state) => state.matches[state.matches.length - 1]?.fullPath });
     const current = findNavItem(routePath);
@@ -80,7 +86,7 @@ function AppLayout() {
                     </Breadcrumb>
                     {/* key ตาม path: เปลี่ยนหน้าแล้วเล่นแอนิเมชันเข้าใหม่ (เปลี่ยนแค่ ?search เช่นตัวกรอง จะไม่กระพริบ) */}
                     <div key={pathname} className="dash-page-in space-y-6">
-                        <Outlet />
+                        {children ?? <Outlet />}
                     </div>
                 </div>
                 <footer className="px-6 pb-6 text-center text-xs text-muted-foreground">NotStackOverflow Server Bot · Developed by arlifzs © 2026</footer>

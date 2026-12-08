@@ -54,6 +54,21 @@ export function setUnauthorizedHandler(handler: () => void): void {
     onUnauthorized = handler;
 }
 
+export function triggerUnauthorized(): void {
+    onUnauthorized();
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1_000);
+}
+
 // หลาย request เจอ 401 พร้อมกัน → refresh แค่ครั้งเดียว แล้วทุกตัวรอผลเดียวกัน
 export function refreshSession(signal = sessionRequests.capture()): Promise<boolean> {
     if (refreshing?.signal === signal) return refreshing.promise;

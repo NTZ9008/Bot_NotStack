@@ -20,10 +20,9 @@ import {
     UserPlus,
     Users,
 } from '@/components/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { meQuery } from '@/api/auth';
 import { usersApi, usersQuery } from '@/api/admin';
 import { useConfirm } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table';
@@ -50,9 +49,10 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { errorMessage } from '@/lib/api';
 import { DEFAULT_AVATAR, formatDateTime, formatNumber } from '@/lib/format';
+import { replaceSession } from '@/lib/session';
 
 export const Route = createFileRoute('/_app/_admin/users')({
-    loader: ({ context }) => context.queryClient.ensureQueryData(usersQuery),
+    loader: ({ context }) => context.queryClient.ensureQueryData(usersQuery).catch(() => undefined),
     component: UsersPage,
 });
 
@@ -197,6 +197,12 @@ function SetPasswordDialog({ user, onClose, onSave }: { user: AdminUser | null; 
     const [showPassword, setShowPassword] = useState(false);
     const [saving, setSaving] = useState(false);
     const needsUsername = Boolean(user && !user.username);
+
+    useEffect(() => {
+        setUsername('');
+        setPassword('');
+        setShowPassword(false);
+    }, [user?.id, user]);
 
     const submit = async () => {
         setSaving(true);
@@ -376,7 +382,7 @@ function UsersPage() {
         try {
             const result = await usersApi.revokeSessions(user.id);
             if (user.isSelf) {
-                queryClient.setQueryData(meQuery.queryKey, null);
+                replaceSession(queryClient, null);
                 void navigate({ to: '/login' });
                 return;
             }

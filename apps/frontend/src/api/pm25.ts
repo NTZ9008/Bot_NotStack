@@ -9,7 +9,7 @@ import type {
     UpdatePm25MonitorInput,
 } from '@notstack/shared';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, apiUrl } from '@/lib/api';
+import { api, apiUrl, type ApiBlobResponse } from '@/lib/api';
 import { guildKey } from './guilds';
 
 // ==========================================
@@ -35,7 +35,7 @@ export const pm25DetailQuery = (guildId: string, monitorId: number) =>
 export const pm25ChartBlobQuery = (guildId: string, monitorId: number, refreshKey: string | number) =>
     queryOptions({
         queryKey: [...guildKey(guildId), 'pm25', 'chart', monitorId, refreshKey],
-        queryFn: ({ signal }) => api<Blob>(`/guilds/${guildId}/pm25/${monitorId}/chart`, { responseType: 'blob', signal }),
+        queryFn: async ({ signal }) => (await api<ApiBlobResponse>(`/guilds/${guildId}/pm25/${monitorId}/chart`, { responseType: 'blob', signal })).blob,
         staleTime: 2 * 60 * 1000,
         retry: 1,
     });

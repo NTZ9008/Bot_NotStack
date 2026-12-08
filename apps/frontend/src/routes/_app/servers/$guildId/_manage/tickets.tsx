@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/tickets')({
     loader: ({ context, params }) => {
         if (!context.guild.installedPlugins?.includes('ticket-system')) return;
         return Promise.all([
-            context.queryClient.ensureQueryData(ticketConfigQuery(params.guildId)),
+            context.queryClient.ensureQueryData(ticketConfigQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]);

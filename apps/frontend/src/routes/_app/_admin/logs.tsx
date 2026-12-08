@@ -19,7 +19,7 @@ import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export const Route = createFileRoute('/_app/_admin/logs')({
-    loader: ({ context }) => context.queryClient.ensureQueryData(logFilesQuery),
+    loader: ({ context }) => context.queryClient.ensureQueryData(logFilesQuery).catch(() => undefined),
     component: LogsPage,
 });
 

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Clock, Layers3, Sparkles } from '@/components/icons';
 import { useCallback, useMemo, useState } from 'react';
-import { customSummaryChannelsQuery, fetchCustomSummary } from '@/api/custom-summary';
+import { customSummaryChannelsQuery, customSummaryKey, fetchCustomSummary } from '@/api/custom-summary';
 import { PageHeader } from '@/components/page-header';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
@@ -94,7 +94,7 @@ function CustomLogSummaryPage() {
         isFetching,
         error,
     } = useQuery({
-        queryKey: ['guilds', guildId, 'custom-summary', 'report', appliedQuery.payload, appliedQuery.nonce],
+        queryKey: [...customSummaryKey(guildId), 'report', appliedQuery.payload, appliedQuery.nonce],
         queryFn: ({ signal }) => fetchCustomSummary(guildId, appliedQuery.payload, signal),
     });
 

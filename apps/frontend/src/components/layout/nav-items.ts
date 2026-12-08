@@ -84,7 +84,7 @@ const GUILD_GROUPS = byLang((): NavGroup[] => [
             {
                 to: '/servers/$guildId/ai',
                 label: tr('common.aiChatSettings'),
-                guide: 'config',
+                guide: 'ai',
                 icon: Bot,
                 guild: 'manage',
                 keywords: 'AI Gemini Chat moderation API key rate limit usage ตั้งค่า AI',

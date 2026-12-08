@@ -1,4 +1,3 @@
-import { tr } from '../lib/i18n';
 import {
     DEFAULT_FUND_REPORT_THEME,
     type AddFundMembersInput,
@@ -15,7 +14,7 @@ import {
     type UpdateFundTopicInput,
 } from '@notstack/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { api, apiUrl, refreshSession } from '@/lib/api';
+import { api, apiUrl, downloadBlob, type ApiBlobResponse } from '@/lib/api';
 import { guildKey } from './guilds';
 
 // ==========================================
@@ -23,36 +22,15 @@ import { guildKey } from './guilds';
 // ==========================================
 const f = (guildId: string, path = '') => `/guilds/${guildId}/funds${path}`;
 
-async function fetchAuthed(url: string): Promise<Response> {
-    let res = await fetch(url, { credentials: 'include' });
-    if (res.status === 401) {
-        const refreshed = await refreshSession();
-        if (refreshed) {
-            res = await fetch(url, { credentials: 'include' });
-        }
-    }
-    return res;
-}
-
-function triggerBlobDownload(blob: Blob, filename: string): void {
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(blobUrl);
-}
-
 export const fundsKey = (guildId: string) => [...guildKey(guildId), 'funds'] as const;
 
-export const fundsQuery = (guildId: string) => queryOptions({ queryKey: fundsKey(guildId), queryFn: () => api<FundTopicSummary[]>(f(guildId)) });
+export const fundsQuery = (guildId: string) =>
+    queryOptions({ queryKey: fundsKey(guildId), queryFn: ({ signal }) => api<FundTopicSummary[]>(f(guildId), { signal }) });
 
 export const fundQuery = (guildId: string, topicId: number | null) =>
     queryOptions({
         queryKey: [...fundsKey(guildId), topicId],
-        queryFn: () => api<FundTopicDetail>(f(guildId, `/${topicId}`)),
+        queryFn: ({ signal }) => api<FundTopicDetail>(f(guildId, `/${topicId}`), { signal }),
         enabled: topicId !== null,
     });
 
@@ -78,42 +56,15 @@ export const fundApi = {
         return apiUrl(`${f(guildId, `/${id}/report-image`)}?${params.toString()}`);
     },
     downloadReportPng: async (guildId: string, id: number, topicName: string, theme: FundReportThemeId = DEFAULT_FUND_REPORT_THEME) => {
-        const url = fundApi.reportImageUrl(guildId, id, String(Date.now()), theme);
-        const res = await fetchAuthed(url);
-        if (!res.ok) {
-            const errData = (await res.json().catch(() => ({}))) as { message?: string };
-            throw new Error(errData.message || tr('funds.failedToDownloadReportPng'));
-        }
+        const { blob } = await api<ApiBlobResponse>(f(guildId, `/${id}/report-image`), {
+            query: { theme, v: String(Date.now()) },
+            responseType: 'blob',
+        });
         const safeName = (topicName || 'fund').replace(/[/\\?%*:|"<>]/g, '_').slice(0, 50);
-        triggerBlobDownload(await res.blob(), `fund-report-${safeName}-${theme}.png`);
+        downloadBlob(blob, `fund-report-${safeName}-${theme}.png`);
     },
     exportCsv: async (guildId: string, id: number) => {
-        const url = apiUrl(f(guildId, `/${id}/export`));
-        const res = await fetchAuthed(url);
-        if (!res.ok) {
-            const errData = (await res.json().catch(() => ({}))) as { message?: string };
-            throw new Error(errData.message || tr('common.failedToDownloadCsv'));
-        }
-        const blob = await res.blob();
-        const disposition = res.headers.get('Content-Disposition');
-        let filename = `fund-${id}.csv`;
-        if (disposition) {
-            const starMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-            const standardMatch = disposition.match(/filename="?([^";]+)"?/i);
-            if (starMatch && starMatch[1]) {
-                try {
-                    filename = decodeURIComponent(starMatch[1]);
-                } catch {
-                    filename = starMatch[1];
-                }
-            } else if (standardMatch && standardMatch[1]) {
-                try {
-                    filename = decodeURIComponent(standardMatch[1]);
-                } catch {
-                    filename = standardMatch[1];
-                }
-            }
-        }
-        triggerBlobDownload(blob, filename);
+        const { blob, filename } = await api<ApiBlobResponse>(f(guildId, `/${id}/export`), { responseType: 'blob' });
+        downloadBlob(blob, filename || `fund-${id}.csv`);
     },
 };

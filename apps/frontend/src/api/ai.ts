@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import { queryOptions } from '@tanstack/react-query';
+import { guildKey } from './guilds';
 
 export interface AiModelUsage {
     name: string;
@@ -23,13 +24,13 @@ export interface GuildAiSettings {
 }
 
 export const aiSettingsQuery = (guildId: string) => queryOptions({
-    queryKey: ['guild', guildId, 'ai'],
-    queryFn: () => api<GuildAiSettings>(`/guilds/${guildId}/ai`),
+    queryKey: [...guildKey(guildId), 'ai'],
+    queryFn: ({ signal }) => api<GuildAiSettings>(`/guilds/${guildId}/ai`, { signal }),
     refetchInterval: 20_000,
 });
 
 export const updateAiSettings = (guildId: string, body: { aiEnabled?: boolean; apiKey?: string | null; dailyLimit?: number }) =>
-    api<GuildAiSettings>(`/guilds/${guildId}/ai`, { method: 'PATCH', body });
+    api<GuildAiSettings>(`/guilds/${guildId}/ai`, { method: 'POST', body });
 
 export const testAiKey = (guildId: string, apiKey?: string) =>
     api<{ ok: boolean; message: string }>(`/guilds/${guildId}/ai/test-key`, { method: 'POST', body: apiKey ? { apiKey } : {} });
