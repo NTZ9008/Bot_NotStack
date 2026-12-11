@@ -15,7 +15,7 @@ overrides:
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   qs@>=6.7.0 <6.16.1: 6.17.1
   seroval@<1.6.11: 1.8.2
-  seroval-plugins@<1.6.11: 1.8.0
+  seroval-plugins@<1.6.11: 1.9.0
   minimatch: ^11.0.8
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   ws@>=8.0.0 <8.23.0: 8.23.1
@@ -4301,8 +4301,8 @@ packages:
     resolution: {integrity: sha512-1gnZf7DFcoIcajTjTwjwuDjzuz4PPcY2StKPlsGAQ1+YH20IRVrBaXSWmdjowTJ6u8Rc01PoYOGHXfP1mYcZNQ==}
     engines: {node: '>= 18'}
 
-  seroval-plugins@1.8.0:
-    resolution: {integrity: sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg==}
+  seroval-plugins@1.9.0:
+    resolution: {integrity: sha512-ddtf+2TXibqr8vjqbRCgszdiXrP8Zj1J6Xp+oyJHSIAv2ug66FCjBlJfjYYZEs3UUn9J4QuKxlGMpaFS9+YsEg==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
@@ -6727,7 +6727,7 @@ snapshots:
       '@tanstack/history': 1.162.4
       cookie-es: 3.1.1
       seroval: 1.8.2
-      seroval-plugins: 1.8.0(seroval@1.8.2)
+      seroval-plugins: 1.9.0(seroval@1.8.2)
 
   '@tanstack/router-generator@1.167.38':
     dependencies:
@@ -8740,7 +8740,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  seroval-plugins@1.8.0(seroval@1.8.2):
+  seroval-plugins@1.9.0(seroval@1.8.2):
     dependencies:
       seroval: 1.8.2
 
