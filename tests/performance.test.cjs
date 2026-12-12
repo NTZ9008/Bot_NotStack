@@ -543,3 +543,77 @@ test('cacheMembers asks the gateway once per 100 unknown users and never throws'
     assert.equal(requests.length, 2);
     await discord.client.destroy();
 });
+
+test('RoomAccessController, LevelsController, and WeatherController expose Server-Timing headers and progressive weather preview skips radar', async () => {
+    const { RoomAccessController } = require('../apps/backend/dist/room-access/room-access.controller');
+    const { RoomAccessService } = require('../apps/backend/dist/room-access/room-access.service');
+    const { LevelsController } = require('../apps/backend/dist/levels/levels.controller');
+    const { LevelsService } = require('../apps/backend/dist/levels/levels.service');
+    const { WeatherController } = require('../apps/backend/dist/weather/weather.controller');
+    const { defaultWeatherOptions } = require('../packages/shared/dist/index.js');
+
+    const makeRes = () => {
+        const headers = {};
+        return {
+            headers,
+            set(k, v) {
+                headers[k] = v;
+                return this;
+            },
+        };
+    };
+
+    // Room Access Server-Timing
+    const roomSvc = new RoomAccessService(
+        {
+            roomAccessChannel: { findMany: async () => [] },
+            roomAccess: { findMany: async () => [] },
+        },
+        { requireReady() {}, cacheMembers: async () => {}, fetchGuildChannel: async () => null, fetchUser: async () => null },
+    );
+    const roomRes = makeRes();
+    await new RoomAccessController(roomSvc).list('g1', roomRes);
+    assert.match(roomRes.headers['Server-Timing'], /db;dur=/);
+    assert.match(roomRes.headers['Server-Timing'], /channels;dur=/);
+    assert.match(roomRes.headers['Server-Timing'], /profiles;dur=/);
+    assert.match(roomRes.headers['Server-Timing'], /total;dur=/);
+
+    // Levels Server-Timing
+    const lvlPrisma = {
+        xpSetting: { findUnique: async () => null },
+        level: { count: async () => 0, findMany: async () => [] },
+        $transaction: async (ops) => Promise.all(ops),
+    };
+    const lvlSvc = new LevelsService(lvlPrisma, { ready: false, guild: () => null });
+    const lvlRes = makeRes();
+    await new LevelsController(lvlSvc).list('g1', { page: 1, pageSize: 25 }, lvlRes);
+    assert.match(lvlRes.headers['Server-Timing'], /db;dur=/);
+    assert.match(lvlRes.headers['Server-Timing'], /profiles;dur=/);
+    assert.match(lvlRes.headers['Server-Timing'], /total;dur=/);
+
+    // Weather progressive preview returns radarPending and emits provider + total Server-Timing
+    const opts = defaultWeatherOptions();
+    opts.chart.enabled = false;
+    opts.radar.enabled = true;
+    const weatherCtrl = new WeatherController(
+        {},
+        { nextRunAt: () => null },
+        {
+            configured: true,
+            fetchWeather: async () => ({
+                cityId: 1609350,
+                timezone: 25200,
+                fetchedAt: Date.now(),
+                current: { dt: Math.floor(Date.now() / 1000), temp: 31, feelsLike: 34, humidity: 65, windSpeed: 2, windDeg: 180, condition: 'Clear', icon: '01d', clouds: 10, visibility: 10000, pressure: 1010, sunrise: 100, sunset: 200 },
+                forecast: [],
+                air: null,
+            }),
+        },
+        { ready: true },
+    );
+    const wxRes = makeRes();
+    const preview = await weatherCtrl.preview('g1', { content: '', options: opts }, '1', wxRes);
+    assert.equal(preview.radarPending, true);
+    assert.match(wxRes.headers['Server-Timing'], /provider;dur=/);
+    assert.match(wxRes.headers['Server-Timing'], /total;dur=/);
+});

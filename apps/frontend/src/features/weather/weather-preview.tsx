@@ -84,17 +84,42 @@ export function WeatherPreview({
     enabled: boolean;
 }) {
     const guildId = useGuildId();
-    const { schedule: _schedule, ...look } = options;
-    const payload = useDebouncedValue({ content, look }, PREVIEW_DELAY);
+    const { schedule: _schedule, radar, ...fastLook } = options;
+    const fastPayload = useDebouncedValue({ content, look: fastLook }, PREVIEW_DELAY);
+    const radarPayload = useDebouncedValue({ location: options.location, radar }, PREVIEW_DELAY);
+
     const preview = useQuery({
-        queryKey: ['guild', guildId, 'weather', 'preview', payload],
-        queryFn: ({ signal }) => weatherApi.preview(guildId, { content: payload.content, options: { ...payload.look, schedule: options.schedule } }, signal),
+        queryKey: ['guild', guildId, 'weather', 'preview', 'fast', fastPayload],
+        queryFn: ({ signal }) =>
+            weatherApi.preview(
+                guildId,
+                { content: fastPayload.content, options: { ...fastPayload.look, radar: options.radar, schedule: options.schedule } },
+                signal,
+                true,
+            ),
         placeholderData: keepPreviousData,
         staleTime: 60 * 1000,
         retry: false,
         enabled,
     });
+
+    const radarPreview = useQuery({
+        queryKey: ['guild', guildId, 'weather', 'preview', 'radar', radarPayload],
+        queryFn: ({ signal }) =>
+            weatherApi.previewRadar(
+                guildId,
+                { content: fastPayload.content, options: { ...options, location: radarPayload.location, radar: radarPayload.radar } },
+                signal,
+            ),
+        placeholderData: keepPreviousData,
+        staleTime: 60 * 1000,
+        retry: false,
+        enabled: enabled && radarPayload.radar.enabled && Boolean(preview.data),
+    });
+
     const data = preview.data;
+    const radarUrl = radarPreview.data?.url ? (radarPreview.data.url.startsWith('data:') ? radarPreview.data.url : apiUrl(radarPreview.data.url)) : null;
+    const allWarnings = [...(data?.warnings ?? []), ...(radarPreview.data?.warnings ?? [])];
 
     return (
         <div className="space-y-2">
@@ -107,15 +132,34 @@ export function WeatherPreview({
                     {data?.embeds.map((embed, i) => (
                         <EmbedView key={i} embed={embed} files={data.files} roles={roles} channels={channels} />
                     ))}
+                    {data && options.radar.enabled && (radarPreview.isFetching && !radarUrl ? (
+                        <div
+                            className="dark flex max-w-[520px] items-center gap-2 rounded border-l-4 bg-[#2b2d31] p-3 text-sm text-[#949ba4]"
+                            style={{ borderLeftColor: options.embed.color }}
+                        >
+                            <Spinner className="size-4" />
+                            <span>{tr('weather.loadingRadarMap')}</span>
+                        </div>
+                    ) : radarUrl ? (
+                        <div
+                            className={cn(
+                                'dark max-w-[520px] overflow-hidden rounded border-l-4 bg-[#2b2d31] p-3 pr-4 transition-opacity',
+                                radarPreview.isFetching && 'opacity-60',
+                            )}
+                            style={{ borderLeftColor: options.embed.color }}
+                        >
+                            <img src={radarUrl} alt="" className="w-full rounded" />
+                        </div>
+                    ) : null)}
                     {!data && preview.isFetching && (
                         <p className="flex items-center gap-2 text-sm text-[#949ba4]">
                             <Spinner className="size-4" /> {tr('weather.loadingWeatherData')}
                         </p>
                     )}
                     {preview.error && <p className="text-sm text-destructive">{tr('weather.failedToCreatePreview', { 0: errorMessage(preview.error) })}</p>}
-                    {data?.warnings.length ? (
+                    {allWarnings.length ? (
                         <p className="flex items-start gap-1.5 text-sm text-warning">
-                            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {data.warnings.join(' · ')}
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {allWarnings.join(' · ')}
                         </p>
                     ) : null}
                 </div>

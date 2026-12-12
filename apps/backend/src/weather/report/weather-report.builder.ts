@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { fillWeatherPlaceholders, WEATHER_FIELDS, type WeatherFieldKey, type WeatherOptions } from '@notstack/shared';
 import { AttachmentBuilder, EmbedBuilder, type MessageCreateOptions } from 'discord.js';
+import { timeOperation } from '../../common/utils/server-timing';
 import type { ReportFile, WeatherData } from '../interfaces/weather-data.interface';
 import { renderForecastChart } from './forecast-chart.renderer';
 import { renderRadarMap } from './radar-map.renderer';
@@ -93,7 +94,34 @@ function buildVars(options: WeatherOptions, weather: WeatherData, summary: Summa
     };
 }
 
-export async function buildWeatherReport({ content, options }: { content: string; options: WeatherOptions }, weather: WeatherData): Promise<WeatherReport> {
+export async function renderWeatherRadarWithFallback(
+    location: WeatherOptions['location'],
+    radar: WeatherOptions['radar'],
+    timezone: number,
+): Promise<{ file: ReportFile | null; warnings: string[] }> {
+    const warnings: string[] = [];
+    const renderRadar = () =>
+        renderRadarMap(location, radar, timezone).catch((err: Error) => {
+            if (radar.source === 'rainviewer') throw err;
+            logger.warn(`สร้างแผนที่เรดาร์กรมอุตุฯ ไม่สำเร็จ ใช้ RainViewer แทน: ${err.message}`);
+            warnings.push(`แผนที่เรดาร์: ${err.message} — ใช้ภาพจาก RainViewer แทน`);
+            return renderRadarMap(location, { ...radar, source: 'rainviewer' }, timezone);
+        });
+    const file = await timeOperation('radar', () =>
+        renderRadar().catch((err: Error) => {
+            logger.warn(`สร้างแผนที่เรดาร์ไม่สำเร็จ: ${err.message}`);
+            warnings.push(`แผนที่เรดาร์: ${err.message}`);
+            return null;
+        }),
+    );
+    return { file, warnings };
+}
+
+export async function buildWeatherReport(
+    { content, options }: { content: string; options: WeatherOptions },
+    weather: WeatherData,
+    buildOpts?: { skipRadar?: boolean },
+): Promise<WeatherReport> {
     const summary = summarize(weather);
     const vars = buildVars(options, weather, summary);
     const { embed: style, chart, radar } = options;
@@ -120,26 +148,14 @@ export async function buildWeatherReport({ content, options }: { content: string
         embed.setThumbnail(`https://openweathermap.org/img/wn/${weather.current.icon}@2x.png`);
     }
 
-    // เรดาร์กรมอุตุฯ ดึงไม่ได้ / สถานที่อยู่นอกพื้นที่ → ใช้ RainViewer แทน
-    const renderRadar = () =>
-        renderRadarMap(options.location, radar, weather.timezone).catch((err: Error) => {
-            if (radar.source === 'rainviewer') throw err;
-            logger.warn(`สร้างแผนที่เรดาร์กรมอุตุฯ ไม่สำเร็จ ใช้ RainViewer แทน: ${err.message}`);
-            warnings.push(`แผนที่เรดาร์: ${err.message} — ใช้ภาพจาก RainViewer แทน`);
-            return renderRadarMap(options.location, { ...radar, source: 'rainviewer' }, weather.timezone);
-        });
-
-    const [chartImage, radarMap] = await Promise.all([
-        chart.enabled ? renderForecastChart(weather, chart) : null,
+    const shouldRenderRadar = radar.enabled && !buildOpts?.skipRadar;
+    const [chartImage, radarOutcome] = await Promise.all([
+        chart.enabled ? timeOperation('chart', () => renderForecastChart(weather, chart)) : null,
         // เรดาร์เป็นส่วนเสริม — แหล่งเรดาร์ / แผนที่ล่ม ก็ยังส่งรายงานส่วนที่เหลือได้
-        radar.enabled
-            ? renderRadar().catch((err: Error) => {
-                  logger.warn(`สร้างแผนที่เรดาร์ไม่สำเร็จ: ${err.message}`);
-                  warnings.push(`แผนที่เรดาร์: ${err.message}`);
-                  return null;
-              })
-            : null,
+        shouldRenderRadar ? renderWeatherRadarWithFallback(options.location, radar, weather.timezone) : null,
     ]);
+    if (radarOutcome?.warnings.length) warnings.push(...radarOutcome.warnings);
+    const radarMap = radarOutcome?.file ?? null;
 
     const embeds = [embed];
     const files: ReportFile[] = [];

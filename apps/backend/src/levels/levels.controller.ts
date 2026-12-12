@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Res } from '@nestjs/common';
 import { levelQuerySchema, xpHistoryQuerySchema, xpMemberMutationSchema, xpResetGuildSchema, xpSettingsUpdateSchema } from '@notstack/shared';
+import type { Response } from 'express';
 import { Audit } from '../common/decorators/audit.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { createZodDto } from '../common/dto/create-zod-dto';
+import { withServerTiming } from '../common/utils/server-timing';
 import type { User } from '../generated/prisma/client';
 import { GuildId } from '../guilds/decorators/guild-id.decorator';
 import { GuildAccess, GuildRoute } from '../guilds/decorators/guild-route.decorator';
@@ -20,8 +22,8 @@ export class LevelsController {
     constructor(private readonly levels: LevelsService) {}
     @Get()
     @GuildAccess('view')
-    list(@GuildId() guildId: string, @Query() query: LevelQueryDto) {
-        return this.levels.list(guildId, query);
+    list(@GuildId() guildId: string, @Query() query: LevelQueryDto, @Res({ passthrough: true }) res?: Response) {
+        return res ? withServerTiming(res, () => this.levels.list(guildId, query)) : this.levels.list(guildId, query);
     }
 
     @Get('settings')
