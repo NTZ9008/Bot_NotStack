@@ -65,19 +65,20 @@ Each server turns each feature on and off on its own **Configuration** page.
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Voice monitor**   | Alerts the security channel when someone changes a voice channel's **bitrate** or **region override**, and names who did it using the audit log. This helps catch people deliberately lagging the server.                                                                                                                                          |
 | **Voice Guard**     | Per-channel **whitelist / blacklist** for voice channels. Members who are not allowed in are disconnected, and the bot can tell them why.                                                                                                                                                                                                          |
-| **Anti-spam**       | Deletes messages from anyone sending **more than 6 messages in 5 seconds** and alerts the security channel.                                                                                                                                                                                                                                        |
-| **Bad-word filter** | Thai profanity filter. Explicit words are deleted at once. "Suspicious" words go to Gemini, which judges them in context and answers only `BAD` or `PASS`. If the AI is unavailable (no key, quota used up or an error), the message is **allowed**: Thai is written without spaces, so substring matching on its own catches many innocent words. |
+| **Anti-spam**       | Configurable per-server sliding window (default **more than 6 messages in 5 seconds**), choice of **delete + warn** or **delete + Discord Timeout**, exempt Staff roles, and security channel alerts.                                                                                                                                             |
+| **Bad-word filter** | Thai profanity filter with per-server custom hard/suspicious word lists, allowlist exemptions, and exempt roles. Explicit words are deleted immediately; suspicious words go to Gemini (`BAD` / `PASS`). If AI is unavailable or out of quota, suspicious messages pass through safely.                                                        |
 | **Room Access**     | Gives members access to private channels **permanently or for a limited time**. The bot DMs them 5 minutes before access expires and again when it is revoked. Revoking only removes what the ticket granted, so other overwrites an admin set by hand stay in place.                                                                              |
 
 ### AI chat (Google Gemini)
 
 - **Mention the bot** to ask it anything, e.g. `@Bot_NotStack explain black holes briefly`.
+- Powered by the official `@google/genai` SDK with **per-server BYOK** (Bring Your Own Gemini API Key, encrypted at rest with AES-256-GCM) and **multi-model staggered hedging** across free-tier models with automatic cooldowns.
 - Friendly, slightly cheeky persona. Illegal and 18+ content is refused, and a typing indicator shows while it answers.
 - AI answers can never ping users or roles.
 - **Quotas:** every Gemini call counts, whether from chat or the bad-word filter.
-    - `AI_DAILY_LIMIT` caps calls across all servers (default **250/day**).
-    - `AI_GUILD_DAILY_LIMIT` caps each server other than the home server (default **50/day**), so one server cannot use up the shared quota.
-    - Counters reset at 00:00 Asia/Bangkok and are stored in the `ai_usage` table, so they survive restarts.
+    - Each server configures its own daily quota on the **AI Settings** page (default **500/day** for BYOK servers).
+    - `AI_DAILY_LIMIT` caps shared home-server fallback calls (default **250/day**).
+    - Counters reset at 00:00 Asia/Bangkok and are stored in `ai_usage` / `ai_model_usage`, surviving restarts.
 
 ### Levels and rank cards
 
@@ -91,27 +92,46 @@ Each server turns each feature on and off on its own **Configuration** page.
 
 - Plain-text **welcome / goodbye** messages.
 - **Image welcome cards** with a custom background, avatar and up to 12 text layers, edited with a live server-rendered preview.
-- **News** page with a Discord-markdown embed editor and live preview.
+- **News & Announcements** page with a Discord-markdown embed editor, live preview, drafts, scheduled publishing, reusable templates, pinning, and crossposting.
 
 ### Daily weather report
 
 - A scheduled embed for each server built from **OpenWeatherMap** data: temperature, rain chance, humidity, wind, **PM2.5** and more.
-- A **forecast chart** and an animated **rain radar map** from RainViewer on OpenStreetMap tiles.
+- A **forecast chart** and an animated **rain radar map** (Thai Meteorological Department / RainViewer on OpenStreetMap tiles) with progressive radar loading in the dashboard preview.
 - The same report is available on demand with `/weather`.
 
-### Logging and analytics
+### Logging, analytics & live observability
 
 - **Log Manager:** per-event Discord log channels (joins and leaves, voice, bans, message edits and deletes, role and channel changes, AutoMod, …) with an appearance editor and filters.
-- **Activity Log and Overview:** every captured event is stored in the database and drives charts of joins and leaves, voice activity, the most active members and time spent in voice.
+- **Activity Log, Overview & Inspect Modal:** every captured event is stored in the database and drives interactive charts, leaderboards, and a mobile-first drill-down Inspect Modal (trends, hourly heatmap, voice sessions, raw event feed, CSV export).
+- **Custom Summary & Formal Thai PDF Reports:** build multi-module reports (voice pairing, messages, server activity, GitHub PRs, Grafana alerts, Jira cards) and export formal A4 Thai PDF reports via headless Chromium (with automatic idle browser cleanup).
+- **Live Globe:** real-time Server-Sent Events (`/api/live`) streaming guild events onto an interactive 3D globe (`globe.gl` / `three`).
+- **Relations Board:** interactive canvas visualizing member interactions and optional live presence status.
+- **Voice Listen:** stream real-time mixed PCM audio from a Discord voice channel directly to authorized server managers on the dashboard.
 - **Dashboard audit log:** who changed which setting, when and from which IP.
 - **Daily log files** for the home server (chat, voice history and special-role requests), viewable by system admins.
 
+### Per-server plugin catalog
+
+Optional modules can be installed and toggled per server from the **Plugins** page:
+
+| Plugin                  | Category     | What it does                                                                                                                                                                                                                 |
+| ----------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **GitHub PR Bot**       | DevOps       | Per-server webhook URL & secret. Posts PR embeds and edits them live with reviews, CI checks, comments, and merge/close states, plus notification frequency charts.                                                          |
+| **Grafana Alerts**      | DevOps       | Accepts Grafana Alertmanager webhooks (`/webhook/grafana/:guildId`), routes embeds by `env`/`severity` labels, and provides `/grafana` health checks.                                                                        |
+| **Uptime Monitor**      | DevOps       | SSRF-safe HTTP/HTTPS uptime monitoring (`GET`/`HEAD`/`POST`, custom headers, expected status code, keyword matching, consecutive-failure thresholds, SSL expiry warnings, 24h latency charts, and Discord transition alerts). |
+| **Jira Cards**          | Productivity | Posts an interactive panel in Discord so members can open private channels, fill details/attachments, and create Jira Cloud issues directly.                                                                                 |
+| **Scheduled Reminders** | Productivity | One-shot or recurring (daily/weekly/Cron) Discord text/embed reminders with role mentions in Asia/Bangkok time.                                                                                                              |
+| **Savings Goal / Fund** | Finance      | Track group fund collection topics, per-member or daily-rate targets, batch payments, CSV export, and themed Discord report cards.                                                                                           |
+| **Reaction Roles**      | Community    | Build and publish modern button or select-menu role panels (single or multi-select) from the dashboard.                                                                                                                      |
+| **Ticket System**       | Community    | Private support ticket channels with staff claiming, open-ticket limits, HTML/Markdown transcripts, and automatic DM/log archiving on close.                                                                                 |
+| **PM2.5 Monitor**       | Community    | Real-time Thai PM2.5 tracking via Air4Thai stations + 24h Open-Meteo forecasts, hysteresis Discord alerts, outgoing webhooks, `/pm25` command, and personal DM subscriptions.                                                |
+
 ### Other
 
-- **PR Bot:** posts GitHub pull-request notifications into Discord and keeps editing the same message as the PR changes: who approved or requested changes, which checks passed or failed, the latest comments, and the merged/closed state. Each server gets its own webhook URL and secret. Subscribe the webhook to Pull requests, Pull request reviews, Pull request review comments, Issue comments, Check runs and Statuses.
-- **Grafana alerts:** accepts Grafana Alertmanager notifications at `/webhook/grafana`, posts firing/resolved embeds to a configured home-server channel, and provides `/grafana` for a Grafana health check.
 - **Polls:** anonymous, one vote per member. Voting again changes your vote.
-- **Reaction roles**, **auto-replies** (e.g. `สวัสดีบอท`, "hello bot") and password-protected role claiming for the home server.
+- **Custom Auto-Replies:** configure per-server trigger/response rules (exact or contains match, `{mention}`/`{user}` variables) alongside built-in greetings.
+- **Legacy reaction roles** (`/setuproles`) and password-protected cohort/VIP role claiming for the home server.
 
 ---
 
@@ -125,6 +145,7 @@ Each server turns each feature on and off on its own **Configuration** page.
 | `/userinfo [target]`     | Account creation date, join date and roles                                                               | All servers |
 | `/ping`                  | Latency check                                                                                            | All servers |
 | `/weather [city]`        | Weather report with forecast chart and rain radar (one use per user every 30 seconds)                    | All servers |
+| `/pm25 [location]`       | Real-time Air4Thai / Open-Meteo PM2.5 report, 24h forecast chart, and one-click DM alert subscription    | All servers |
 | `/grafana`               | Checks the configured Grafana API health endpoint                                                        | All servers |
 | `/poll question choices` | Anonymous poll, one vote per member                                                                      | All servers |
 | `/random items`          | Picks one item from a comma-separated list                                                               | All servers |
@@ -181,9 +202,11 @@ Bot_NotStack/
 │   │       ├── auth/            Passport strategies (local / jwt / discord) + guards (jwt / roles / csrf / rate limit)
 │   │       ├── users/ audit/    dashboard accounts, audit log
 │   │       ├── guilds/          multi-server: guild list, GuildAccessGuard (Manage Server check), sync listener
-│   │       ├── bot-config/ levels/ rank/ news/ room-access/ voice-guard/ welcome/ weather/ pr-bot/ log-manager/
+│   │       ├── bot-config/ levels/ rank/ news/ room-access/ voice-guard/ voice-listen/ welcome/ weather/ log-manager/
+│   │       ├── plugins/ pr-bot/ grafana/ jira/ fund/ uptime/ reminders/ reaction-roles/ tickets/ pm25/
+│   │       ├── custom-summary/ relations/ live/ growth/ monitoring/
 │   │       │                    one module per feature: *.controller / *.service + dto/ listeners/ tasks/
-│   │       ├── chat/            message listeners: anti-spam, bad-word filter, AI chat, auto-reply, reaction roles
+│   │       ├── chat/            Gemini AI (@google/genai), per-guild moderation & auto-reply, message & reaction listeners
 │   │       ├── commands/        slash commands (one class per file) + interaction listener
 │   │       └── scripts/         deploy-commands.ts
 │   └── frontend/                React 19 + Vite + TanStack Router / Query / Table / Form + shadcn/ui (Tailwind v4)
@@ -213,16 +236,17 @@ Bot_NotStack/
 
 - **Backend:**
     - `@nestjs/*` (core, config, schedule, passport, jwt, serve-static) and passport (local, jwt, custom)
-    - discord.js
-    - prisma, `@prisma/client` and `@prisma/adapter-pg`
-    - `@google/generative-ai`
-    - `@napi-rs/canvas` for welcome cards, rank cards, charts and radar maps (prebuilt binaries, no system packages needed)
-    - gifenc for radar GIFs, and cron for per-server weather schedules
-    - bcryptjs, helmet, express-rate-limit and zod
+    - `discord.js` and `@discordjs/voice` + `opusscript` (Voice Listen streaming)
+    - `prisma`, `@prisma/client` and `@prisma/adapter-pg`
+    - `@google/genai` (Gemini API SDK)
+    - `@napi-rs/canvas` and `sharp` for welcome cards, rank cards, charts, fund cards and radar maps
+    - `puppeteer-core` for formal Thai A4 PDF reports (with automatic idle browser shutdown)
+    - `gifenc` for radar GIFs, and `cron` for per-server schedules
+    - `bcryptjs`, `helmet`, `express-rate-limit` and `zod`
 - **Frontend:**
-    - React, `@tanstack/react-router`, `@tanstack/react-query`, `@tanstack/react-table` and `@tanstack/react-form`
+    - React 19, `@tanstack/react-router`, `@tanstack/react-query`, `@tanstack/react-table` and `@tanstack/react-form`
     - shadcn/ui (Radix UI and Tailwind CSS v4)
-    - recharts, sonner and lucide-react
+    - `recharts`, `globe.gl`, `three`, `sonner` and `lucide-react`
 
 ---
 
