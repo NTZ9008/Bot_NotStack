@@ -3,6 +3,7 @@ export * from './text';
 export * from './auth';
 export * from './admin';
 export * from './bot-config';
+export * from './chat-moderation';
 export * from './guild';
 export * from './levels';
 export * from './log-manager';

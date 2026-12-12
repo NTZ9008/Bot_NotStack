@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { defaultChatModerationSettings, type ChatModerationSettings } from '@notstack/shared';
 import { Events, type Message } from 'discord.js';
 import { BotConfigService } from '../../bot-config/bot-config.service';
 import { thaiTimestamp } from '../../common/utils/parse.util';
@@ -7,6 +8,7 @@ import { DiscordService } from '../../discord/discord.service';
 import { LevelsService } from '../../levels/levels.service';
 import { LogFilesService } from '../../log-files/log-files.service';
 import { LogDispatcher } from '../../log-manager/services/log-dispatcher.service';
+import { ChatModerationService } from '../chat-moderation.service';
 import badWords from '../data/bad-words.json';
 import { GeminiService, type ModerationVerdict } from '../gemini.service';
 import { SpamWindow } from '../spam-window';
@@ -54,7 +56,24 @@ export class MessageListener {
         private readonly logs: LogDispatcher,
         private readonly levels: LevelsService,
         private readonly gemini: GeminiService,
+        @Optional() private readonly moderation?: ChatModerationService,
     ) {}
+
+    private async moderationSettings(guildId: string): Promise<ChatModerationSettings> {
+        if (!this.moderation) return defaultChatModerationSettings();
+        try {
+            return await this.moderation.getSettings(guildId);
+        } catch {
+            return defaultChatModerationSettings();
+        }
+    }
+
+    private hasExemptRole(msg: Message, exemptRoleIds: readonly string[]): boolean {
+        if (!exemptRoleIds.length) return false;
+        const cache = msg.member?.roles?.cache;
+        if (!cache) return false;
+        return exemptRoleIds.some((roleId) => cache.has(roleId));
+    }
 
     @OnDiscord(Events.MessageCreate)
     async onMessage(msg: Message): Promise<void> {
@@ -63,12 +82,12 @@ export class MessageListener {
         if (!msg.inGuild()) return;
 
         this.writeLog(msg);
-        const features = await this.features(msg.guildId);
+        const [features, mod] = await Promise.all([this.features(msg.guildId), this.moderationSettings(msg.guildId)]);
 
-        if (features.antiSpam && (await this.checkSpam(msg))) return;
+        if (features.antiSpam && (await this.checkSpam(msg, mod))) return;
         // ตรวจลิงก์เชิญเซิร์ฟเวอร์อื่น (เฉพาะบันทึก log ไม่ได้ลบข้อความ)
         this.logs.logInvitePosted(msg);
-        if (features.badWordFilter && (await this.filterBadWords(msg))) return;
+        if (features.badWordFilter && (await this.filterBadWords(msg, mod))) return;
         await this.levels.awardMessageXp(msg);
 
         // AI Chat: ต้องแท็กบอท (@Bot) และไม่ใช่การแท็กทุกคน
@@ -77,7 +96,7 @@ export class MessageListener {
             if (features.aiChat) await this.aiChat(msg, me.id);
             return;
         }
-        if (features.autoReply) this.autoReply(msg);
+        if (features.autoReply) this.autoReply(msg, mod);
     }
 
     private async features(guildId: string): Promise<ChatFeatures> {
@@ -144,18 +163,45 @@ export class MessageListener {
     }
 
     // --- 2) Anti-Spam — คืน true ถ้าเป็นสแปม (ลบข้อความแล้ว) ---
-    private async checkSpam(msg: Message): Promise<boolean> {
-        const { blocked, warn } = this.spam.check(`${msg.guildId}:${msg.author.id}`);
+    private async checkSpam(msg: Message, mod?: ChatModerationSettings): Promise<boolean> {
+        const settings = (mod ?? (await this.moderationSettings(msg.guildId ?? ''))).antiSpam;
+        if (this.hasExemptRole(msg, settings.exemptRoleIds)) return false;
+
+        const { blocked, warn } = this.spam.check(
+            `${msg.guildId}:${msg.author.id}`,
+            Date.now(),
+            settings.limit,
+            settings.windowSeconds * 1000,
+        );
         if (!blocked) return false;
         msg.delete().catch(() => {});
         if (warn) {
-            this.logs.logFilterAction(msg.guild, { user: msg.author, channelId: msg.channel.id, reason: 'Anti-Spam (ส่งข้อความถี่เกินกำหนด)', content: msg.content });
-            await this.send(msg, `⚠️ <@${msg.author.id}> ใจเย็นๆ ครับ! อย่าส่งข้อความรัวเกินไป`);
+            let timedOut = false;
+            if (settings.action === 'timeout' && typeof msg.member?.timeout === 'function') {
+                await msg.member
+                    .timeout(settings.timeoutMinutes * 60_000, 'Anti-Spam (ส่งข้อความถี่เกินกำหนด)')
+                    .then(() => {
+                        timedOut = true;
+                    })
+                    .catch(() => {});
+            }
+            const reason = timedOut
+                ? `Anti-Spam (ส่งข้อความถี่เกินกำหนด — Timeout ${settings.timeoutMinutes} นาที)`
+                : 'Anti-Spam (ส่งข้อความถี่เกินกำหนด)';
+            this.logs.logFilterAction(msg.guild, { user: msg.author, channelId: msg.channel.id, reason, content: msg.content });
+            await this.send(
+                msg,
+                timedOut
+                    ? `⚠️ <@${msg.author.id}> ใจเย็นๆ ครับ! ระบบงดส่งข้อความชั่วคราว ${settings.timeoutMinutes} นาที เนื่องจากสแปมข้อความ`
+                    : `⚠️ <@${msg.author.id}> ใจเย็นๆ ครับ! อย่าส่งข้อความรัวเกินไป`,
+            );
             const alertChannelId = msg.guildId ? await this.config.get(msg.guildId, 'ALERT_CHANNEL_ID') : null;
             if (msg.guildId && alertChannelId) {
                 const alertChannel = await this.discord.fetchGuildChannel(msg.guildId, alertChannelId);
                 if (alertChannel?.isSendable()) {
-                    alertChannel.send(`🚨 **Anti-Spam:** <@${msg.author.id}> กำลังสแปมในห้อง <#${msg.channel.id}>`).catch(() => {});
+                    alertChannel
+                        .send(`🚨 **Anti-Spam:** <@${msg.author.id}> กำลังสแปมในห้อง <#${msg.channel.id}>${timedOut ? ` (Timeout ${settings.timeoutMinutes} นาที)` : ''}`)
+                        .catch(() => {});
                 }
             }
         }
@@ -163,10 +209,17 @@ export class MessageListener {
     }
 
     // --- 4) กรองคำหยาบ — คืน true ถ้าลบข้อความแล้ว ---
-    private async filterBadWords(msg: Message<true>): Promise<boolean> {
+    private async filterBadWords(msg: Message<true>, mod?: ChatModerationSettings): Promise<boolean> {
+        const settings = (mod ?? (await this.moderationSettings(msg.guildId))).badWords;
+        if (this.hasExemptRole(msg, settings.exemptRoleIds)) return false;
+
         const contentLower = msg.content.toLowerCase().trim();
-        const isHardcodedBad = HARD_BAD_WORDS.some((word) => contentLower === word.toLowerCase());
-        const isSuspicious = SUSPICIOUS_WORDS.some((word) => contentLower.includes(word));
+        const allowed = new Set(settings.allowedWords.map((w) => w.toLowerCase()));
+        const hardWords = [...HARD_BAD_WORDS, ...settings.extraHardWords].filter((w) => !allowed.has(w.toLowerCase()));
+        const suspiciousWords = [...SUSPICIOUS_WORDS, ...settings.extraSuspiciousWords].filter((w) => !allowed.has(w.toLowerCase()));
+
+        const isHardcodedBad = hardWords.some((word) => contentLower === word.toLowerCase());
+        const isSuspicious = suspiciousWords.some((word) => contentLower.includes(word.toLowerCase()));
         if (!isHardcodedBad && !isSuspicious) return false;
 
         const remove = (warning: string, reason: string) => {
@@ -212,7 +265,12 @@ export class MessageListener {
 
         const quota = await this.gemini.reserve(msg.guildId);
         if (quota === 'global' || quota === 'guild') {
-            const limit = quota === 'global' ? this.gemini.dailyLimit : this.gemini.guildDailyLimit;
+            const limit =
+                typeof this.gemini.getEffectiveLimit === 'function'
+                    ? await this.gemini.getEffectiveLimit(msg.guildId, quota)
+                    : quota === 'global'
+                      ? this.gemini.dailyLimit
+                      : this.gemini.guildDailyLimit;
             const scope = quota === 'global' ? 'ประจำวัน' : 'ของเซิร์ฟเวอร์นี้วันนี้';
             await this.reply(msg, `🚫 **โควตา AI ${scope}หมดแล้วครับ!** (${limit}/${limit})\nระบบจะรีเซ็ตใหม่พรุ่งนี้ครับ หรือใช้คำสั่ง \`/weather\` เช็คอากาศแทนได้ครับ 🌦️`);
             return;
@@ -233,9 +291,25 @@ export class MessageListener {
     }
 
     // --- 7) ตอบกลับอัตโนมัติ ---
-    private autoReply(msg: Message): void {
+    private autoReply(msg: Message, mod?: ChatModerationSettings): void {
         const reply = (text: string) => void this.reply(msg, text);
         const content = msg.content;
+        const contentLower = content.toLowerCase().trim();
+        const rules = mod?.autoReplies ?? [];
+
+        for (const rule of rules) {
+            if (!rule.enabled) continue;
+            const triggerLower = rule.trigger.toLowerCase().trim();
+            if (!triggerLower) continue;
+            const matched = rule.matchType === 'exact' ? contentLower === triggerLower : contentLower.includes(triggerLower);
+            if (matched) {
+                const formatted = rule.response.replace(/\{mention\}/g, `<@${msg.author.id}>`).replace(/\{user\}/g, msg.author.username);
+                reply(formatted);
+                return;
+            }
+        }
+
+        if (mod && !mod.useDefaultAutoReplies) return;
         if (content === 'สวัสดีบอท') reply(`สวัสดี <@${msg.author.id}> ครับ`);
         else if (content === 'Hello bot') reply(`Hello <@${msg.author.id}> 🙋‍♂️`);
         else if (content.includes('กินข้าวยังบอท')) reply(`กินแล้วครับคุณ <@${msg.author.id}>`);
