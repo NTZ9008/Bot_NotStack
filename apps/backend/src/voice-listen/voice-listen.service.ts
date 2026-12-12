@@ -27,11 +27,17 @@ export interface VoiceListenSink {
     close(): void;
 }
 
+interface SpeakerStream {
+    stream: AudioReceiveStream;
+    decoder: OpusScript;
+    cleanup: () => void;
+}
+
 interface Session {
     guildId: string;
     connection: VoiceConnection;
     mixer: PcmMixer;
-    streams: Map<string, { stream: AudioReceiveStream; decoder: OpusScript }>;
+    streams: Map<string, SpeakerStream>;
     sinks: Set<VoiceListenSink>;
     lastSentAt: number;
     emptySince: number | null;
@@ -140,7 +146,15 @@ export class VoiceListenService implements OnApplicationShutdown {
     private detach(session: Session): void {
         if (this.sessions.get(session.guildId) !== session) return;
         this.sessions.delete(session.guildId);
-        for (const { stream } of session.streams.values()) stream.destroy();
+        for (const entry of [...session.streams.values()]) {
+            if (typeof entry.cleanup === 'function') {
+                entry.cleanup();
+            } else {
+                entry.stream.destroy();
+                entry.decoder?.delete();
+            }
+        }
+        session.streams.clear();
         for (const sink of session.sinks) sink.close();
         session.sinks.clear();
         if (this.sessions.size === 0) this.stopClock();
@@ -155,24 +169,33 @@ export class VoiceListenService implements OnApplicationShutdown {
         const stream = session.connection.receiver.subscribe(userId, { end: { behavior: EndBehaviorType.AfterSilence, duration: 1_000 } });
         // ถอดเป็น 24kHz mono ตรงๆ (Opus ถอดได้ทุก sample rate) — ไม่ต้องลด sample rate เอง
         const decoder = new OpusScript(VOICE_LISTEN_SAMPLE_RATE, 1, OpusScript.Application.AUDIO);
-        session.streams.set(userId, { stream, decoder });
+        let cleaned = false;
+        const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            if (session.streams.get(userId)?.stream === stream) {
+                session.streams.delete(userId);
+            }
+            session.mixer.remove(userId);
+            try {
+                decoder.delete();
+            } catch {
+                // ป้องกัน error กรณี WASM decoder ถูกปล่อยไปแล้ว
+            }
+            if (!stream.destroyed) stream.destroy();
+        };
+        session.streams.set(userId, { stream, decoder, cleanup });
         stream.on('data', (packet: Buffer) => {
-            if (session.sinks.size === 0) return;
+            if (cleaned || session.sinks.size === 0) return;
             try {
                 session.mixer.push(userId, decoder.decode(packet));
             } catch {
                 // แพ็กเก็ตเสีย — ข้ามไป
             }
         });
-        const done = () => {
-            if (session.streams.get(userId)?.stream !== stream) return;
-            session.streams.delete(userId);
-            session.mixer.remove(userId);
-            decoder.delete();
-        };
-        stream.once('end', done);
-        stream.once('close', done);
-        stream.once('error', done);
+        stream.once('end', cleanup);
+        stream.once('close', cleanup);
+        stream.once('error', cleanup);
     }
 
     // นาฬิกาเดียวของทุกเซิร์ฟเวอร์ — setInterval คลาดเคลื่อนได้ จึงนับจากเวลาจริงแล้วส่งเฟรมที่ค้างให้ครบ

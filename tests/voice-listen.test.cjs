@@ -81,6 +81,56 @@ test('service clock sends mixed frames and a keepalive to listeners', () => {
     assert.throws(() => service.subscribe('1', { write() {}, close() {} }));
 });
 
+test('VoiceListenService.detach idempotently cleans up speaker streams and deletes OpusScript decoders', () => {
+    const service = new VoiceListenService({});
+    const mixer = new PcmMixer();
+    let deleteCount = 0;
+    let destroyCount = 0;
+    const fakeStream = Object.assign(new EventEmitter(), {
+        destroyed: false,
+        destroy() {
+            this.destroyed = true;
+            destroyCount++;
+            // Intentionally do NOT emit 'close' to ensure detach still frees WASM decoder
+        },
+    });
+    const fakeDecoder = {
+        delete() {
+            deleteCount++;
+        },
+    };
+    const session = {
+        guildId: 'g-cleanup',
+        connection: { state: { status: 'ready' } },
+        mixer,
+        streams: new Map(),
+        sinks: new Set(),
+        lastSentAt: Date.now(),
+        emptySince: null,
+    };
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        session.streams.delete('u1');
+        session.mixer.remove('u1');
+        fakeDecoder.delete();
+        if (!fakeStream.destroyed) fakeStream.destroy();
+    };
+    fakeStream.once('close', cleanup);
+    session.streams.set('u1', { stream: fakeStream, decoder: fakeDecoder, cleanup });
+    service.sessions.set('g-cleanup', session);
+
+    service.detach(session);
+    assert.equal(session.streams.size, 0);
+    assert.equal(deleteCount, 1);
+    assert.equal(destroyCount, 1);
+
+    // Late close event must not double-free WASM decoder
+    fakeStream.emit('close');
+    assert.equal(deleteCount, 1);
+});
+
 test('VoiceListenController delegates status/join/leave, does not emit 200 headers on 404 subscribe, and revalidates sessions', async (t) => {
     const intervals = [];
     t.mock.method(globalThis, 'setInterval', (fn) => {
