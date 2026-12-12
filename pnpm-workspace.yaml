@@ -10,7 +10,7 @@ onlyBuiltDependencies:
 
 overrides:
   deepmerge-ts: 8.0.2
-  mysql2: 3.24.6
+  mysql2: 3.26.4
   source-map-js: 1.2.4
   'ip-address@<=10.7.3': 10.7.7
   'body-parser@>=2.0.0 <2.4.0': 2.4.0
