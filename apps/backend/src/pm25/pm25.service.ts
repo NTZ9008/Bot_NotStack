@@ -26,16 +26,26 @@ import type { Pm25Monitor, Pm25UserSubscription } from '../generated/prisma/clie
 import { PrismaService } from '../prisma/prisma.service';
 import { Air4ThaiClient } from './clients/air4thai.client';
 import { OpenMeteoAirClient } from './clients/openmeteo-air.client';
+import {
+    PM25_WEBHOOK_TIMEOUT_MS,
+    PM25_WEBHOOK_USER_AGENT,
+    buildPm25AlertMessage,
+    buildPm25SubCustomId,
+    buildPm25WebhookBody,
+    computeNextAlertState,
+    parsePm25SubCustomId,
+    truncateText as truncate,
+    type Pm25AlertDiscordInput,
+    type Pm25WebhookPayloadInput,
+} from './pm25-notifications.util';
 import { renderPm25ForecastChartAsync } from './report/pm25-chart.renderer';
 
+export { buildPm25SubCustomId, computeNextAlertState, parsePm25SubCustomId };
+
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
-const WEBHOOK_TIMEOUT_MS = 8_000;
 const CHART_CACHE_TTL_MS = 2 * 60 * 1000;
 const BANGKOK_FALLBACK = { name: 'กรุงเทพมหานคร', lat: 13.7563, lon: 100.5018 };
-const USER_AGENT = 'Bot_NotStack/5.0 (PM2.5 Webhook)';
 const DISCORD_DM_PERMANENT_ERROR_CODES = new Set([50007, 10013]);
-
-const truncate = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 
 interface LogAggregate {
     count: number;
@@ -64,32 +74,6 @@ export interface Pm25CommandReplyPayload {
 const normalizeInterval = (minutes: number): Pm25IntervalMinutes => (minutes === 15 || minutes === 60 ? minutes : 30);
 const normalizeSource = (source: string): Pm25Source => (source === 'air4thai' || source === 'openmeteo' ? source : 'auto');
 const normalizeAlertState = (state: string): Pm25AlertState => (state === 'ALERT' ? 'ALERT' : 'NORMAL');
-
-export function computeNextAlertState(prevState: Pm25AlertState, pm25: number, threshold: number): Pm25AlertState {
-    if (prevState === 'NORMAL') {
-        return pm25 >= threshold ? 'ALERT' : 'NORMAL';
-    }
-    // Hysteresis: กลับเข้าสู่ภาวะปกติเมื่อค่าลดลงต่ำกว่า 85% ของเกณฑ์ เพื่อกันแจ้งเตือนสลับไปมาถี่ๆ
-    const recoverLine = threshold * PM25_LIMITS.hysteresisRatio;
-    return pm25 <= recoverLine ? 'NORMAL' : 'ALERT';
-}
-
-export function buildPm25SubCustomId(lat: number, lon: number, stationId: string | null, threshold: number): string {
-    const st = (stationId ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
-    return `pm25:sub:${lat.toFixed(4)}:${lon.toFixed(4)}:${st}:${roundPm25(threshold)}`;
-}
-
-export function parsePm25SubCustomId(customId: string): { lat: number; lon: number; stationId: string | null; threshold: number } | null {
-    if (!customId.startsWith('pm25:sub:')) return null;
-    const parts = customId.split(':');
-    if (parts.length !== 6) return null;
-    const lat = Number(parts[2]);
-    const lon = Number(parts[3]);
-    const threshold = Number(parts[5]);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(threshold)) return null;
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || threshold < PM25_LIMITS.minThreshold || threshold > PM25_LIMITS.maxThreshold) return null;
-    return { lat, lon, stationId: parts[4] || null, threshold };
-}
 
 // ==========================================
 // 🌫️ PM2.5 SERVICE — จัดการจุดติดตาม, ดึงค่า Air4Thai + Open-Meteo, แจ้งเตือน Discord + Outgoing Webhook และ DM รายบุคคล
@@ -622,72 +606,13 @@ export class Pm25Service {
         return this.toSummary(updated, this.aggregate24h(logs).get(updated.id));
     }
 
-    private async sendDiscordAlert(
-        monitor: Pm25Monitor,
-        payload: {
-            kind: 'ALERT' | 'RECOVERED' | 'TEST';
-            pm25: number;
-            pm10: number | null;
-            aqi: number | null;
-            source: string;
-            stationName: string | null;
-            forecast: Pm25ForecastPoint[];
-        },
-    ): Promise<boolean> {
+    private async sendDiscordAlert(monitor: Pm25Monitor, payload: Pm25AlertDiscordInput): Promise<boolean> {
         if (!this.discord.ready) return false;
         try {
             const channel = await this.discord.fetchGuildChannel(monitor.guildId, monitor.channelId);
             if (!channel?.isSendable()) return false;
-
-            const level = pm25LevelInfo(payload.pm25);
-            const title =
-                payload.kind === 'ALERT'
-                    ? `${level.emoji} แจ้งเตือนฝุ่น PM2.5 เกินเกณฑ์ · ${monitor.name}`
-                    : payload.kind === 'RECOVERED'
-                      ? `✅ ค่าฝุ่น PM2.5 กลับสู่เกณฑ์ปกติ · ${monitor.name}`
-                      : `🧪 ทดสอบแจ้งเตือน PM2.5 · ${monitor.name}`;
-
-            const embed = new EmbedBuilder()
-                .setColor(payload.kind === 'RECOVERED' ? 0x22c55e : level.colorInt)
-                .setTitle(truncate(title, 256))
-                .setDescription(level.adviceTh)
-                .addFields(
-                    { name: 'ค่า PM2.5 ตอนนี้', value: `**${roundPm25(payload.pm25)} µg/m³** (${level.labelTh})`, inline: true },
-                    { name: 'เกณฑ์แจ้งเตือน', value: `≥ ${roundPm25(monitor.threshold)} µg/m³`, inline: true },
-                    { name: 'แหล่งข้อมูล', value: payload.source === 'air4thai' ? 'สถานีจริง Air4Thai' : 'Open-Meteo Model', inline: true },
-                )
-                .setFooter({ text: truncate(payload.stationName ? `สถานี: ${payload.stationName}` : `พิกัด ${monitor.lat}, ${monitor.lon}`, 2048) })
-                .setTimestamp();
-
-            if (payload.pm10 !== null || payload.aqi !== null) {
-                embed.addFields(
-                    ...(payload.pm10 !== null ? [{ name: 'PM10', value: `${roundPm25(payload.pm10)} µg/m³`, inline: true }] : []),
-                    ...(payload.aqi !== null ? [{ name: 'AQI', value: String(payload.aqi), inline: true }] : []),
-                );
-            }
-
-            const files: AttachmentBuilder[] = [];
-            if (payload.forecast.length >= 2) {
-                const png = await renderPm25ForecastChartAsync({
-                    locationName: monitor.name,
-                    stationName: payload.stationName,
-                    currentPm25: payload.pm25,
-                    threshold: monitor.threshold,
-                    points: payload.forecast,
-                });
-                files.push(new AttachmentBuilder(png, { name: 'pm25-forecast.png' }));
-                embed.setImage('attachment://pm25-forecast.png');
-            }
-
-            const shouldPingRole = payload.kind === 'ALERT' && Boolean(monitor.mentionRoleId);
-            const content = shouldPingRole ? `<@&${monitor.mentionRoleId}>` : undefined;
-
-            await channel.send({
-                content,
-                embeds: [embed],
-                files,
-                allowedMentions: shouldPingRole && monitor.mentionRoleId ? { roles: [monitor.mentionRoleId] } : { parse: [] },
-            });
+            const message = await buildPm25AlertMessage(monitor, payload);
+            await channel.send(message);
             return true;
         } catch (err) {
             this.logger.warn(`ส่งแจ้งเตือน PM2.5 เข้าห้อง ${monitor.channelId} ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
@@ -695,50 +620,17 @@ export class Pm25Service {
         }
     }
 
-    private async dispatchOutgoingWebhook(
-        monitor: Pm25Monitor,
-        payload: {
-            event: 'pm25.alert' | 'pm25.recovered' | 'pm25.test';
-            pm25: number;
-            pm10: number | null;
-            aqi: number | null;
-            source: string;
-            stationName: string | null;
-        },
-    ): Promise<boolean> {
+    private async dispatchOutgoingWebhook(monitor: Pm25Monitor, payload: Pm25WebhookPayloadInput): Promise<boolean> {
         if (!monitor.webhookUrl) return false;
         try {
-            const level = pm25LevelInfo(payload.pm25);
-            const body = {
-                event: payload.event,
-                timestamp: new Date().toISOString(),
-                guildId: monitor.guildId,
-                monitor: {
-                    id: monitor.id,
-                    name: monitor.name,
-                    lat: monitor.lat,
-                    lon: monitor.lon,
-                    threshold: monitor.threshold,
-                },
-                reading: {
-                    pm25: roundPm25(payload.pm25),
-                    pm10: payload.pm10 !== null ? roundPm25(payload.pm10) : null,
-                    aqi: payload.aqi,
-                    source: payload.source,
-                    stationName: payload.stationName,
-                    level: level.key,
-                    levelLabelTh: level.labelTh,
-                    adviceTh: level.adviceTh,
-                },
-            };
-
+            const body = buildPm25WebhookBody(monitor, payload);
             const res = await fetchSafeExternalUrl(
                 monitor.webhookUrl,
                 {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+                    headers: { 'Content-Type': 'application/json', 'User-Agent': PM25_WEBHOOK_USER_AGENT },
                     body: JSON.stringify(body),
-                    timeoutMs: WEBHOOK_TIMEOUT_MS,
+                    timeoutMs: PM25_WEBHOOK_TIMEOUT_MS,
                 },
                 { fetchImpl: this.fetchImpl, lookupImpl: this.lookupImpl },
             );
