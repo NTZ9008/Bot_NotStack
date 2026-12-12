@@ -56,6 +56,15 @@ function createUptimePrisma() {
                     guildId: data.guildId,
                     name: data.name,
                     url: data.url,
+                    method: data.method ?? 'GET',
+                    headers: data.headers ?? {},
+                    expectedStatusCode: data.expectedStatusCode ?? null,
+                    keyword: data.keyword ?? null,
+                    failureThreshold: data.failureThreshold ?? 1,
+                    consecutiveFailures: data.consecutiveFailures ?? 0,
+                    sslExpiryWarnDays: data.sslExpiryWarnDays ?? null,
+                    sslExpiresAt: data.sslExpiresAt ?? null,
+                    sslAlertedAt: data.sslAlertedAt ?? null,
                     intervalMinutes: data.intervalMinutes,
                     channelId: data.channelId,
                     mentionRoleId: data.mentionRoleId ?? null,
@@ -538,4 +547,135 @@ test('ResultCache delete and deletePrefix invalidate cached entries and pending 
     // 'a:2' was removed, 'b:1' survived
     assert.equal(await cache.get('a:2', async () => ++calls), 5);
     assert.equal(await cache.get('b:1', async () => ++calls), 3);
+});
+
+test('UptimeMonitor supports consecutive failure thresholds, custom method/headers, expected status, keyword match, and SSL expiry alerts', async () => {
+    const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
+    // Schema rejects forbidden headers (e.g. Host) and invalid thresholds
+    assert.equal(
+        uptimeTargetInputSchema.safeParse({
+            name: 'Bad Header',
+            url: 'https://example.com',
+            intervalMinutes: 5,
+            channelId: CHANNEL_A,
+            headers: { Host: 'evil.com' },
+        }).success,
+        false,
+    );
+    assert.equal(
+        uptimeTargetInputSchema.safeParse({
+            name: 'Valid Advanced',
+            url: 'https://example.com/health',
+            method: 'POST',
+            headers: { 'X-Token': 'abc' },
+            expectedStatusCode: 201,
+            keyword: '"ok":true',
+            failureThreshold: 3,
+            sslExpiryWarnDays: 14,
+            intervalMinutes: 5,
+            channelId: CHANNEL_A,
+        }).success,
+        true,
+    );
+
+    // Probe checks custom method, headers, expectedStatusCode, and keyword
+    let captured;
+    const okKeyword = await probeExternalUrl('https://example.com/health', {
+        method: 'POST',
+        headers: { 'X-Api-Key': 'secret' },
+        expectedStatusCode: 201,
+        keyword: '"healthy":true',
+        lookupImpl: publicLookup,
+        fetchImpl: async (_url, init) => {
+            captured = init;
+            return new Response('{"healthy":true}', { status: 201 });
+        },
+    });
+    assert.equal(captured.method, 'POST');
+    assert.equal(captured.headers['X-Api-Key'], 'secret');
+    assert.equal(okKeyword.status, 'UP');
+
+    const badKeyword = await probeExternalUrl('https://example.com/health', {
+        expectedStatusCode: 200,
+        keyword: '"healthy":true',
+        lookupImpl: publicLookup,
+        fetchImpl: async () => new Response('{"healthy":false}', { status: 200 }),
+    });
+    assert.equal(badKeyword.status, 'DOWN');
+    assert.match(badKeyword.error, /ไม่พบข้อความ/);
+
+    const wrongStatus = await probeExternalUrl('https://example.com/health', {
+        expectedStatusCode: 200,
+        lookupImpl: publicLookup,
+        fetchImpl: async () => new Response(null, { status: 204 }),
+    });
+    assert.equal(wrongStatus.status, 'DOWN');
+    assert.match(wrongStatus.error, /คาดหวัง 200/);
+
+    // Consecutive failure threshold = 3 suppresses transient blips and alerts only on 3rd failure
+    const prisma = createUptimePrisma();
+    const sent = [];
+    const discord = {
+        ready: true,
+        async fetchGuildChannel() {
+            return { isSendable: () => true, send: async (payload) => sent.push(payload) };
+        },
+    };
+    const service = new UptimeService(prisma, discord);
+    service.lookupImpl = publicLookup;
+
+    await service.create(GUILD_A, {
+        name: 'Flaky API',
+        url: 'https://api.example.com/health',
+        failureThreshold: 3,
+        sslExpiryWarnDays: 14,
+        intervalMinutes: 5,
+        channelId: CHANNEL_A,
+    });
+
+    const seq = [200, 503, 200, 503, 503, 503, 200];
+    let i = 0;
+    service.fetchImpl = async () => new Response('ok', { status: seq[i++] });
+
+    // 200 -> UP (initial)
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].lastStatus, 'UP');
+    assert.equal(sent.length, 0);
+
+    // 503 (1/3) -> stays UP, no alert
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].lastStatus, 'UP');
+    assert.equal(prisma.targets[0].consecutiveFailures, 1);
+    assert.equal(sent.length, 0);
+
+    // 200 -> resets streak to 0, still no alert
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].consecutiveFailures, 0);
+    assert.equal(sent.length, 0);
+
+    // Three consecutive 503s -> alerts only on the 3rd
+    await service.executeCheck(prisma.targets[0]);
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].lastStatus, 'UP');
+    assert.equal(sent.length, 0);
+
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].lastStatus, 'DOWN');
+    assert.equal(sent.length, 1);
+
+    // Recovery -> UP alert
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(prisma.targets[0].lastStatus, 'UP');
+    assert.equal(sent.length, 2);
+
+    // SSL expiry alert fires once when cert expires within warning window, then cools down for 24h
+    prisma.targets[0].sslExpiresAt = new Date(Date.now() + 5 * 86_400_000);
+    service.fetchImpl = async () => new Response('ok', { status: 200 });
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(sent.length, 3);
+    assert.match(sent[2].embeds[0].data.title, /SSL/);
+    // Second immediate check should NOT spam SSL alert
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(sent.length, 3);
 });

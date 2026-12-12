@@ -3,6 +3,7 @@ import {
     UPTIME_LIMITS,
     type CreateUptimeTargetInput,
     type UpdateUptimeTargetInput,
+    type UptimeHttpMethod,
     type UptimeIntervalMinutes,
     type UptimeLatencyPoint,
     type UptimeOverviewResponse,
@@ -12,12 +13,14 @@ import {
 } from '@notstack/shared';
 import { EmbedBuilder } from 'discord.js';
 import { badRequest, notFound } from '../common/exceptions/api.exception';
-import { assertSafeExternalUrl, probeExternalUrl, SsrfBlockedError, type DnsLookupAll } from '../common/utils/ssrf-guard';
+import { assertSafeExternalUrl, probeExternalUrl, SsrfBlockedError, type DnsLookupAll, type ExternalProbeResult } from '../common/utils/ssrf-guard';
 import { DiscordService } from '../discord/discord.service';
 import type { UptimeTarget } from '../generated/prisma/client';
+import { toJsonValue } from '../prisma/json.util';
 import { PrismaService } from '../prisma/prisma.service';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+const SSL_ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 interface LogAggregate {
     total: number;
@@ -27,7 +30,18 @@ interface LogAggregate {
 }
 
 const normalizeInterval = (minutes: number): UptimeIntervalMinutes => (minutes === 1 || minutes === 15 ? minutes : 5);
+const normalizeMethod = (method: string | null | undefined): UptimeHttpMethod => (method === 'HEAD' || method === 'POST' ? method : 'GET');
 const normalizeStatus = (status: string): UptimeStatus => (status === 'UP' || status === 'DOWN' ? status : 'UNKNOWN');
+const normalizeHeaders = (raw: unknown): Record<string, string> => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+};
+const normalizeFailureThreshold = (value: number | null | undefined): number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= UPTIME_LIMITS.maxFailureThreshold ? value : 1;
 
 // ==========================================
 // 💓 UPTIME SERVICE — CRUD เป้าหมาย, ยิงตรวจสอบ, เก็บสถิติ 24 ชม. และแจ้งเตือน Discord เมื่อสถานะเปลี่ยน
@@ -97,6 +111,14 @@ export class UptimeService {
             guildId: row.guildId,
             name: row.name,
             url: row.url,
+            method: normalizeMethod(row.method),
+            headers: normalizeHeaders(row.headers),
+            expectedStatusCode: row.expectedStatusCode ?? null,
+            keyword: row.keyword ?? null,
+            failureThreshold: normalizeFailureThreshold(row.failureThreshold),
+            consecutiveFailures: row.consecutiveFailures ?? 0,
+            sslExpiryWarnDays: row.sslExpiryWarnDays ?? null,
+            sslExpiresAt: row.sslExpiresAt ? row.sslExpiresAt.toISOString() : null,
             intervalMinutes: normalizeInterval(row.intervalMinutes),
             channelId: row.channelId,
             mentionRoleId: row.mentionRoleId,
@@ -195,6 +217,12 @@ export class UptimeService {
                 guildId,
                 name: input.name,
                 url: safeUrl,
+                method: input.method ?? 'GET',
+                headers: toJsonValue(input.headers ?? {}),
+                expectedStatusCode: input.expectedStatusCode ?? null,
+                keyword: input.keyword ?? null,
+                failureThreshold: input.failureThreshold ?? 1,
+                sslExpiryWarnDays: input.sslExpiryWarnDays ?? null,
                 intervalMinutes: input.intervalMinutes,
                 channelId: input.channelId,
                 mentionRoleId: input.mentionRoleId ?? null,
@@ -220,6 +248,12 @@ export class UptimeService {
             data: {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 url: nextUrl,
+                ...(input.method !== undefined ? { method: input.method } : {}),
+                ...(input.headers !== undefined ? { headers: toJsonValue(input.headers) } : {}),
+                ...(input.expectedStatusCode !== undefined ? { expectedStatusCode: input.expectedStatusCode } : {}),
+                ...(input.keyword !== undefined ? { keyword: input.keyword } : {}),
+                ...(input.failureThreshold !== undefined ? { failureThreshold: input.failureThreshold } : {}),
+                ...(input.sslExpiryWarnDays !== undefined ? { sslExpiryWarnDays: input.sslExpiryWarnDays } : {}),
                 intervalMinutes,
                 ...(input.channelId !== undefined ? { channelId: input.channelId } : {}),
                 ...(input.mentionRoleId !== undefined ? { mentionRoleId: input.mentionRoleId } : {}),
@@ -248,14 +282,43 @@ export class UptimeService {
     }
 
     async executeCheck(target: UptimeTarget): Promise<void> {
-        const previousStatus = target.lastStatus;
+        const previousStatus = normalizeStatus(target.lastStatus);
+        const failureThreshold = normalizeFailureThreshold(target.failureThreshold);
+        const method = normalizeMethod(target.method);
+        const headers = normalizeHeaders(target.headers);
         const result = await probeExternalUrl(target.url, {
             timeoutMs: UPTIME_LIMITS.timeoutMs,
+            method,
+            headers,
+            expectedStatusCode: target.expectedStatusCode ?? null,
+            keyword: target.keyword ?? null,
+            checkSsl: target.url.startsWith('https://'),
             fetchImpl: this.fetchImpl,
             lookupImpl: this.lookupImpl,
         });
         const now = new Date();
         const nextCheckAt = new Date(now.getTime() + target.intervalMinutes * 60_000);
+
+        let nextConsecutiveFailures = 0;
+        let nextStatus: UptimeStatus;
+        if (result.status === 'UP') {
+            nextConsecutiveFailures = 0;
+            nextStatus = 'UP';
+        } else {
+            nextConsecutiveFailures = (target.consecutiveFailures ?? 0) + 1;
+            nextStatus = nextConsecutiveFailures >= failureThreshold ? 'DOWN' : previousStatus;
+        }
+
+        const sslExpiresAt = result.sslExpiresAt ?? target.sslExpiresAt ?? null;
+        let shouldAlertSsl = false;
+        let sslDaysLeft: number | null = null;
+        if (result.status === 'UP' && target.sslExpiryWarnDays && sslExpiresAt) {
+            sslDaysLeft = Math.ceil((sslExpiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+            const lastAlertedMs = target.sslAlertedAt ? target.sslAlertedAt.getTime() : 0;
+            if (sslDaysLeft <= target.sslExpiryWarnDays && now.getTime() - lastAlertedMs >= SSL_ALERT_COOLDOWN_MS) {
+                shouldAlertSsl = true;
+            }
+        }
 
         await this.prisma.$transaction([
             this.prisma.uptimeCheckLog.create({
@@ -271,25 +334,33 @@ export class UptimeService {
             this.prisma.uptimeTarget.update({
                 where: { id: target.id },
                 data: {
-                    lastStatus: result.status,
+                    lastStatus: nextStatus,
                     lastStatusCode: result.statusCode,
                     lastLatencyMs: result.latencyMs,
                     lastCheckedAt: now,
                     nextCheckAt,
+                    consecutiveFailures: nextConsecutiveFailures,
+                    ...(result.sslExpiresAt ? { sslExpiresAt: result.sslExpiresAt } : {}),
+                    ...(shouldAlertSsl ? { sslAlertedAt: now } : {}),
                 },
             }),
         ]);
 
-        const transitioned = (previousStatus === 'UP' && result.status === 'DOWN') || (previousStatus === 'DOWN' && result.status === 'UP');
+        const transitioned = (previousStatus === 'UP' && nextStatus === 'DOWN') || (previousStatus === 'DOWN' && nextStatus === 'UP');
         if (transitioned) {
-            await this.notifyStatusTransition(target, result, now);
+            await this.notifyStatusTransition(target, { ...result, status: nextStatus === 'DOWN' ? 'DOWN' : 'UP' }, now, nextConsecutiveFailures, failureThreshold);
+        }
+        if (shouldAlertSsl && sslExpiresAt && sslDaysLeft !== null) {
+            await this.notifySslExpiring(target, sslExpiresAt, sslDaysLeft, now);
         }
     }
 
     private async notifyStatusTransition(
         target: UptimeTarget,
-        result: { status: 'UP' | 'DOWN'; statusCode: number | null; latencyMs: number | null; error: string | null },
+        result: ExternalProbeResult,
         checkedAt: Date,
+        consecutiveFailures: number,
+        failureThreshold: number,
     ): Promise<void> {
         if (!this.discord.ready) return;
         try {
@@ -305,6 +376,7 @@ export class UptimeService {
                     { name: 'URL', value: target.url },
                     { name: 'HTTP Status', value: result.statusCode !== null ? String(result.statusCode) : 'N/A', inline: true },
                     { name: 'Response Time', value: result.latencyMs !== null ? `${result.latencyMs} ms` : 'N/A', inline: true },
+                    ...(isDown && failureThreshold > 1 ? [{ name: 'ล้มต่อเนื่อง', value: `${consecutiveFailures}/${failureThreshold} ครั้ง`, inline: true }] : []),
                     ...(result.error ? [{ name: 'สาเหตุ', value: result.error }] : []),
                 )
                 .setTimestamp(checkedAt);
@@ -314,6 +386,32 @@ export class UptimeService {
             await channel.send({ content, embeds: [embed], allowedMentions });
         } catch (err) {
             this.logger.warn(`ส่งแจ้งเตือน Uptime (${target.guildId}/${target.id}) ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+
+    private async notifySslExpiring(target: UptimeTarget, expiresAt: Date, daysLeft: number, checkedAt: Date): Promise<void> {
+        if (!this.discord.ready) return;
+        try {
+            const channel = await this.discord.fetchGuildChannel(target.guildId, target.channelId);
+            if (!channel?.isSendable()) return;
+
+            const expired = daysLeft <= 0;
+            const embed = new EmbedBuilder()
+                .setColor(expired ? 0xe03131 : 0xf59f00)
+                .setTitle(expired ? `🔒 [SSL หมดอายุแล้ว] ${target.name}` : `⚠️ [SSL ใกล้หมดอายุ] ${target.name}`)
+                .setURL(target.url)
+                .addFields(
+                    { name: 'URL', value: target.url },
+                    { name: 'เหลือเวลา', value: expired ? 'หมดอายุแล้ว' : `${daysLeft} วัน`, inline: true },
+                    { name: 'วันหมดอายุ', value: `<t:${Math.floor(expiresAt.getTime() / 1000)}:F>`, inline: true },
+                )
+                .setTimestamp(checkedAt);
+
+            const content = target.mentionRoleId ? `<@&${target.mentionRoleId}>` : undefined;
+            const allowedMentions = target.mentionRoleId ? { roles: [target.mentionRoleId] } : { parse: [] as [] };
+            await channel.send({ content, embeds: [embed], allowedMentions });
+        } catch (err) {
+            this.logger.warn(`ส่งแจ้งเตือน SSL (${target.guildId}/${target.id}) ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
 
