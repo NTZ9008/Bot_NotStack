@@ -616,4 +616,12 @@ test('RoomAccessController, LevelsController, and WeatherController expose Serve
     assert.equal(preview.radarPending, true);
     assert.match(wxRes.headers['Server-Timing'], /provider;dur=/);
     assert.match(wxRes.headers['Server-Timing'], /total;dur=/);
+
+    // previewRadar returns null immediately when radar is disabled
+    const radarDisabledRes = makeRes();
+    const disabledOpts = defaultWeatherOptions();
+    disabledOpts.radar.enabled = false;
+    const disabledRadar = await weatherCtrl.previewRadar('g1', { content: '', options: disabledOpts }, radarDisabledRes);
+    assert.deepEqual(disabledRadar, { url: null, fileName: null, warnings: [] });
+    assert.match(radarDisabledRes.headers['Server-Timing'], /total;dur=/);
 });

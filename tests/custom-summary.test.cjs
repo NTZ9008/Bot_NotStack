@@ -912,3 +912,107 @@ describe('buildReportHtml plugin visibility', () => {
         assert.match(html, /สมาชิกและระบบ/);
     });
 });
+
+describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
+    const { withPdfSlot, setPdfBrowserIdleTimeoutMs } = backendRequire('./custom-summary/pdf-browser.manager.js');
+    const { CustomSummaryPdfService } = backendRequire('./custom-summary/custom-summary-pdf.service.js');
+    const {
+        safeJsonRecord,
+        classifySummaryChannel,
+        aggregatePrRows,
+        aggregateGrafanaRows,
+        aggregateJiraTickets,
+    } = backendRequire('./custom-summary/custom-summary.aggregator.js');
+
+    it('enforces PDF concurrency slots, queue bounds, idle timeout setter, and service lifecycle', async () => {
+        setPdfBrowserIdleTimeoutMs(300_000);
+        setPdfBrowserIdleTimeoutMs(-1);
+
+        let release1;
+        let release2;
+        const p1 = withPdfSlot(() => new Promise((r) => { release1 = () => r('one'); }));
+        const p2 = withPdfSlot(() => new Promise((r) => { release2 = () => r('two'); }));
+        const queued = Array.from({ length: 8 }, (_, idx) => withPdfSlot(async () => `q-${idx}`));
+        await assert.rejects(() => withPdfSlot(async () => 'overflow'), /จำนวนมาก/);
+
+        release1();
+        release2();
+        const results = await Promise.all([p1, p2, ...queued]);
+        assert.equal(results[0], 'one');
+        assert.equal(results[1], 'two');
+        assert.equal(results.length, 10);
+
+        const svc = new CustomSummaryPdfService();
+        await svc.onModuleDestroy();
+    });
+
+    it('handles safeJsonRecord edge cases, channel classification, and PR/Grafana/Jira aggregations', () => {
+        assert.deepEqual(safeJsonRecord(null), {});
+        assert.deepEqual(safeJsonRecord('not-json'), {});
+        assert.deepEqual(safeJsonRecord('["arr"]'), {});
+        assert.deepEqual(safeJsonRecord('{"org":"123","empty":"","num":4}'), { org: '123' });
+
+        const cfg = {
+            anyDevopsPluginInstalled: true,
+            prDefaultChannelId: CH_DEVOPS,
+            prChannelIds: new Set([CH_DEVOPS]),
+            grafanaDefaultChannelId: CH_DEVOPS,
+            grafanaChannelIds: new Set([CH_DEVOPS]),
+            jiraChannelIds: new Set([CH_DEVOPS]),
+            jiraLogChannelId: CH_DEVOPS,
+            jiraPanelChannelId: CH_DEVOPS,
+        };
+        assert.equal(classifySummaryChannel(CH_VOICE_A, 'pr-voice', true, cfg).group, 'voice');
+        assert.equal(classifySummaryChannel(CH_DEVOPS, 'alerts', false, cfg).group, 'devops');
+        assert.equal(classifySummaryChannel(CH_TEXT, 'general', false, cfg).group, 'text');
+
+        const channelMeta = new Map([[CH_DEVOPS, { id: CH_DEVOPS, name: 'devops' }]]);
+        const from = new Date('2026-11-01T00:00:00.000Z');
+        const cutoff = new Date('2026-11-30T00:00:00.000Z');
+
+        const prAgg = aggregatePrRows(
+            [
+                { message_id: 'm1', kind: 'sent', created_at: from, repo_full_name: 'a/b', pr_number: 1, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T1' },
+                { message_id: 'm2', kind: 'merged', created_at: from, repo_full_name: 'a/b', pr_number: 1, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T1' },
+                { message_id: 'm3', kind: 'closed', created_at: from, repo_full_name: 'a/b', pr_number: null, channel_id: null, pr_author: 'dependabot[bot]', pr_title: 'Bot' },
+                { message_id: 'm4', kind: 'closed', created_at: from, repo_full_name: 'a/b', pr_number: 2, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T2' },
+            ],
+            cfg,
+            channelMeta,
+            new Set([CH_DEVOPS]),
+            { includeBots: false, userId: null, userQuery: 'ali' },
+            null,
+        );
+        assert.equal(prAgg.prSent, 1);
+        assert.equal(prAgg.prMerged, 1);
+        assert.equal(prAgg.prClosed, 1);
+        assert.equal(prAgg.mergeRatePercent, 50);
+
+        const grafAgg = aggregateGrafanaRows(
+            [
+                { message_id: 'g1', kind: 'grafana_sent', created_at: from },
+                { message_id: 'g2', kind: 'grafana_firing', created_at: from },
+                { message_id: 'g3', kind: 'grafana_resolved', created_at: from },
+            ],
+            cfg,
+            channelMeta,
+            null,
+            { userId: null, userQuery: null },
+        );
+        assert.deepEqual([grafAgg.grafanaSent, grafAgg.grafanaFiring, grafAgg.grafanaResolved], [1, 1, 1]);
+
+        const jiraAgg = aggregateJiraTickets(
+            [
+                { id: 1, userId: USER_A, userName: 'Alice', channelId: CH_DEVOPS, issueKey: 'P-1', issueType: 'Bug', title: 'B', createdAt: from, closedAt: cutoff },
+                { id: 2, userId: USER_B, userName: 'Bob', channelId: CH_TEXT, issueKey: null, issueType: 'Task', title: 'T', createdAt: from, closedAt: null },
+            ],
+            cfg,
+            new Set([CH_DEVOPS]),
+            from,
+            cutoff,
+        );
+        assert.equal(jiraAgg.jiraCreated, 2);
+        assert.equal(jiraAgg.jiraIssueCreated, 1);
+        assert.equal(jiraAgg.jiraClosed, 1);
+    });
+});

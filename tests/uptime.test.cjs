@@ -678,4 +678,62 @@ test('UptimeMonitor supports consecutive failure thresholds, custom method/heade
     // Second immediate check should NOT spam SSL alert
     await service.executeCheck(prisma.targets[0]);
     assert.equal(sent.length, 3);
+
+    // Expired cert alert path (daysLeft <= 0) after cooldown elapsed
+    prisma.targets[0].sslExpiresAt = new Date(Date.now() - 86_400_000);
+    prisma.targets[0].sslAlertedAt = new Date(Date.now() - 25 * 3600_000);
+    await service.executeCheck(prisma.targets[0]);
+    assert.equal(sent.length, 4);
+    assert.match(sent[3].embeds[0].data.title, /หมดอายุแล้ว/);
+});
+
+test('uptimeHeadersSchema rejects oversized/malformed/CRLF headers and fetchSafeExternalUrl reads limited body and TLS peer cert', async (t) => {
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+    const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
+    const tooManyHeaders = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`X-H-${i}`, '1']));
+    assert.equal(
+        uptimeTargetInputSchema.safeParse({ name: 'A', url: 'https://example.com', intervalMinutes: 5, channelId: CHANNEL_A, headers: tooManyHeaders }).success,
+        false,
+    );
+    assert.equal(
+        uptimeTargetInputSchema.safeParse({ name: 'A', url: 'https://example.com', intervalMinutes: 5, channelId: CHANNEL_A, headers: { 'Bad Header': '1' } }).success,
+        false,
+    );
+    assert.equal(
+        uptimeTargetInputSchema.safeParse({ name: 'A', url: 'https://example.com', intervalMinutes: 5, channelId: CHANNEL_A, headers: { 'X-Test': 'a\nb' } }).success,
+        false,
+    );
+
+    // Pinned HTTPS request with inspectTls + readBodyMaxBytes truncation
+    const validTo = new Date(Date.now() + 10 * 86_400_000).toUTCString();
+    const spy = t.mock.method(https, 'request', (_url, _opts, cb) => {
+        const req = new EventEmitter();
+        req.destroy = () => {};
+        req.end = () => {
+            queueMicrotask(() => {
+                const res = new EventEmitter();
+                res.statusCode = 200;
+                res.socket = { getPeerCertificate: () => ({ valid_to: validTo }) };
+                res.destroy = () => {};
+                cb(res);
+                queueMicrotask(() => {
+                    res.emit('data', Buffer.from('hello '));
+                    res.emit('data', Buffer.from('world-overflow-bytes'));
+                });
+            });
+        };
+        return req;
+    });
+
+    const res = await fetchSafeExternalUrl(
+        'https://example.com/health',
+        { method: 'GET', readBodyMaxBytes: 10, inspectTls: true, timeoutMs: 2000 },
+        { lookupImpl: publicLookup },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.bodyText, 'hello worl');
+    assert.ok(res.sslExpiresAt instanceof Date);
+    spy.mock.restore();
 });

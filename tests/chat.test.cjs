@@ -590,4 +590,37 @@ test('per-guild ChatModerationService & MessageListener enforce custom anti-spam
     msgListener.autoReply(makeMsg('สวัสดีบอท'), saved);
     await new Promise((r) => setImmediate(r));
     assert.equal(replies.length, 1);
+
+    // Exact match auto-reply & corrupt JSON fallback in ChatModerationService
+    await modCtrl.save('g1', {
+        ...saved,
+        autoReplies: [{ id: 'exact-1', trigger: 'ping', matchType: 'exact', response: 'pong {user}', enabled: true }],
+        useDefaultAutoReplies: true,
+    });
+    const updated = await modCtrl.get('g1');
+    msgListener.autoReply(makeMsg('ping'), updated);
+    msgListener.autoReply(makeMsg('สวัสดีบอท'), updated);
+    msgListener.autoReply(makeMsg('Hello bot'), updated);
+    msgListener.autoReply(makeMsg('หิวข้าว'), updated);
+    msgListener.autoReply(makeMsg('ขอกำลังใจ'), updated);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 6);
+
+    store.set('g-bad:CHAT_MODERATION_SETTINGS', '{corrupt-json');
+    assert.equal((await modService.getSettings('g-bad')).antiSpam.limit, 6);
+
+    // Full onMessage pipeline skips bots & DMs, and routes enabled guild messages
+    await msgListener.onMessage({ author: { bot: true }, inGuild: () => true });
+    await msgListener.onMessage({ author: { bot: false }, inGuild: () => false });
+    const fullMsg = {
+        ...makeMsg('ping'),
+        inGuild: () => true,
+        mentions: { has: () => false, everyone: false },
+    };
+    const origIsEnabled = botConfig.isEnabled;
+    botConfig.isEnabled = async (_gid, key) => key === 'AUTO_REPLY_ENABLED';
+    await msgListener.onMessage(fullMsg);
+    botConfig.isEnabled = origIsEnabled;
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 7);
 });
