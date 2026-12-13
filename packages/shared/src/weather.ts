@@ -301,4 +301,12 @@ export interface WeatherPreviewResponse {
     // ส่วนเสริมที่สร้างไม่สำเร็จ (เช่นเรดาร์) แต่ยังส่งรายงานส่วนที่เหลือได้
     warnings: string[];
     fetchedAt: number;
+    // true เมื่อใช้โหมด progressive=1 และเรดาร์กำลังโหลดแยกในคำขอ /preview/radar
+    radarPending?: boolean;
+}
+
+export interface WeatherRadarPreviewResponse {
+    url: string | null;
+    fileName: string | null;
+    warnings: string[];
 }

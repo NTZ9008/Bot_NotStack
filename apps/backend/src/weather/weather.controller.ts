@@ -15,12 +15,14 @@ import {
     type WeatherMeta,
     type WeatherPlace,
     type WeatherPreviewResponse,
+    type WeatherRadarPreviewResponse,
     type WeatherSaveResponse,
     type WeatherSettings,
 } from '@notstack/shared';
 import type { Response } from 'express';
 import { Audit, SkipAudit } from '../common/decorators/audit.decorator';
 import { ApiException, badRequest, notFound } from '../common/exceptions/api.exception';
+import { timeOperation, withServerTiming } from '../common/utils/server-timing';
 import { DiscordService } from '../discord/discord.service';
 import { GuildId } from '../guilds/decorators/guild-id.decorator';
 import { GuildRoute } from '../guilds/decorators/guild-route.decorator';
@@ -29,7 +31,7 @@ import { WeatherPreviewDto } from './dto/weather-preview.dto';
 import { WeatherSettingsDto } from './dto/weather-settings.dto';
 import { WeatherTestDto } from './dto/weather-test.dto';
 import { getRenderedRadar } from './report/radar-map.renderer';
-import { buildWeatherReport } from './report/weather-report.builder';
+import { buildWeatherReport, renderWeatherRadarWithFallback } from './report/weather-report.builder';
 import { WeatherReportTask } from './tasks/weather-report.task';
 import { WeatherService, type StoredWeatherSettings } from './weather.service';
 
@@ -146,10 +148,16 @@ export class WeatherController {
     @UseGuards(RenderRateLimitGuard)
     @Post('preview')
     @HttpCode(HttpStatus.OK)
-    async preview(@GuildId() guildId: string, @Body() body: WeatherPreviewDto, @Res({ passthrough: true }) res: Response): Promise<WeatherPreviewResponse> {
-        try {
-            const weather = await this.owm.fetchWeather(body.options.location);
-            const report = await buildWeatherReport(body, weather);
+    async preview(
+        @GuildId() guildId: string,
+        @Body() body: WeatherPreviewDto,
+        @Query('progressive') progressive: string | undefined,
+        @Res({ passthrough: true }) res: Response,
+    ): Promise<WeatherPreviewResponse> {
+        const skipRadar = progressive === '1' || progressive === 'true';
+        const run = async (): Promise<WeatherPreviewResponse> => {
+            const weather = await timeOperation('provider', () => this.owm.fetchWeather(body.options.location));
+            const report = await buildWeatherReport(body, weather, { skipRadar });
             // รูปกราฟเล็กพอส่งเป็น data URL ได้ แต่ภาพเรดาร์ (GIF หลาย MB) ให้หน้าเว็บโหลดผ่าน URL แยก เบราว์เซอร์จะได้ cache ไว้
             const files = Object.fromEntries(
                 report.files.map((file) => [
@@ -164,9 +172,41 @@ export class WeatherController {
                 files,
                 warnings: report.warnings,
                 fetchedAt: weather.fetchedAt,
+                ...(skipRadar && body.options.radar.enabled ? { radarPending: true } : {}),
             };
+        };
+        try {
+            return await withServerTiming(res, run);
         } catch (err) {
             this.fail(err, 'สร้างตัวอย่างรายงานไม่สำเร็จ');
+        }
+    }
+
+    @SkipAudit()
+    @UseGuards(RenderRateLimitGuard)
+    @Post('preview/radar')
+    @HttpCode(HttpStatus.OK)
+    async previewRadar(
+        @GuildId() guildId: string,
+        @Body() body: WeatherPreviewDto,
+        @Res({ passthrough: true }) res: Response,
+    ): Promise<WeatherRadarPreviewResponse> {
+        const run = async (): Promise<WeatherRadarPreviewResponse> => {
+            res.set('Cache-Control', 'no-store');
+            if (!body.options.radar.enabled) return { url: null, fileName: null, warnings: [] };
+            const weather = await timeOperation('provider', () => this.owm.fetchWeather(body.options.location));
+            const { file, warnings } = await renderWeatherRadarWithFallback(body.options.location, body.options.radar, weather.timezone);
+            if (!file) return { url: null, fileName: null, warnings };
+            return {
+                url: file.key ? `/api/guilds/${guildId}/weather/radar/${file.key}` : `data:${file.contentType};base64,${file.buffer.toString('base64')}`,
+                fileName: file.name,
+                warnings,
+            };
+        };
+        try {
+            return await withServerTiming(res, run);
+        } catch (err) {
+            this.fail(err, 'สร้างแผนที่เรดาร์ไม่สำเร็จ');
         }
     }
 

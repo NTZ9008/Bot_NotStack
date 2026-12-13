@@ -6,8 +6,8 @@ import { createFileRoute } from '@tanstack/react-router';
 import { RotateCcw } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { configQuery, updateConfig } from '@/api/bot';
-import { guildChannelsQuery } from '@/api/guilds';
+import { chatModerationQuery, configQuery, updateConfig } from '@/api/bot';
+import { guildChannelsQuery, guildRolesQuery } from '@/api/guilds';
 import { ChannelSelect } from '@/components/channel-select';
 import { PageHeader } from '@/components/page-header';
 import { SearchInput } from '@/components/search-input';
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { ChatModerationCard } from '@/features/config/chat-moderation-card';
 import { useGuildId } from '@/hooks/use-guild';
 import { errorMessage } from '@/lib/api';
 
@@ -25,7 +26,9 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/config')({
     loader: ({ context, params }) =>
         Promise.all([
             context.queryClient.ensureQueryData(configQuery(params.guildId)).catch(() => undefined),
+            context.queryClient.ensureQueryData(chatModerationQuery(params.guildId)).catch(() => undefined),
             context.queryClient.ensureQueryData(guildChannelsQuery(params.guildId)).catch(() => undefined),
+            context.queryClient.ensureQueryData(guildRolesQuery(params.guildId)).catch(() => undefined),
         ]),
     component: ConfigPage,
 });
@@ -148,19 +151,22 @@ function ConfigPage() {
                     }
                 />
             ) : (
-                filteredGroups.map(({ group, rows }) => (
-                    <Card key={group}>
-                        <CardHeader>
-                            <CardTitle>{trText(group)}</CardTitle>
-                            <CardDescription>{GROUP_DESCRIPTIONS()[group]}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="grid gap-3">
-                            {rows.map((row) => (
-                                <ConfigField key={row.key} row={row} />
-                            ))}
-                        </CardContent>
-                    </Card>
-                ))
+                <>
+                    {filteredGroups.map(({ group, rows }) => (
+                        <Card key={group}>
+                            <CardHeader>
+                                <CardTitle>{trText(group)}</CardTitle>
+                                <CardDescription>{GROUP_DESCRIPTIONS()[group]}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="grid gap-3">
+                                {rows.map((row) => (
+                                    <ConfigField key={row.key} row={row} />
+                                ))}
+                            </CardContent>
+                        </Card>
+                    ))}
+                    <ChatModerationCard />
+                </>
             )}
         </>
     );

@@ -25,6 +25,7 @@ import { Subject } from 'rxjs';
 import { badRequest, conflict } from '../common/exceptions/api.exception';
 import { bangkokDay } from '../common/utils/parse.util';
 import { mapConcurrent } from '../common/utils/map-concurrent';
+import { timeOperation } from '../common/utils/server-timing';
 import { DiscordService } from '../discord/discord.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -158,42 +159,46 @@ export class LevelsService {
             where.userId = query.userId ?? query.q;
             filtered = true;
         } else if (query.q) {
-            const members = await this.discord.requireGuild(guildId).members.fetch({ query: query.q, limit: 100 });
+            const members = await timeOperation('search', () => this.discord.requireGuild(guildId).members.fetch({ query: query.q, limit: 100 }));
             where.userId = { in: [...members.keys()] };
             filtered = true;
             searchLimited = members.size === 100;
         }
-        const [{ settings }, [total, rows]] = await Promise.all([
-            this.settings(guildId),
-            this.prisma.$transaction([
-                this.prisma.level.count({ where }),
-                this.prisma.level.findMany({
-                    where,
-                    orderBy: [{ xp: 'desc' }, { userId: 'asc' }],
-                    skip: (query.page - 1) * query.pageSize,
-                    take: query.pageSize,
-                }),
+        const [{ settings }, [total, rows]] = await timeOperation('db', () =>
+            Promise.all([
+                this.settings(guildId),
+                this.prisma.$transaction([
+                    this.prisma.level.count({ where }),
+                    this.prisma.level.findMany({
+                        where,
+                        orderBy: [{ xp: 'desc' }, { userId: 'asc' }],
+                        skip: (query.page - 1) * query.pageSize,
+                        take: query.pageSize,
+                    }),
+                ]),
             ]),
-        ]);
-        if (this.discord.ready)
-            await this.discord.cacheMembers(
-                guildId,
-                rows.map((row) => row.userId),
-            );
-        // Keep five lookups moving; a slow Discord response must not hold back the next batch.
-        const items: LevelRow[] = await mapConcurrent(rows, 5, async (row, i) => {
-            const cached = this.discord.guild(guildId)?.members.cache.get(row.userId);
-            const [name, rank] = await Promise.all([
-                cached?.displayName ?? (this.discord.ready ? this.discord.displayName(row.userId) : null),
-                filtered
-                    ? this.prisma.level
-                          .count({
-                              where: { guildId, OR: [{ xp: { gt: row.xp } }, { xp: row.xp, userId: { lt: row.userId } }] },
-                          })
-                          .then((count) => count + 1)
-                    : (query.page - 1) * query.pageSize + i + 1,
-            ]);
-            return { userId: row.userId, xp: row.xp, level: levelForXp(row.xp, settings), username: name ?? row.userId, rank };
+        );
+        const items: LevelRow[] = await timeOperation('profiles', async () => {
+            if (this.discord.ready)
+                await this.discord.cacheMembers(
+                    guildId,
+                    rows.map((row) => row.userId),
+                );
+            // Keep five lookups moving; a slow Discord response must not hold back the next batch.
+            return mapConcurrent(rows, 5, async (row, i) => {
+                const cached = this.discord.guild(guildId)?.members.cache.get(row.userId);
+                const [name, rank] = await Promise.all([
+                    cached?.displayName ?? (this.discord.ready ? this.discord.displayName(row.userId) : null),
+                    filtered
+                        ? this.prisma.level
+                              .count({
+                                  where: { guildId, OR: [{ xp: { gt: row.xp } }, { xp: row.xp, userId: { lt: row.userId } }] },
+                              })
+                              .then((count) => count + 1)
+                        : (query.page - 1) * query.pageSize + i + 1,
+                ]);
+                return { userId: row.userId, xp: row.xp, level: levelForXp(row.xp, settings), username: name ?? row.userId, rank };
+            });
         });
         return {
             items,

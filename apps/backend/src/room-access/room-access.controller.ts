@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res } from '@nestjs/common';
 import type { AccessRoom, GrantAccessResponse, RoomAccessItem } from '@notstack/shared';
+import type { Response } from 'express';
 import { Audit } from '../common/decorators/audit.decorator';
+import { withServerTiming } from '../common/utils/server-timing';
 import { GuildId } from '../guilds/decorators/guild-id.decorator';
 import { GuildRoute } from '../guilds/decorators/guild-route.decorator';
 import { AccessRoomDto } from './dto/access-room.dto';
@@ -20,8 +22,8 @@ export class RoomAccessController {
     constructor(private readonly rooms: RoomAccessService) {}
 
     @Get()
-    list(@GuildId() guildId: string): Promise<RoomAccessItem[]> {
-        return this.rooms.list(guildId);
+    list(@GuildId() guildId: string, @Res({ passthrough: true }) res?: Response): Promise<RoomAccessItem[]> {
+        return res ? withServerTiming(res, () => this.rooms.list(guildId)) : this.rooms.list(guildId);
     }
 
     @Audit('room_access.change')

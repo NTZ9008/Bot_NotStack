@@ -3,6 +3,7 @@ import { ALL_ROOMS, type AccessRoom, type GrantAccessResponse, type RoomAccessIt
 import { OverwriteType, PermissionsBitField, type GuildChannel } from 'discord.js';
 import { ApiException, badRequest } from '../common/exceptions/api.exception';
 import { mapConcurrent } from '../common/utils/map-concurrent';
+import { timeOperation } from '../common/utils/server-timing';
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { GrantAccessDto } from './dto/grant-access.dto';
@@ -117,16 +118,20 @@ export class RoomAccessService {
     // ทุกคนที่เห็นห้องพิเศษได้ (ดูจาก permission overwrite ของห้องจริง) + เวลาหมดอายุของสิทธิ์ชั่วคราว
     async list(guildId: string): Promise<RoomAccessItem[]> {
         this.discord.requireReady();
-        const [rooms, activeAccess] = await Promise.all([
-            this.prisma.roomAccessChannel.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
-            this.prisma.roomAccess.findMany({ where: { guildId } }),
-        ]);
+        const [rooms, activeAccess] = await timeOperation('db', () =>
+            Promise.all([
+                this.prisma.roomAccessChannel.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
+                this.prisma.roomAccess.findMany({ where: { guildId } }),
+            ]),
+        );
         const accessByRoomUser = new Map(activeAccess.map((entry) => [`${entry.roomId}:${entry.userId}`, entry]));
-        const channels = await mapConcurrent(rooms, 5, async (room) => {
-            // แคชห้องถูกอัปเดตสดจาก gateway (CHANNEL_UPDATE) อยู่แล้ว — ส่วนที่ระบบนี้แก้เอง change() ดึงใหม่ให้หลังแก้ทุกครั้ง
-            const channel = await this.discord.fetchGuildChannel(guildId, room.channelId);
-            return isGuildChannel(channel) ? channel : null;
-        });
+        const channels = await timeOperation('channels', () =>
+            mapConcurrent(rooms, 5, async (room) => {
+                // แคชห้องถูกอัปเดตสดจาก gateway (CHANNEL_UPDATE) อยู่แล้ว — ส่วนที่ระบบนี้แก้เอง change() ดึงใหม่ให้หลังแก้ทุกครั้ง
+                const channel = await this.discord.fetchGuildChannel(guildId, room.channelId);
+                return isGuildChannel(channel) ? channel : null;
+            }),
+        );
         const entries = channels.flatMap((channel, index) => {
             if (!channel) return [];
             const overwrites = channel.permissionOverwrites.cache.filter((o) => o.type === OverwriteType.Member);
@@ -134,17 +139,19 @@ export class RoomAccessService {
                 .filter(([, overwrite]) => overwrite.allow.has('ViewChannel'))
                 .map(([userId]) => ({ userId, roomId: rooms[index]!.channelId, roomName: channel.name }));
         });
-        await this.discord.cacheMembers(
-            guildId,
-            entries.map((entry) => entry.userId),
-        );
-        const profiles = new Map(
-            await mapConcurrent(
-                [...new Set(entries.map((entry) => entry.userId))],
-                5,
-                async (userId) => [userId, await this.discord.fetchUser(userId)] as const,
-            ),
-        );
+        const profiles = await timeOperation('profiles', async () => {
+            await this.discord.cacheMembers(
+                guildId,
+                entries.map((entry) => entry.userId),
+            );
+            return new Map(
+                await mapConcurrent(
+                    [...new Set(entries.map((entry) => entry.userId))],
+                    5,
+                    async (userId) => [userId, await this.discord.fetchUser(userId)] as const,
+                ),
+            );
+        });
         return entries.map(({ userId, roomId, roomName }) => {
             const user = profiles.get(userId);
             const temp = accessByRoomUser.get(`${roomId}:${userId}`);

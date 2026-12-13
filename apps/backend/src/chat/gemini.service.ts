@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenerativeAI, type GenerationConfig, type GenerativeModel } from '@google/generative-ai';
+import { GoogleGenAI, ThinkingLevel as SdkThinkingLevel, type GenerateContentConfig } from '@google/genai';
 import { createHash } from 'node:crypto';
 import { badRequest } from '../common/exceptions/api.exception';
 import { bangkokDay } from '../common/utils/parse.util';
@@ -30,8 +30,11 @@ const COOLDOWN_TRANSIENT_MS = 45_000; // คิวค้าง / 503 High Demand
 
 type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
 
-type ThinkingGenerationConfig = GenerationConfig & {
-    thinkingConfig?: { thinkingLevel: ThinkingLevel };
+const THINKING_LEVEL_MAP: Record<ThinkingLevel, SdkThinkingLevel> = {
+    minimal: SdkThinkingLevel.MINIMAL,
+    low: SdkThinkingLevel.LOW,
+    medium: SdkThinkingLevel.MEDIUM,
+    high: SdkThinkingLevel.HIGH,
 };
 
 export interface ModelSpec {
@@ -42,9 +45,14 @@ export interface ModelSpec {
     readonly rpd: number;
 }
 
+export interface ModelGenerateResult {
+    readonly text: string;
+    readonly totalTokenCount: number;
+}
+
 interface ModelEntry {
     readonly name: string;
-    readonly model: GenerativeModel;
+    readonly generate: (prompt: string, signal: AbortSignal) => Promise<ModelGenerateResult>;
 }
 
 interface GuildModels {
@@ -154,9 +162,25 @@ export class GeminiService {
     }
 
     private createModels(key: string): GuildModels {
-        const ai = new GoogleGenerativeAI(key);
-        const chatModels = FREE_TIER_MODELS.map(({ name, thinkingLevel }) => ({ name, model: ai.getGenerativeModel({ model: name, systemInstruction: CHAT_PERSONA, generationConfig: { thinkingConfig: { thinkingLevel } } as ThinkingGenerationConfig }) }));
-        const moderationModels = FREE_TIER_MODELS.map(({ name, thinkingLevel }) => ({ name, model: ai.getGenerativeModel({ model: name, systemInstruction: MODERATION_RULES, generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel } } as ThinkingGenerationConfig }) }));
+        const ai = new GoogleGenAI({ apiKey: key });
+        const buildEntry = (name: string, thinkingLevel: ThinkingLevel, systemInstruction: string, temperature?: number): ModelEntry => ({
+            name,
+            generate: async (prompt: string, signal: AbortSignal): Promise<ModelGenerateResult> => {
+                const config: GenerateContentConfig = {
+                    systemInstruction,
+                    thinkingConfig: { thinkingLevel: THINKING_LEVEL_MAP[thinkingLevel] },
+                    abortSignal: signal,
+                    ...(temperature !== undefined ? { temperature } : {}),
+                };
+                const response = await ai.models.generateContent({ model: name, contents: prompt, config });
+                return {
+                    text: response.text ?? '',
+                    totalTokenCount: response.usageMetadata?.totalTokenCount ?? 0,
+                };
+            },
+        });
+        const chatModels = FREE_TIER_MODELS.map(({ name, thinkingLevel }) => buildEntry(name, thinkingLevel, CHAT_PERSONA));
+        const moderationModels = FREE_TIER_MODELS.map(({ name, thinkingLevel }) => buildEntry(name, thinkingLevel, MODERATION_RULES, 0));
         return { keyHash: createHash('sha256').update(key).digest('hex'), chatModels, moderationModels };
     }
 
@@ -186,8 +210,15 @@ export class GeminiService {
     }
 
     async testKey(key: string): Promise<void> {
-        const model = new GoogleGenerativeAI(key).getGenerativeModel({ model: FREE_TIER_MODELS[0]!.name });
-        await model.generateContent('Reply with OK');
+        const ai = new GoogleGenAI({ apiKey: key });
+        await ai.models.generateContent({ model: FREE_TIER_MODELS[0]!.name, contents: 'Reply with OK' });
+    }
+
+    async getEffectiveLimit(guildId: string, scope: 'global' | 'guild'): Promise<number> {
+        if (scope === 'global') return this.dailyLimit;
+        const config = await this.getConfig(guildId);
+        if (config?.aiDailyLimit !== undefined) return config.aiDailyLimit;
+        return this.discord.isHome(guildId) ? this.dailyLimit : 500;
     }
 
     async testConfiguredKey(guildId: string): Promise<void> {
@@ -321,15 +352,15 @@ export class GeminiService {
                 scheduleHedge();
 
                 let usageRecorded = false;
-                entry.model
-                    .generateContent(prompt, { signal: controller.signal })
+                entry
+                    .generate(prompt, controller.signal)
                     .then((result) => {
                         clearTimeout(attemptTimeout);
-                        const totalTokenCount = result.response.usageMetadata?.totalTokenCount ?? 0;
+                        const totalTokenCount = result.totalTokenCount ?? 0;
                         usageRecorded = true;
                         void this.recordUsage(guildId, entry.name, totalTokenCount);
                         if (settled) return;
-                        const text = result.response.text();
+                        const text = result.text;
                         settled = true;
                         cleanup();
                         this.cooldownUntil.get(guildId)?.delete(entry.name);

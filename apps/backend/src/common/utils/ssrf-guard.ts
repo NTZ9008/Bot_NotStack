@@ -4,6 +4,7 @@ import type { LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
+import type { TLSSocket } from 'node:tls';
 
 // ==========================================
 // 🛡️ SSRF GUARD — บล็อก localhost / loopback / link-local / private IP ก่อนยิง fetch ออกภายนอก
@@ -16,6 +17,18 @@ export interface ExternalProbeResult {
     statusCode: number | null;
     latencyMs: number | null;
     error: string | null;
+    sslExpiresAt?: Date | null;
+}
+
+export interface ExternalProbeOptions {
+    timeoutMs?: number;
+    method?: 'GET' | 'HEAD' | 'POST';
+    headers?: Record<string, string>;
+    expectedStatusCode?: number | null;
+    keyword?: string | null;
+    checkSsl?: boolean;
+    fetchImpl?: typeof fetch;
+    lookupImpl?: DnsLookupAll;
 }
 
 export class SsrfBlockedError extends Error {
@@ -223,6 +236,45 @@ export async function assertSafeExternalUrl(rawUrl: string, lookupImpl: DnsLooku
 export interface PinnedExternalResponse {
     ok: boolean;
     status: number;
+    bodyText?: string;
+    sslExpiresAt?: Date | null;
+}
+
+function extractPeerCertExpiry(socket: unknown): Date | null {
+    const tlsSocket = socket as Partial<TLSSocket> | null | undefined;
+    if (!tlsSocket || typeof tlsSocket.getPeerCertificate !== 'function') return null;
+    try {
+        const cert = tlsSocket.getPeerCertificate();
+        if (!cert || !cert.valid_to) return null;
+        const parsed = new Date(cert.valid_to);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    } catch {
+        return null;
+    }
+}
+
+async function readFetchBodyLimited(res: Response, maxBytes: number): Promise<string> {
+    if (!res.body) return '';
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        while (total < maxBytes) {
+            const { done, value } = await reader.read();
+            if (done || !value) break;
+            const remaining = maxBytes - total;
+            if (value.byteLength > remaining) {
+                chunks.push(value.subarray(0, remaining));
+                total += remaining;
+                break;
+            }
+            chunks.push(value);
+            total += value.byteLength;
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+    }
+    return Buffer.concat(chunks).toString('utf8');
 }
 
 /**
@@ -231,12 +283,20 @@ export interface PinnedExternalResponse {
  */
 export async function fetchSafeExternalUrl(
     rawUrl: string,
-    init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; timeoutMs?: number },
+    init: {
+        method?: 'GET' | 'HEAD' | 'POST';
+        headers?: Record<string, string>;
+        body?: string;
+        timeoutMs?: number;
+        readBodyMaxBytes?: number;
+        inspectTls?: boolean;
+    },
     opts?: { fetchImpl?: typeof fetch; lookupImpl?: DnsLookupAll },
 ): Promise<PinnedExternalResponse> {
     const timeoutMs = init.timeoutMs ?? 10_000;
     const lookupImpl = opts?.lookupImpl ?? defaultLookup;
     const safe = await resolveSafeExternalUrl(rawUrl, lookupImpl);
+    const readBodyMaxBytes = init.readBodyMaxBytes ?? 0;
 
     if (opts?.fetchImpl) {
         const res = await opts.fetchImpl(safe.url.toString(), {
@@ -246,8 +306,17 @@ export async function fetchSafeExternalUrl(
             headers: init.headers,
             ...(init.body !== undefined ? { body: init.body } : {}),
         });
-        await res.body?.cancel().catch(() => undefined);
-        return { ok: res.ok, status: res.status };
+        let bodyText: string | undefined;
+        if (readBodyMaxBytes > 0) {
+            bodyText = await readFetchBodyLimited(res, readBodyMaxBytes);
+        } else {
+            await res.body?.cancel().catch(() => undefined);
+        }
+        return {
+            ok: res.ok,
+            status: res.status,
+            ...(bodyText !== undefined ? { bodyText } : {}),
+        };
     }
 
     const firstAddr = safe.addresses[0]!;
@@ -267,6 +336,12 @@ export async function fetchSafeExternalUrl(
     }
 
     return new Promise<PinnedExternalResponse>((resolve, reject) => {
+        let settled = false;
+        const finish = (value: PinnedExternalResponse) => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
         const req = transport.request(
             safe.url,
             {
@@ -277,9 +352,47 @@ export async function fetchSafeExternalUrl(
             },
             (res) => {
                 const status = res.statusCode ?? 0;
-                // Drain response body without buffering to keep sockets clean
-                res.resume();
-                resolve({ ok: status >= 200 && status < 300, status });
+                const sslExpiresAt = init.inspectTls && safe.url.protocol === 'https:' ? extractPeerCertExpiry(res.socket) : undefined;
+                if (readBodyMaxBytes <= 0) {
+                    // Drain response body without buffering to keep sockets clean
+                    res.resume();
+                    finish({
+                        ok: status >= 200 && status < 300,
+                        status,
+                        ...(sslExpiresAt !== undefined ? { sslExpiresAt } : {}),
+                    });
+                    return;
+                }
+
+                const chunks: Buffer[] = [];
+                let total = 0;
+                const completeBody = () => {
+                    finish({
+                        ok: status >= 200 && status < 300,
+                        status,
+                        bodyText: Buffer.concat(chunks).toString('utf8'),
+                        ...(sslExpiresAt !== undefined ? { sslExpiresAt } : {}),
+                    });
+                };
+                res.on('data', (chunk: Buffer | string) => {
+                    if (settled) return;
+                    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    const remaining = readBodyMaxBytes - total;
+                    if (buf.byteLength >= remaining) {
+                        if (remaining > 0) {
+                            chunks.push(buf.subarray(0, remaining));
+                            total += remaining;
+                        }
+                        res.destroy();
+                        completeBody();
+                        return;
+                    }
+                    chunks.push(buf);
+                    total += buf.byteLength;
+                });
+                res.once('end', completeBody);
+                res.once('close', completeBody);
+                res.once('error', () => completeBody());
             },
         );
         req.on('timeout', () => {
@@ -287,38 +400,66 @@ export async function fetchSafeExternalUrl(
             err.name = 'TimeoutError';
             req.destroy(err);
         });
-        req.on('error', reject);
+        req.on('error', (err) => {
+            if (settled) return;
+            settled = true;
+            reject(err);
+        });
         if (bodyBuf !== undefined) req.write(bodyBuf);
         req.end();
     });
 }
 
-export async function probeExternalUrl(
-    rawUrl: string,
-    opts?: { timeoutMs?: number; fetchImpl?: typeof fetch; lookupImpl?: DnsLookupAll },
-): Promise<ExternalProbeResult> {
+const KEYWORD_MAX_BODY_BYTES = 64 * 1024;
+
+export async function probeExternalUrl(rawUrl: string, opts?: ExternalProbeOptions): Promise<ExternalProbeResult> {
     const timeoutMs = opts?.timeoutMs ?? 10_000;
+    const method = opts?.method ?? 'GET';
+    const keyword = opts?.keyword?.trim() || null;
+    const expectedStatusCode = opts?.expectedStatusCode ?? null;
     const startedAt = Date.now();
     try {
         const res = await fetchSafeExternalUrl(
             rawUrl,
             {
-                method: 'GET',
+                method,
                 timeoutMs,
+                readBodyMaxBytes: keyword && method !== 'HEAD' ? KEYWORD_MAX_BODY_BYTES : 0,
+                inspectTls: Boolean(opts?.checkSsl),
                 headers: {
                     'User-Agent': 'NotStack-UptimeMonitor/1.0',
                     Accept: '*/*',
+                    ...(opts?.headers ?? {}),
                 },
             },
             { fetchImpl: opts?.fetchImpl, lookupImpl: opts?.lookupImpl },
         );
         const latencyMs = Math.max(0, Date.now() - startedAt);
-        const up = res.status >= 200 && res.status < 400;
+        const statusOk = expectedStatusCode !== null ? res.status === expectedStatusCode : res.status >= 200 && res.status < 400;
+        if (!statusOk) {
+            return {
+                status: 'DOWN',
+                statusCode: res.status,
+                latencyMs,
+                error: expectedStatusCode !== null ? `HTTP ${res.status} (คาดหวัง ${expectedStatusCode})` : `HTTP ${res.status}`,
+                ...(res.sslExpiresAt !== undefined ? { sslExpiresAt: res.sslExpiresAt } : {}),
+            };
+        }
+        if (keyword && method !== 'HEAD' && !(res.bodyText ?? '').includes(keyword)) {
+            return {
+                status: 'DOWN',
+                statusCode: res.status,
+                latencyMs,
+                error: `ไม่พบข้อความ "${keyword}" ในผลลัพธ์`,
+                ...(res.sslExpiresAt !== undefined ? { sslExpiresAt: res.sslExpiresAt } : {}),
+            };
+        }
         return {
-            status: up ? 'UP' : 'DOWN',
+            status: 'UP',
             statusCode: res.status,
             latencyMs,
-            error: up ? null : `HTTP ${res.status}`,
+            error: null,
+            ...(res.sslExpiresAt !== undefined ? { sslExpiresAt: res.sslExpiresAt } : {}),
         };
     } catch (err) {
         if (err instanceof SsrfBlockedError) {

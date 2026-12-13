@@ -4,6 +4,7 @@ import type {
     WeatherOptions,
     WeatherPlace,
     WeatherPreviewResponse,
+    WeatherRadarPreviewResponse,
     WeatherSaveResponse,
     WeatherSettings,
     WeatherSettingsInput,
@@ -27,8 +28,10 @@ export interface WeatherDraft {
 
 export const weatherApi = {
     save: (guildId: string, input: WeatherSettingsInput) => api<WeatherSaveResponse>(wx(guildId, '/settings'), { body: input }),
-    preview: (guildId: string, input: { content: string; options: WeatherOptions }, signal?: AbortSignal) =>
-        api<WeatherPreviewResponse>(wx(guildId, '/preview'), { body: input, signal }),
+    preview: (guildId: string, input: { content: string; options: WeatherOptions }, signal?: AbortSignal, progressive = false) =>
+        api<WeatherPreviewResponse>(wx(guildId, '/preview'), { body: input, signal, ...(progressive ? { query: { progressive: '1' } } : {}) }),
+    previewRadar: (guildId: string, input: { content: string; options: WeatherOptions }, signal?: AbortSignal) =>
+        api<WeatherRadarPreviewResponse>(wx(guildId, '/preview/radar'), { body: input, signal }),
     test: (guildId: string, input: WeatherDraft) => api<SuccessResponse>(wx(guildId, '/test'), { body: input }),
     searchLocations: (guildId: string, q: string) => api<WeatherPlace[]>(wx(guildId, '/locations'), { query: { q } }),
 };

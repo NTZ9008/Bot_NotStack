@@ -25,8 +25,19 @@ type RadarOptions = WeatherOptions['radar'];
 
 const logger = new Logger('Weather');
 
-const RAINVIEWER_MAPS_URL = 'https://api.rainviewer.com/public/weather-maps.json';
-const TMD_BASE_URL = 'https://weather.tmd.go.th/composite/';
+const RAINVIEWER_ORIGIN = 'https://api.rainviewer.com';
+const RAINVIEWER_TILE_ORIGIN = 'https://tilecache.rainviewer.com';
+const OSM_TILE_ORIGIN = 'https://tile.openstreetmap.org';
+const TMD_ORIGIN = 'https://weather.tmd.go.th';
+const ALLOWED_RADAR_ORIGINS = new Map<string, string>([
+    [RAINVIEWER_ORIGIN, RAINVIEWER_ORIGIN],
+    [RAINVIEWER_TILE_ORIGIN, RAINVIEWER_TILE_ORIGIN],
+    [OSM_TILE_ORIGIN, OSM_TILE_ORIGIN],
+    [TMD_ORIGIN, TMD_ORIGIN],
+]);
+
+const RAINVIEWER_MAPS_URL = `${RAINVIEWER_ORIGIN}/public/weather-maps.json`;
+const TMD_BASE_URL = `${TMD_ORIGIN}/composite/`;
 // กรอบภาพ [[ใต้, ตะวันตก], [เหนือ, ตะวันออก]] — ค่า RADAR_COORDS ในหน้าเว็บของกรมฯ
 const TMD_BOUNDS: [[number, number], [number, number]] = [
     [4, 95],
@@ -126,8 +137,27 @@ function cached<T>(cache: Lru<T>, key: string, maxAgeMs: number, load: () => Pro
     return promise;
 }
 
+const SAFE_RADAR_PATH_RE = /^\/[A-Za-z0-9/_.-]+$/;
+const SAFE_RADAR_SEARCH_RE = /^(\?[A-Za-z0-9_=&.-]*)?$/;
+
+function sanitizeRadarUrl(rawUrl: string): string {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+        throw new Error('URL ของเรดาร์ไม่อยู่ในรายการที่อนุญาต');
+    }
+    const trustedOrigin = ALLOWED_RADAR_ORIGINS.get(parsed.origin);
+    if (!trustedOrigin) {
+        throw new Error(`ไม่อนุญาตให้เชื่อมต่อโฮสต์ ${parsed.hostname}`);
+    }
+    if (!SAFE_RADAR_PATH_RE.test(parsed.pathname) || parsed.pathname.includes('..') || !SAFE_RADAR_SEARCH_RE.test(parsed.search)) {
+        throw new Error('เส้นทาง URL ของเรดาร์ไม่ถูกต้อง');
+    }
+    return `${trustedOrigin}${parsed.pathname}${parsed.search}`;
+}
+
 async function fetchBuffer(url: string): Promise<Buffer> {
-    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const safeUrl = sanitizeRadarUrl(url);
+    const res = await fetch(safeUrl, { headers: { 'User-Agent': USER_AGENT }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
 }
@@ -199,11 +229,15 @@ function basemap(view: View, themeName: keyof typeof THEMES): Promise<Canvas> {
         ctx.fillRect(0, 0, WIDTH, HEIGHT);
         ctx.filter = theme.filter;
 
-        const tiles = coveringTiles(view, TILE, 2 ** view.zoom);
+        const zoom = Math.trunc(view.zoom);
+        if (!Number.isInteger(zoom) || zoom < 0 || zoom > 19) throw new Error('ระดับซูมแผนที่ไม่ถูกต้อง');
+        const tiles = coveringTiles(view, TILE, 2 ** zoom);
         let loaded = 0;
         await Promise.all(
             tiles.map(async (t) => {
-                const image = await loadRemoteImage(`https://tile.openstreetmap.org/${view.zoom}/${t.x}/${t.y}.png`).catch(() => null);
+                const tx = Math.trunc(t.x);
+                const ty = Math.trunc(t.y);
+                const image = await loadRemoteImage(new URL(`/${zoom}/${tx}/${ty}.png`, OSM_TILE_ORIGIN).href).catch(() => null);
                 if (!image) return;
                 ctx.drawImage(image, t.dx, t.dy, TILE, TILE);
                 loaded++;
@@ -243,12 +277,18 @@ const rainViewer: RadarSource = {
     opacity: 0.8,
     async frames() {
         const data = await fetchJson<{ host?: string; radar?: { past?: { time: number; path: string }[] } }>(RAINVIEWER_MAPS_URL, 'RainViewer');
-        return (data?.radar?.past ?? []).map((frame) => ({ time: frame.time, url: `${data.host}${frame.path}` }));
+        const hostOrigin = data?.host ? ALLOWED_RADAR_ORIGINS.get(new URL(data.host).origin) : RAINVIEWER_TILE_ORIGIN;
+        if (!hostOrigin) throw new Error('โฮสต์ของ RainViewer ไม่อยู่ในรายการที่อนุญาต');
+        return (data?.radar?.past ?? [])
+            .filter((frame) => typeof frame.path === 'string' && frame.path.startsWith('/') && !frame.path.includes('..'))
+            .map((frame) => ({ time: frame.time, url: new URL(frame.path, hostOrigin).href }));
     },
     async layer(view, frame) {
         const span = TILE * 2 ** (view.zoom - RADAR_ZOOM);
         const tiles = coveringTiles(view, span, 2 ** RADAR_ZOOM);
-        const images = await Promise.all(tiles.map((t) => loadRadarTile(`${frame.url}/${RADAR_TILE}/${RADAR_ZOOM}/${t.x}/${t.y}/${RADAR_STYLE}.png`).catch(() => null)));
+        const images = await Promise.all(
+            tiles.map((t) => loadRadarTile(`${frame.url}/${RADAR_TILE}/${RADAR_ZOOM}/${Math.trunc(t.x)}/${Math.trunc(t.y)}/${RADAR_STYLE}.png`).catch(() => null)),
+        );
         if (!images.some(Boolean)) throw new Error('โหลดภาพเรดาร์จาก RainViewer ไม่ได้');
         const canvas = createCanvas(WIDTH, HEIGHT);
         const ctx = canvas.getContext('2d');

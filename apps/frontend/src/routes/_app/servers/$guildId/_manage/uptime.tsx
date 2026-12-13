@@ -167,20 +167,46 @@ function UptimePageContent() {
         {
             accessorKey: 'name',
             header: t('uptime.colTarget'),
-            cell: ({ row }) => (
-                <div className="min-w-44">
-                    <div className="font-medium text-foreground">{row.original.name}</div>
-                    <a
-                        href={row.original.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex max-w-xs items-center gap-1 truncate text-xs text-muted-foreground hover:text-primary"
-                    >
-                        <span className="truncate">{row.original.url}</span>
-                        <ExternalLink className="size-3 shrink-0" />
-                    </a>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const item = row.original;
+                const sslDaysLeft = item.sslExpiresAt ? Math.ceil((Date.parse(item.sslExpiresAt) - Date.now()) / 86_400_000) : null;
+                return (
+                    <div className="min-w-44 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                            <span>{item.name}</span>
+                            {item.method !== 'GET' && (
+                                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                                    {item.method}
+                                </Badge>
+                            )}
+                            {item.failureThreshold > 1 && (
+                                <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                                    {t('uptime.retryBadge', { 0: item.failureThreshold })}
+                                </Badge>
+                            )}
+                            {sslDaysLeft !== null && (
+                                <Badge
+                                    variant="outline"
+                                    className={`px-1.5 py-0 text-[10px] ${
+                                        item.sslExpiryWarnDays !== null && sslDaysLeft <= item.sslExpiryWarnDays ? 'border-amber-500/50 text-amber-500' : 'text-muted-foreground'
+                                    }`}
+                                >
+                                    SSL {sslDaysLeft > 0 ? `${sslDaysLeft}d` : 'EXP'}
+                                </Badge>
+                            )}
+                        </div>
+                        <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex max-w-xs items-center gap-1 truncate text-xs text-muted-foreground hover:text-primary"
+                        >
+                            <span className="truncate">{item.url}</span>
+                            <ExternalLink className="size-3 shrink-0" />
+                        </a>
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'intervalMinutes',

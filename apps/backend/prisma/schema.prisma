@@ -648,21 +648,30 @@ model GuildPlugin {
 // 💓 UPTIME MONITOR — ตรวจสอบสถานะเว็บไซต์ / API อัตโนมัติ
 // ==========================================
 model UptimeTarget {
-  id              Int              @id @default(autoincrement())
-  guildId         String           @map("guild_id")
-  name            String
-  url             String
-  intervalMinutes Int              @map("interval_minutes")
-  channelId       String           @map("channel_id")
-  mentionRoleId   String?          @map("mention_role_id")
-  enabled         Boolean          @default(true)
-  lastStatus      String           @default("UNKNOWN") @map("last_status")
-  lastStatusCode  Int?             @map("last_status_code")
-  lastLatencyMs   Int?             @map("last_latency_ms")
-  lastCheckedAt   DateTime?        @map("last_checked_at") @db.Timestamptz(3)
-  nextCheckAt     DateTime         @default(now()) @map("next_check_at") @db.Timestamptz(3)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  Int              @id @default(autoincrement())
+  guildId             String           @map("guild_id")
+  name                String
+  url                 String
+  method              String           @default("GET")
+  headers             Json             @default("{}")
+  expectedStatusCode  Int?             @map("expected_status_code")
+  keyword             String?
+  failureThreshold    Int              @default(1) @map("failure_threshold")
+  consecutiveFailures Int              @default(0) @map("consecutive_failures")
+  sslExpiryWarnDays   Int?             @map("ssl_expiry_warn_days")
+  sslExpiresAt        DateTime?        @map("ssl_expires_at") @db.Timestamptz(3)
+  sslAlertedAt        DateTime?        @map("ssl_alerted_at") @db.Timestamptz(3)
+  intervalMinutes     Int              @map("interval_minutes")
+  channelId           String           @map("channel_id")
+  mentionRoleId       String?          @map("mention_role_id")
+  enabled             Boolean          @default(true)
+  lastStatus          String           @default("UNKNOWN") @map("last_status")
+  lastStatusCode      Int?             @map("last_status_code")
+  lastLatencyMs       Int?             @map("last_latency_ms")
+  lastCheckedAt       DateTime?        @map("last_checked_at") @db.Timestamptz(3)
+  nextCheckAt         DateTime         @default(now()) @map("next_check_at") @db.Timestamptz(3)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   logs UptimeCheckLog[]
 

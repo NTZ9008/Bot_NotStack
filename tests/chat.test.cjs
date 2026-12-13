@@ -91,20 +91,16 @@ test('GeminiService multi-model pool falls back across free-tier models and cool
     service.modelCache.get('other').chatModels = [
         {
             name: 'model-a',
-            model: {
-                generateContent: async () => {
-                    tried.push('model-a');
-                    throw Object.assign(new Error('429 Quota exceeded per day'), { status: 429 });
-                },
+            generate: async () => {
+                tried.push('model-a');
+                throw Object.assign(new Error('429 Quota exceeded per day'), { status: 429 });
             },
         },
         {
             name: 'model-b',
-            model: {
-                generateContent: async () => {
-                    tried.push('model-b');
-                    return { response: { text: () => 'คำตอบจาก model-b' } };
-                },
+            generate: async () => {
+                tried.push('model-b');
+                return { text: 'คำตอบจาก model-b', totalTokenCount: 0 };
             },
         },
     ];
@@ -178,6 +174,39 @@ test('AI chat strips only the bot mention and its reply cannot ping anyone', asy
     const quota = listener({ quota: 'guild' });
     await quota.instance.aiChat(quota.message('<@999> hi'), '999');
     assert.match(quota.calls.replies[0].content ?? quota.calls.replies[0], /โควตา AI ของเซิร์ฟเวอร์นี้วันนี้หมดแล้ว/);
+});
+test('AI chat quota message displays the per-guild configured aiDailyLimit when available', async () => {
+    const { service } = gemini({ perGuild: 1200, daily: 250 });
+    assert.equal(await service.getEffectiveLimit('other', 'guild'), 1200);
+    assert.equal(await service.getEffectiveLimit('home', 'global'), 250);
+
+    const replies = [];
+    const customListener = quiet(
+        new MessageListener(
+            { isHome: () => false, client: { user: { id: '999' } } },
+            {},
+            { appendMessage() {} },
+            { logFilterAction() {}, recordActivity() {} },
+            {},
+            {
+                dailyLimit: 250,
+                guildDailyLimit: 50,
+                reserve: async () => 'guild',
+                getEffectiveLimit: async (_gid, scope) => (scope === 'guild' ? 1200 : 250),
+            },
+        ),
+    );
+    await customListener.aiChat(
+        {
+            content: '<@999> สวัสดี',
+            guildId: 'other',
+            author: { id: '1' },
+            channel: { isSendable: () => true, sendTyping: async () => {} },
+            reply: async (payload) => replies.push(payload),
+        },
+        '999',
+    );
+    assert.match(replies[0].content, /\(1200\/1200\)/);
 });
 test('chat content is written to log files only for the home server', () => {
     const home = listener({ home: true });
@@ -478,4 +507,120 @@ test('AI key crypto supports key rotation fallback and GeminiService validates c
     const badAudit = {};
     assert.equal((await aiCtrl.test('g1', { apiKey: 'bad' }, badAudit)).ok, false);
     assert.equal(badAudit.extra.testSucceeded, false);
+});
+
+test('per-guild ChatModerationService & MessageListener enforce custom anti-spam, timeout, exempt roles, word lists, and custom auto-replies', async () => {
+    const { ChatModerationService } = require('../apps/backend/dist/chat/chat-moderation.service');
+    const { ChatModerationController } = require('../apps/backend/dist/chat/chat-moderation.controller');
+    const store = new Map();
+    const botConfig = {
+        get: async (gid, key) => store.get(`${gid}:${key}`) ?? null,
+        set: async (gid, key, value) => store.set(`${gid}:${key}`, value),
+    };
+    const modService = new ChatModerationService(botConfig);
+    const modCtrl = new ChatModerationController(modService);
+
+    const defaults = await modCtrl.get('g1');
+    assert.equal(defaults.antiSpam.limit, 6);
+    assert.equal(defaults.useDefaultAutoReplies, true);
+
+    const saved = await modCtrl.save('g1', {
+        antiSpam: { limit: 2, windowSeconds: 10, action: 'timeout', timeoutMinutes: 3, exemptRoleIds: ['900000000000000001'] },
+        badWords: { extraHardWords: ['forbiddenword'], extraSuspiciousWords: [], allowedWords: ['ขยะ'], exemptRoleIds: ['900000000000000002'] },
+        autoReplies: [
+            { id: 'r1', trigger: 'ตารางเรียน', matchType: 'contains', response: 'สวัสดี {mention} ({user}) ดูตารางได้ที่ #info', enabled: true },
+        ],
+        useDefaultAutoReplies: false,
+    });
+    assert.equal(saved.antiSpam.limit, 2);
+    assert.equal(saved.antiSpam.action, 'timeout');
+
+    const timeouts = [];
+    const replies = [];
+    const deleted = [];
+    const msgListener = quiet(
+        new MessageListener(
+            { isHome: () => false, client: { user: { id: '999' } } },
+            botConfig,
+            { appendMessage() {} },
+            { logFilterAction() {}, recordActivity() {}, logInvitePosted() {} },
+            { awardMessageXp: async () => {} },
+            { reserve: async () => 'ok', moderate: async () => 'BAD' },
+            modService,
+        ),
+    );
+    const makeMsg = (content, roleIds = []) => ({
+        content,
+        guildId: 'g1',
+        guild: { id: 'g1', name: 'G' },
+        author: { id: 'u1', tag: 'user#1', username: 'alice' },
+        member: {
+            roles: { cache: new Map(roleIds.map((r) => [r, { id: r }])) },
+            timeout: async (ms, reason) => timeouts.push({ ms, reason }),
+        },
+        channel: { id: 'c1', name: 'general', isSendable: () => true, send: async () => {} },
+        delete: async () => deleted.push(content),
+        reply: async (payload) => replies.push(payload),
+    });
+
+    // Exempt role bypasses anti-spam
+    for (let i = 0; i < 4; i++) {
+        assert.equal(await msgListener.checkSpam(makeMsg(`staff-${i}`, ['900000000000000001'])), false);
+    }
+    assert.equal(timeouts.length, 0);
+
+    // Non-exempt user hits custom limit=2 on 3rd message -> deleted + timed out for 3 min
+    assert.equal(await msgListener.checkSpam(makeMsg('m1')), false);
+    assert.equal(await msgListener.checkSpam(makeMsg('m2')), false);
+    assert.equal(await msgListener.checkSpam(makeMsg('m3')), true);
+    assert.equal(timeouts.length, 1);
+    assert.equal(timeouts[0].ms, 3 * 60_000);
+
+    // Allowlisted word passes bad-word filter, custom hard word is deleted immediately
+    assert.equal(await msgListener.filterBadWords(makeMsg('ขยะมาก')), false);
+    assert.equal(await msgListener.filterBadWords(makeMsg('forbiddenword')), true);
+    assert.equal(await msgListener.filterBadWords(makeMsg('forbiddenword', ['900000000000000002'])), false);
+
+    // Custom auto-reply formats {mention}/{user}, and built-in replies are disabled
+    msgListener.autoReply(makeMsg('ขอตารางเรียนหน่อย'), saved);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].content, 'สวัสดี <@u1> (alice) ดูตารางได้ที่ #info');
+
+    msgListener.autoReply(makeMsg('สวัสดีบอท'), saved);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 1);
+
+    // Exact match auto-reply & corrupt JSON fallback in ChatModerationService
+    await modCtrl.save('g1', {
+        ...saved,
+        autoReplies: [{ id: 'exact-1', trigger: 'ping', matchType: 'exact', response: 'pong {user}', enabled: true }],
+        useDefaultAutoReplies: true,
+    });
+    const updated = await modCtrl.get('g1');
+    msgListener.autoReply(makeMsg('ping'), updated);
+    msgListener.autoReply(makeMsg('สวัสดีบอท'), updated);
+    msgListener.autoReply(makeMsg('Hello bot'), updated);
+    msgListener.autoReply(makeMsg('หิวข้าว'), updated);
+    msgListener.autoReply(makeMsg('ขอกำลังใจ'), updated);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 6);
+
+    store.set('g-bad:CHAT_MODERATION_SETTINGS', '{corrupt-json');
+    assert.equal((await modService.getSettings('g-bad')).antiSpam.limit, 6);
+
+    // Full onMessage pipeline skips bots & DMs, and routes enabled guild messages
+    await msgListener.onMessage({ author: { bot: true }, inGuild: () => true });
+    await msgListener.onMessage({ author: { bot: false }, inGuild: () => false });
+    const fullMsg = {
+        ...makeMsg('ping'),
+        inGuild: () => true,
+        mentions: { has: () => false, everyone: false },
+    };
+    const origIsEnabled = botConfig.isEnabled;
+    botConfig.isEnabled = async (_gid, key) => key === 'AUTO_REPLY_ENABLED';
+    await msgListener.onMessage(fullMsg);
+    botConfig.isEnabled = origIsEnabled;
+    await new Promise((r) => setImmediate(r));
+    assert.equal(replies.length, 7);
 });
