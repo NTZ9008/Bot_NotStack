@@ -72,6 +72,19 @@ jobs:
           test -f packages/shared/dist/index.js
           test -f apps/backend/dist/main.js
           test -f apps/frontend/dist/index.html
+          test -f apps/frontend/dist/login.html
+          test -f apps/frontend/dist/privacy.html
+          test -f apps/frontend/dist/terms.html
+
+      - name: Upload compiled workspace dist bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compiled-dist-bundle
+          path: |
+            packages/shared/dist
+            apps/backend/dist
+            apps/frontend/dist
+          retention-days: 1
 
   unit-tests:
     name: Unit Tests & Coverage
@@ -144,6 +157,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
       XP_TEST_DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
+      IGNORE_ENV_FILE: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -156,14 +170,125 @@ jobs:
       - name: Build backend & shared
         run: pnpm turbo run build --filter=@notstack/backend...
 
-      - name: Apply Prisma migrations
-        run: pnpm db:migrate
+      - name: Run migrations, drift check & Postgres integration tests
+        run: node scripts/test-xp-postgres.mjs
 
-      - name: Verify no Prisma schema drift
-        run: pnpm --filter @notstack/backend exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+  system-tests:
+    name: Full-Stack HTTP System Tests
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: xp_test
+          POSTGRES_PASSWORD: xp_test
+          POSTGRES_DB: notstack_xp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U xp_test -d notstack_xp_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
+      XP_TEST_DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
+      IGNORE_ENV_FILE: 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - name: Run Postgres integration tests
-        run: node --test tests/*-database.test.cjs
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Download compiled workspace dist bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compiled-dist-bundle
+          path: .
+
+      - name: Run full-stack HTTP system tests
+        run: pnpm test:system
+
+  e2e-tests:
+    name: Headless Browser E2E Tests
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: xp_test
+          POSTGRES_PASSWORD: xp_test
+          POSTGRES_DB: notstack_xp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U xp_test -d notstack_xp_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
+      XP_TEST_DATABASE_URL: postgresql://xp_test:xp_test@127.0.0.1:5432/notstack_xp_test
+      IGNORE_ENV_FILE: 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Download compiled workspace dist bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compiled-dist-bundle
+          path: .
+
+      - name: Verify Chrome availability & run browser E2E tests
+        run: |
+          google-chrome --version || chromium --version || true
+          pnpm test:e2e
+
+      - name: Upload E2E screenshots & page diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure-diagnostics
+          path: test-results/e2e/
+          if-no-files-found: ignore
+          retention-days: 5
+
+  container-tests:
+    name: Container Build & Runtime Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Build production Docker image & run container runtime tests
+        env:
+          CONTAINER_TEST_IMAGE: notstack-bot:ci-${{ github.run_id }}
+        run: |
+          docker build -t "$CONTAINER_TEST_IMAGE" .
+          node scripts/run-container-tests.mjs
 
   security-audit:
     name: Dependency Security Audit
@@ -193,7 +318,15 @@ jobs:
   check:
     name: check
     if: always()
-    needs: [lint, build, unit-tests, integration-tests, security-audit]
+    needs:
+      - lint
+      - build
+      - unit-tests
+      - integration-tests
+      - system-tests
+      - e2e-tests
+      - container-tests
+      - security-audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -203,6 +336,9 @@ jobs:
       RESULT_BUILD: ${{ needs.build.result }}
       RESULT_UNIT: ${{ needs.unit-tests.result }}
       RESULT_INTEGRATION: ${{ needs.integration-tests.result }}
+      RESULT_SYSTEM: ${{ needs.system-tests.result }}
+      RESULT_E2E: ${{ needs.e2e-tests.result }}
+      RESULT_CONTAINER: ${{ needs.container-tests.result }}
       RESULT_SECURITY: ${{ needs.security-audit.result }}
     steps:
       - name: Summarize CI pipeline results
@@ -216,10 +352,21 @@ jobs:
             echo "| Build Packages | \`$RESULT_BUILD\` |"
             echo "| Unit Tests & Coverage | \`$RESULT_UNIT\` |"
             echo "| DB Migrations & Integration Tests | \`$RESULT_INTEGRATION\` |"
+            echo "| Full-Stack HTTP System Tests | \`$RESULT_SYSTEM\` |"
+            echo "| Headless Browser E2E Tests | \`$RESULT_E2E\` |"
+            echo "| Container Build & Runtime Tests | \`$RESULT_CONTAINER\` |"
             echo "| Dependency Security Audit | \`$RESULT_SECURITY\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          for r in "$RESULT_LINT" "$RESULT_BUILD" "$RESULT_UNIT" "$RESULT_INTEGRATION" "$RESULT_SECURITY"; do
+          for r in \
+            "$RESULT_LINT" \
+            "$RESULT_BUILD" \
+            "$RESULT_UNIT" \
+            "$RESULT_INTEGRATION" \
+            "$RESULT_SYSTEM" \
+            "$RESULT_E2E" \
+            "$RESULT_CONTAINER" \
+            "$RESULT_SECURITY"; do
             if [ "$r" != "success" ]; then
               echo "::error::One or more CI stages did not succeed."
               exit 1

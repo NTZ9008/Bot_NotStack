@@ -13,6 +13,7 @@ export default tseslint.config(
         ignores: [
             '**/node_modules/**',
             '**/dist/**',
+            '**/test-results/**',
             '**/.turbo/**',
             '**/.wrangler/**',
             'apps/backend/src/generated/**',
@@ -44,5 +45,9 @@ export default tseslint.config(
         files: ['**/*.{cjs,mjs}'],
         languageOptions: { globals: globals.node },
         rules: { '@typescript-eslint/no-require-imports': 'off' },
+    },
+    {
+        files: ['tests/e2e/**/*.cjs'],
+        languageOptions: { globals: { ...globals.node, ...globals.browser } },
     },
 );
