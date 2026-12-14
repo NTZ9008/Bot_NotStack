@@ -21,5 +21,28 @@ services:
       timeout: 5s
       retries: 10
 
+  bot:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: notstack-bot:local
+    restart: unless-stopped
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    environment:
+      IGNORE_ENV_FILE: "true"
+      NODE_ENV: ${BOT_NODE_ENV:-production}
+      PORT: "3035"
+      DATABASE_URL: postgresql://test_user:test_password@postgres-test:5432/test_db
+      JWT_SECRET: ${JWT_SECRET:-local-compose-jwt-secret-with-at-least-48-characters}
+      DASHBOARD_URL: ${DASHBOARD_URL:-https://localhost:3035}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMeNow#2026}
+      TOKEN: ${TOKEN:-}
+    ports:
+      - "127.0.0.1:3035:3035"
+
 volumes:
   postgres-test-data:

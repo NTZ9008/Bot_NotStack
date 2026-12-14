@@ -1,0 +1,29 @@
+# Secrets & local environment files (never bake into image layers)
+.env
+.env.*
+
+# Version control & CI metadata
+.git
+.github
+.claude
+
+# Dependencies & build caches (installed/compiled cleanly inside multi-stage build)
+node_modules
+**/node_modules
+dist
+**/dist
+apps/backend/src/generated
+.turbo
+.wrangler
+*.tsbuildinfo
+
+# Test outputs, coverage & local runtime state
+coverage
+test-results
+tests
+docs
+logs
+*.sqlite
+levels*.json
+monitoring/metrics-token
+.DS_Store
