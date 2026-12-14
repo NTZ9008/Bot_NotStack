@@ -393,8 +393,12 @@ Turborepo starts three processes together:
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm lint`             | ESLint: catches bugs the type checker misses, such as unused variables and React hooks rules                                                                                                                                                                                            |
 | `pnpm format`           | Prettier, using `.prettierrc.json`                                                                                                                                                                                                                                                      |
-| `pnpm test`             | Builds the backend, then runs the unit tests. `pnpm test:unit` skips the build.                                                                                                                                                                                                         |
-| `pnpm test:integration` | XP and PR statistics integration tests against a temporary PostgreSQL cluster on loopback. It runs every migration and tests concurrency, caps, CRUD, rollback and API permissions, then removes the cluster. It needs `initdb`, `pg_ctl` and `createdb` on `PATH` and never touches your `DATABASE_URL`. |
+| `pnpm test`             | Builds the backend, then runs the unit tests. `pnpm test:unit` skips the build; `pnpm test:coverage` writes `coverage/lcov.info`.                                                                                                                                                     |
+| `pnpm test:integration` | Database and multi-service integration tests (`tests/*-database.test.cjs`) against a temporary PostgreSQL cluster on loopback. Runs every migration, verifies zero Prisma schema drift, and tests concurrency, caps, CRUD, rollback, RBAC, audit retention and cascades.               |
+| `pnpm test:system`      | Full-stack HTTP system tests (`tests/system/*.system.test.cjs`) against a live spawned NestJS server + built SPA + PostgreSQL: Helmet/CSP, static caching/compression, Prometheus `/api/metrics`, CORS/CSRF, auth cookie rotation, RBAC, plugins, HMAC webhooks, SSE and `SIGTERM`.   |
+| `pnpm test:e2e`         | Headless Chromium E2E tests (`tests/e2e/*.e2e.test.cjs`) via `puppeteer-core` across the frontend edge gateway, live NestJS API and PostgreSQL: public/SEO routes, auth guards, login/reload persistence, user creation, dynamic plugin sidebar reveal and logout.                    |
+| `pnpm test:container`   | Production container tests (`tests/container/*.container.test.cjs`): audits `Dockerfile`/`.dockerignore`/Compose files, builds the multi-stage `node:24-alpine` image, checks non-root UID & Linux native addons (`sharp`, `@napi-rs/canvas`), Docker `HEALTHCHECK` and `SIGTERM`. |
+| `pnpm test:all`         | Builds all packages and runs `test:unit`, `test:integration`, `test:system`, `test:e2e` and `test:container` end-to-end.                                                                                                                                                              |
 
 The unit tests cover:
 
@@ -411,8 +415,7 @@ The unit tests cover:
 - `/xp history`
 - dashboard helpers
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs typecheck, lint, build and unit tests on every pull request.
-It then runs migrations against a PostgreSQL service, checks that the schema matches the migrations and runs the database tests.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint & typecheck, full monorepo build, unit tests with LCOV coverage, PostgreSQL migrations + schema drift + integration tests, full-stack HTTP system tests, headless browser E2E tests, production Docker image build + live multi-container runtime tests, and dependency security audits on every pull request.
 No test logs the bot in or sends anything to Discord.
 
 ---
