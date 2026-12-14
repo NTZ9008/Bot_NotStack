@@ -52,6 +52,8 @@ export type UpdateConfigInput = z.infer<typeof updateConfigSchema>;
 
 // key ที่ PR Bot ใช้ (เก็บในตาราง config เดียวกัน แต่ตั้งค่าที่หน้า PR Bot)
 export const PR_CONFIG_KEYS = {
+    enabled: 'PR_BOT_ENABLED',
+    events: 'PR_BOT_EVENTS',
     defaultChannel: 'PR_CHANNEL_ID',
     orgChannelMap: 'PR_ORG_CHANNEL_MAP',
     repoMentionMap: 'PR_REPO_MENTION_MAP',

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DEFAULT_PR_BOT_EVENTS, type PrBotEventSettings } from '@notstack/shared';
 import type { Guild } from 'discord.js';
 import type { Env } from '../config/env.validation';
 import { DiscordService } from '../discord/discord.service';
@@ -68,22 +69,29 @@ export class PrBotService {
     // Issue comments, Check runs, Statuses — event อื่น (เช่น ping) ไม่ทำอะไร
     async handle(guildId: string, event: string, payload: unknown, deliveryKey?: string): Promise<void> {
         if (this.plugins && !(await this.plugins.isInstalled(guildId, 'github-pr'))) return;
+        if (typeof this.settings.isEnabled === 'function' && !(await this.settings.isEnabled(guildId))) return;
         if (deliveryKey && !this.discord.ready) throw new Error('Discord unavailable; retry webhook');
+        const events = typeof this.settings.getEvents === 'function' ? await this.settings.getEvents(guildId) : DEFAULT_PR_BOT_EVENTS;
         switch (event) {
             case 'pull_request':
-                return this.handlePullRequest(guildId, payload as PullRequestEvent, deliveryKey);
+                return this.handlePullRequest(guildId, payload as PullRequestEvent, events, deliveryKey);
             case 'pull_request_review':
-                return this.handleReview(guildId, payload as PullRequestReviewEvent);
+                if (!events.reviews) return;
+                return this.handleReview(guildId, payload as PullRequestReviewEvent, events);
             case 'issue_comment':
+                if (!events.comments) return;
                 return this.handleIssueComment(guildId, payload as IssueCommentEvent);
             case 'pull_request_review_comment':
+                if (!events.comments) return;
                 return this.handleReviewComment(guildId, payload as PullRequestReviewCommentEvent);
             case 'check_run': {
+                if (!events.checks) return;
                 const { check_run: run, repository } = payload as CheckRunEvent;
                 if (run) return this.handleCommitResult(guildId, repository, run.head_sha, (activity) => applyCheckRun(activity, run));
                 return;
             }
             case 'status': {
+                if (!events.checks) return;
                 const status = payload as StatusEvent;
                 return this.handleCommitResult(guildId, status.repository, status.sha, (activity) => applyStatus(activity, status));
             }
@@ -110,12 +118,25 @@ export class PrBotService {
         return `@${mention}`;
     }
 
-    private async handlePullRequest(guildId: string, { action, pull_request: pr, repository: repo }: PullRequestEvent, deliveryKey?: string): Promise<void> {
+    private static isPullRequestTriggerEnabled(action: string, pr: NonNullable<PullRequestEvent['pull_request']>, events: PrBotEventSettings): boolean {
+        if (action === 'opened') return pr.draft ? events.draft : events.opened;
+        if (action === 'reopened') return events.reopened;
+        if (action === 'ready_for_review') return events.readyForReview;
+        return false;
+    }
+
+    private async handlePullRequest(
+        guildId: string,
+        { action, pull_request: pr, repository: repo }: PullRequestEvent,
+        events: PrBotEventSettings,
+        deliveryKey?: string,
+    ): Promise<void> {
         if (!pr || !repo) return;
         if (!this.discord.ready) return void this.logger.error('Discord client ยังไม่พร้อม');
         const key = { guildId_repoFullName_prNumber: { guildId, repoFullName: repo.full_name, prNumber: pr.number } };
 
         if (action && ['opened', 'reopened', 'ready_for_review'].includes(action)) {
+            if (!PrBotService.isPullRequestTriggerEnabled(action, pr, events)) return;
             const channelId = await this.resolveChannelId(guildId, repo);
             if (!channelId) return void this.logger.error(`ยังไม่ได้ตั้งค่า channel สำหรับ PR นี้ในหน้า Dashboard (${guildId})`);
             const channel = await this.discord.fetchGuildChannel(guildId, channelId);
@@ -154,6 +175,9 @@ export class PrBotService {
             return;
         }
 
+        if (action === 'closed' && !(pr.merged ? events.merged : events.closed)) return;
+        if ((action === 'review_requested' || action === 'review_request_removed') && !events.reviews) return;
+
         // action อื่น (closed, synchronize, review_requested, edited, converted_to_draft ฯลฯ) → แก้ข้อความเดิม
         const updated = await this.mutate(guildId, repo.full_name, pr.number, (activity) => applyPullRequest(activity, pr, repo, action));
         if (!updated) return; // ไม่เคยเห็น "opened" มาก่อน (เช่น bot เพิ่งเปิดใช้งาน) → ข้าม
@@ -191,9 +215,11 @@ export class PrBotService {
         }
     }
 
-    private async handleReview(guildId: string, { action, review, pull_request: pr, repository: repo }: PullRequestReviewEvent): Promise<void> {
+    private async handleReview(guildId: string, { action, review, pull_request: pr, repository: repo }: PullRequestReviewEvent, events: PrBotEventSettings): Promise<void> {
         if (!review || !pr || !repo) return;
-        await this.update(guildId, repo.full_name, pr.number, (activity) => applyReview(activity, review, pr, repo, action));
+        await this.update(guildId, repo.full_name, pr.number, (activity) =>
+            applyReview(activity, review, pr, repo, action, { includeComment: events.comments }),
+        );
     }
 
     private async handleIssueComment(guildId: string, { action, issue, comment, repository: repo }: IssueCommentEvent): Promise<void> {

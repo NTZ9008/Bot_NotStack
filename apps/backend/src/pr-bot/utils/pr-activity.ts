@@ -119,6 +119,7 @@ export function applyReview(
     pr: GithubPullRequest | undefined,
     repo: GithubRepository,
     action?: string,
+    options?: { includeComment?: boolean },
 ): PrActivity {
     let next = touchPullRequest(activity, pr, repo);
     const login = review.user?.login;
@@ -133,8 +134,8 @@ export function applyReview(
     // คนที่ส่ง review แล้วไม่ต้องแสดงว่า "รอ review" อีก (ถ้าถูกขอซ้ำ event pull_request ถัดไปจะเพิ่มกลับมาเอง)
     next = { ...next, requested: next.requested.filter((name) => name !== login) };
 
-    // review ที่มีข้อความ แสดงในหน้า PR เหมือน comment หนึ่งอัน
-    if (review.body?.trim() && state !== 'dismissed') {
+    // review ที่มีข้อความ แสดงในหน้า PR เหมือน comment หนึ่งอัน (ข้ามเมื่อปิดสวิตช์ comments)
+    if (options?.includeComment !== false && review.body?.trim() && state !== 'dismissed') {
         next = applyComment(
             next,
             `review:${review.id}`,

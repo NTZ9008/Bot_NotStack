@@ -1,9 +1,52 @@
 import { z } from 'zod';
 
 // ==========================================
-// 🔀 PR BOT — แจ้งเตือน GitHub Pull Request (ตั้งค่าห้อง/mention จากหน้า PR Bot)
+// 🔀 PR BOT — แจ้งเตือน GitHub Pull Request (ตั้งค่าห้อง/mention/สวิตช์เหตุการณ์ จากหน้า PR Bot)
 // ==========================================
+export const PR_BOT_EVENT_KEYS = [
+    'opened',
+    'draft',
+    'readyForReview',
+    'reopened',
+    'reviews',
+    'checks',
+    'comments',
+    'merged',
+    'closed',
+] as const;
+
+export type PrBotEventKey = (typeof PR_BOT_EVENT_KEYS)[number];
+export type PrBotEventSettings = Record<PrBotEventKey, boolean>;
+
+export const DEFAULT_PR_BOT_EVENTS: PrBotEventSettings = {
+    opened: true,
+    draft: true,
+    readyForReview: true,
+    reopened: true,
+    reviews: true,
+    checks: true,
+    comments: true,
+    merged: true,
+    closed: true,
+};
+
+export const prBotEventsSchema = z.object({
+    opened: z.boolean(),
+    draft: z.boolean(),
+    readyForReview: z.boolean(),
+    reopened: z.boolean(),
+    reviews: z.boolean(),
+    checks: z.boolean(),
+    comments: z.boolean(),
+    merged: z.boolean(),
+    closed: z.boolean(),
+});
+
 export interface PrBotSettings {
+    // เปิด/ปิดระบบแจ้งเตือน PR ทั้งหมดของเซิร์ฟเวอร์
+    enabled: boolean;
+    // เปิด/ปิดเหตุการณ์ที่รับแจ้งเตือนและอัปเดตข้อความแต่ละประเภท
+    events: PrBotEventSettings;
     // ห้อง default สำหรับ org/repo ที่ไม่ได้ระบุไว้
     defaultChannelId: string;
     // GitHub organization → Channel ID
@@ -31,8 +74,10 @@ const stringMap = z
         ),
     );
 
-// บันทึกทีละส่วนได้ (หน้าเว็บมีปุ่มบันทึกแยกของแต่ละหัวข้อ)
+// บันทึกทีละส่วนได้ (สวิตช์หลักบันทึกทันที ส่วนฟอร์มรายละเอียดบันทึกผ่าน SaveBar)
 export const updatePrBotSchema = z.object({
+    enabled: z.boolean().optional(),
+    events: prBotEventsSchema.partial().optional(),
     defaultChannelId: z.string().trim().optional(),
     orgChannels: stringMap.optional(),
     repoMentions: stringMap.optional(),

@@ -1,6 +1,13 @@
-import { tr } from '../../../../../lib/i18n';
+import { tr, type MessageKey } from '../../../../../lib/i18n';
 import { Spinner } from '@/components/ui/spinner';
-import type { PrBotSettings, UpdatePrBotInput } from '@notstack/shared';
+import {
+    DEFAULT_PR_BOT_EVENTS,
+    PR_BOT_EVENT_KEYS,
+    type PrBotEventKey,
+    type PrBotEventSettings,
+    type PrBotSettings,
+    type UpdatePrBotInput,
+} from '@notstack/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Copy, Eye, EyeOff, Plus, RefreshCw, X } from '@/components/icons';
@@ -11,14 +18,17 @@ import { guildChannelsQuery } from '@/api/guilds';
 import { ChannelSelect } from '@/components/channel-select';
 import { useConfirm } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
-import { SaveBar } from '@/components/page-controls';
+import { FeatureSwitch, SaveBar } from '@/components/page-controls';
 import { PageHeader } from '@/components/page-header';
 import { PluginRouteGuard } from '@/components/plugin-gate';
 import { PrBotBodySkeleton } from '@/components/skeleton/guild-pages';
 import { ErrorState } from '@/components/states';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { API_BASE, errorMessage } from '@/lib/api';
 import { PrBotStatsCard } from '@/features/pr-bot/stats-card';
 import { useGuild, useGuildId } from '@/hooks/use-guild';
@@ -114,12 +124,121 @@ function MapEditor({
     );
 }
 
+interface EventSwitchItem {
+    key: PrBotEventKey;
+    labelKey: MessageKey;
+    descKey: MessageKey;
+}
+
+const EVENT_GROUPS: readonly { titleKey: MessageKey; items: readonly EventSwitchItem[] }[] = [
+    {
+        titleKey: 'prBot.eventsGroupAlerts',
+        items: [
+            { key: 'opened', labelKey: 'prBot.eventOpenedLabel', descKey: 'prBot.eventOpenedDesc' },
+            { key: 'draft', labelKey: 'prBot.eventDraftLabel', descKey: 'prBot.eventDraftDesc' },
+            { key: 'readyForReview', labelKey: 'prBot.eventReadyForReviewLabel', descKey: 'prBot.eventReadyForReviewDesc' },
+            { key: 'reopened', labelKey: 'prBot.eventReopenedLabel', descKey: 'prBot.eventReopenedDesc' },
+        ],
+    },
+    {
+        titleKey: 'prBot.eventsGroupUpdates',
+        items: [
+            { key: 'reviews', labelKey: 'prBot.eventReviewsLabel', descKey: 'prBot.eventReviewsDesc' },
+            { key: 'checks', labelKey: 'prBot.eventChecksLabel', descKey: 'prBot.eventChecksDesc' },
+            { key: 'comments', labelKey: 'prBot.eventCommentsLabel', descKey: 'prBot.eventCommentsDesc' },
+            { key: 'merged', labelKey: 'prBot.eventMergedLabel', descKey: 'prBot.eventMergedDesc' },
+            { key: 'closed', labelKey: 'prBot.eventClosedLabel', descKey: 'prBot.eventClosedDesc' },
+        ],
+    },
+];
+
+function PrBotEventsCard({
+    events,
+    onToggle,
+    onSetAll,
+}: {
+    events: PrBotEventSettings;
+    onToggle: (key: PrBotEventKey, checked: boolean) => void;
+    onSetAll: (checked: boolean) => void;
+}) {
+    const enabledCount = PR_BOT_EVENT_KEYS.filter((key) => events[key]).length;
+    const allEnabled = enabledCount === PR_BOT_EVENT_KEYS.length;
+    const allDisabled = enabledCount === 0;
+
+    return (
+        <Card>
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                    <CardTitle>{tr('prBot.eventsTitle')}</CardTitle>
+                    <CardDescription>{tr('prBot.eventsDescription')}</CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={enabledCount > 0 ? 'secondary' : 'outline'}>
+                        {tr('prBot.eventsEnabledCount', { 0: enabledCount, 1: PR_BOT_EVENT_KEYS.length })}
+                    </Badge>
+                    <Button type="button" variant="outline" size="sm" disabled={allEnabled} onClick={() => onSetAll(true)}>
+                        {tr('prBot.enableAllEvents')}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" disabled={allDisabled} onClick={() => onSetAll(false)}>
+                        {tr('prBot.disableAllEvents')}
+                    </Button>
+                </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+                {EVENT_GROUPS.map((group) => (
+                    <section key={group.titleKey} className="space-y-2.5">
+                        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{tr(group.titleKey)}</h3>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                            {group.items.map((item) => {
+                                const checked = events[item.key];
+                                const id = `pr-event-${item.key}`;
+                                const hintId = `${id}-hint`;
+                                return (
+                                    <div
+                                        key={item.key}
+                                        className="flex items-start justify-between gap-4 rounded-xl border border-border/75 bg-background/40 p-3.5 transition-colors hover:border-border"
+                                    >
+                                        <div className="min-w-0 space-y-0.5">
+                                            <Label htmlFor={id} className="cursor-pointer font-medium">
+                                                {tr(item.labelKey)}
+                                            </Label>
+                                            <p id={hintId} className="text-xs leading-relaxed text-muted-foreground">
+                                                {tr(item.descKey)}
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-2.5 pt-0.5">
+                                            <Badge variant={checked ? 'success' : 'secondary'}>{checked ? tr('common.on') : tr('common.off')}</Badge>
+                                            <Switch
+                                                id={id}
+                                                aria-describedby={hintId}
+                                                checked={checked}
+                                                onCheckedChange={(value) => onToggle(item.key, value)}
+                                            />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                ))}
+            </CardContent>
+        </Card>
+    );
+}
+
+const normalizeEvents = (events?: Partial<PrBotEventSettings>): PrBotEventSettings => ({
+    ...DEFAULT_PR_BOT_EVENTS,
+    ...events,
+});
+
 const toDraft = (settings: PrBotSettings) => ({
+    events: normalizeEvents(settings.events),
     defaultChannel: settings.defaultChannelId,
     orgRows: toRows(settings.orgChannels),
     mentionRows: toRows(settings.repoMentions),
 });
 const toInput = (draft: ReturnType<typeof toDraft>): UpdatePrBotInput => ({
+    events: draft.events,
     defaultChannelId: draft.defaultChannel.trim(),
     orgChannels: toMap(draft.orgRows),
     repoMentions: toMap(draft.mentionRows),
@@ -134,9 +253,17 @@ function PrBotForm({ settings }: { settings: PrBotSettings }) {
     useUnsavedChangesGuard(dirty, { title: tr('common.discardChanges'), destructive: true });
     const setOrgRows = (update: (rows: Row[]) => Row[]) => setDraft((d) => ({ ...d, orgRows: update(d.orgRows) }));
     const setMentionRows = (update: (rows: Row[]) => Row[]) => setDraft((d) => ({ ...d, mentionRows: update(d.mentionRows) }));
+    const toggleEvent = (key: PrBotEventKey, checked: boolean) => setDraft((d) => ({ ...d, events: { ...d.events, [key]: checked } }));
+    const setAllEvents = (checked: boolean) =>
+        setDraft((d) => ({
+            ...d,
+            events: Object.fromEntries(PR_BOT_EVENT_KEYS.map((key) => [key, checked])) as PrBotEventSettings,
+        }));
 
     return (
         <>
+            <PrBotEventsCard events={draft.events} onToggle={toggleEvent} onSetAll={setAllEvents} />
+
             <Card>
                 <CardHeader>
                     <CardTitle>{tr('common.defaultChannel')}</CardTitle>
@@ -292,10 +419,34 @@ function PrBotPage() {
 
 function PrBotPageContent() {
     const guildId = useGuildId();
+    const queryClient = useQueryClient();
     const { data, isLoading, error } = useQuery(prBotQuery(guildId));
+    const toggleMaster = useMutation({
+        mutationFn: (enabled: boolean) => updatePrBot(guildId, { enabled }),
+        onSuccess: (updated) => {
+            queryClient.setQueryData(prBotQuery(guildId).queryKey, updated);
+            toast.success(updated.enabled ? tr('prBot.alertsEnabledToast') : tr('prBot.alertsDisabledToast'));
+        },
+        onError: (err) => toast.error(tr('common.failedToChangeStatus'), { description: errorMessage(err) }),
+    });
+
     return (
         <>
-            <PageHeader help="prBot" title={tr('common.githubPrAlerts')} description={tr('prBot.setThePullRequestAlertChannel')} />
+            <PageHeader
+                help="prBot"
+                title={tr('common.githubPrAlerts')}
+                description={tr('prBot.setThePullRequestAlertChannel')}
+                actions={
+                    data && (
+                        <FeatureSwitch
+                            checked={data.enabled}
+                            disabled={toggleMaster.isPending}
+                            onCheckedChange={(enabled) => toggleMaster.mutate(enabled)}
+                            title={tr('prBot.masterSwitchTitle')}
+                        />
+                    )
+                }
+            />
             {isLoading ? (
                 <PrBotBodySkeleton />
             ) : error ? (
@@ -303,9 +454,14 @@ function PrBotPageContent() {
             ) : (
                 data && (
                     <>
+                        {!data.enabled && (
+                            <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                                {tr('prBot.systemPausedBanner')}
+                            </p>
+                        )}
                         <PrBotStatsCard guildId={guildId} />
                         <WebhookCard settings={data} />
-                        <PrBotForm settings={data} />
+                        <PrBotForm key={guildId} settings={data} />
                     </>
                 )
             )}
