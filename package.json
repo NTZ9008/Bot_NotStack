@@ -24,7 +24,9 @@
     "test:coverage": "node scripts/test-coverage.mjs",
     "test:integration": "turbo run build --filter=@notstack/backend... && node scripts/test-xp-postgres.mjs",
     "test:system": "node scripts/run-system-tests.mjs",
-    "test:e2e": "node scripts/run-e2e-tests.mjs"
+    "test:e2e": "node scripts/run-e2e-tests.mjs",
+    "test:container": "node scripts/run-container-tests.mjs",
+    "test:all": "pnpm build && pnpm test:unit && pnpm test:integration && pnpm test:system && pnpm test:e2e && pnpm test:container"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
