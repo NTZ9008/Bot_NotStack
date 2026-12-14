@@ -1,8 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PrBotStatsService } = require('../apps/backend/dist/pr-bot/pr-bot-stats.service');
+const { PrBotSettingsService } = require('../apps/backend/dist/pr-bot/pr-bot-settings.service');
 const { PrBotService } = require('../apps/backend/dist/pr-bot/pr-bot.service');
-const { prBotStatsQuerySchema } = require('../packages/shared/dist');
+const { DEFAULT_PR_BOT_EVENTS, PR_CONFIG_KEYS, prBotStatsQuerySchema, updatePrBotSchema } = require('../packages/shared/dist');
 
 test('PR statistics only accept the supported bounded ranges', () => {
     assert.equal(prBotStatsQuerySchema.parse({}).days, 7);
@@ -128,7 +129,7 @@ function fakePrisma(initial = []) {
     return prisma;
 }
 
-function botFixture({ failSend = false, failEdit = false, channelAvailable = true, rows } = {}) {
+function botFixture({ failSend = false, failEdit = false, channelAvailable = true, rows, enabled = true, events } = {}) {
     const records = [];
     const live = [];
     const sent = [];
@@ -151,8 +152,14 @@ function botFixture({ failSend = false, failEdit = false, channelAvailable = tru
         },
     };
     const prisma = fakePrisma(rows);
+    const resolvedEvents = { ...DEFAULT_PR_BOT_EVENTS, ...events };
     const bot = new PrBotService(
-        { getChannelIdForOrg: async () => 'channel', getMentionForRepo: async () => '' },
+        {
+            isEnabled: async () => enabled,
+            getEvents: async () => resolvedEvents,
+            getChannelIdForOrg: async () => 'channel',
+            getMentionForRepo: async () => '',
+        },
         { ready: true, fetchGuildChannel: async () => (channelAvailable ? channel : null) },
         prisma,
         { get: () => '' },
@@ -563,4 +570,130 @@ test('githubMarkdownToDiscord strips nested tags and comments that reassemble af
     const { githubMarkdownToDiscord } = require('../apps/backend/dist/pr-bot/utils/github-markdown');
     const out = githubMarkdownToDiscord('a <scr<i>ipt>x <!<!-- -->-- hidden --> b', 2000);
     assert.ok(!/<script|<!--/i.test(out), out);
+});
+
+test('updatePrBotSchema validates master switch and partial event switches', () => {
+    assert.deepEqual(updatePrBotSchema.parse({ enabled: false }), { enabled: false });
+    assert.deepEqual(updatePrBotSchema.parse({ events: { draft: false, checks: false } }), { events: { draft: false, checks: false } });
+    assert.equal(updatePrBotSchema.safeParse({ enabled: 'yes' }).success, false);
+    assert.equal(updatePrBotSchema.safeParse({ events: { draft: 'no' } }).success, false);
+});
+
+test('PrBotSettingsService reads switch defaults, persists toggles, merges partial events, and handles malformed JSON', async () => {
+    const store = new Map();
+    const config = {
+        get: async (guildId, key) => store.get(`${guildId}:${key}`) ?? null,
+        set: async (guildId, key, value) => void store.set(`${guildId}:${key}`, value),
+        remove: async (guildId, key) => void store.delete(`${guildId}:${key}`),
+    };
+    const prisma = {
+        config: {
+            findUnique: async ({ where: { guildId_key } }) => {
+                const value = store.get(`${guildId_key.guildId}:${guildId_key.key}`);
+                return value === undefined ? null : { value };
+            },
+        },
+    };
+    const service = new PrBotSettingsService(config, prisma, { ready: false, homeGuildId: 'home' });
+    service.logger = { error: () => {} };
+
+    const initial = await service.read('guild-1');
+    assert.equal(initial.enabled, true);
+    assert.deepEqual(initial.events, DEFAULT_PR_BOT_EVENTS);
+
+    const paused = await service.update('guild-1', { enabled: false });
+    assert.equal(paused.enabled, false);
+    assert.deepEqual(paused.events, DEFAULT_PR_BOT_EVENTS);
+
+    const partial1 = await service.update('guild-1', { events: { draft: false, comments: false } });
+    assert.equal(partial1.enabled, false);
+    assert.equal(partial1.events.draft, false);
+    assert.equal(partial1.events.comments, false);
+    assert.equal(partial1.events.reviews, true);
+
+    const partial2 = await service.update('guild-1', { events: { checks: false } });
+    assert.equal(partial2.events.draft, false);
+    assert.equal(partial2.events.comments, false);
+    assert.equal(partial2.events.checks, false);
+    assert.equal(partial2.events.opened, true);
+
+    store.set(`guild-1:${PR_CONFIG_KEYS.events}`, '{bad json');
+    assert.deepEqual(await service.getEvents('guild-1'), DEFAULT_PR_BOT_EVENTS);
+});
+
+test('master switch pauses all GitHub PR alerts and updates when disabled', async () => {
+    const { bot, sent, edits, records } = botFixture({ enabled: false });
+    await bot.handle('guild', 'pull_request', { ...payload, action: 'opened' });
+    await bot.handle('guild', 'pull_request_review', review('alice', 'approved', '2026-10-16T01:00:00Z'));
+    await bot.handle('guild', 'check_run', checkRun('build', 'completed', 'success', '2026-10-16T01:00:00Z', '2026-10-16T01:05:00Z'));
+    await bot.handle('guild', 'issue_comment', {
+        action: 'created',
+        repository,
+        issue: { number: 1, pull_request: {} },
+        comment: { id: 1, user: { login: 'alice' }, body: 'hi', created_at: '2026-10-16T01:00:00Z' },
+    });
+    assert.equal(sent.length, 0);
+    assert.equal(edits.length, 0);
+    assert.deepEqual(records, []);
+});
+
+test('event switches filter draft, ready_for_review, reopened, opened, reviews, checks, comments, merged and closed', async () => {
+    // 1) draft off → skip draft opened, then post on ready_for_review
+    const draftOff = botFixture({ events: { draft: false } });
+    await draftOff.bot.handle('guild', 'pull_request', { ...payload, action: 'opened', pull_request: draft });
+    assert.equal(draftOff.sent.length, 0);
+    await draftOff.bot.handle('guild', 'pull_request', { ...payload, action: 'ready_for_review' });
+    assert.equal(draftOff.sent.length, 1);
+
+    // 2) opened / readyForReview / reopened off → skip each trigger
+    const triggersOff = botFixture({ events: { opened: false, readyForReview: false, reopened: false } });
+    for (const action of ['opened', 'ready_for_review', 'reopened']) {
+        await triggersOff.bot.handle('guild', 'pull_request', { ...payload, action });
+    }
+    assert.equal(triggersOff.sent.length, 0);
+
+    // 3) reviews & checks off → skip review, review_requested, check_run, status
+    const updatesOff = botFixture({ events: { reviews: false, checks: false } });
+    await updatesOff.bot.handle('guild', 'pull_request', { ...payload, action: 'opened' });
+    await updatesOff.bot.handle('guild', 'pull_request_review', review('alice', 'approved', '2026-10-16T01:00:00Z'));
+    await updatesOff.bot.handle('guild', 'pull_request', { ...payload, action: 'review_requested' });
+    await updatesOff.bot.handle('guild', 'check_run', checkRun('build', 'completed', 'success', '2026-10-16T01:00:00Z', '2026-10-16T01:05:00Z'));
+    await updatesOff.bot.handle('guild', 'status', { repository, sha: 'abc', context: 'vercel', state: 'success', updated_at: '2026-10-16T01:03:00Z' });
+    assert.equal(updatesOff.edits.length, 0);
+
+    // 4) comments off → skip issue_comment, review_comment, and review.body while keeping review verdict
+    const commentsOff = botFixture({ events: { comments: false } });
+    await commentsOff.bot.handle('guild', 'pull_request', { ...payload, action: 'opened' });
+    await commentsOff.bot.handle('guild', 'issue_comment', {
+        action: 'created',
+        repository,
+        issue: { number: 1, pull_request: {} },
+        comment: { id: 1, user: { login: 'alice' }, body: 'comment', created_at: '2026-10-16T01:00:00Z' },
+    });
+    await commentsOff.bot.handle('guild', 'pull_request_review_comment', {
+        action: 'created',
+        repository,
+        pull_request: payload.pull_request,
+        comment: { id: 2, user: { login: 'bob' }, body: 'nit', created_at: '2026-10-16T02:00:00Z' },
+    });
+    assert.equal(commentsOff.edits.length, 0);
+    await commentsOff.bot.handle('guild', 'pull_request_review', review('alice', 'approved', '2026-10-16T03:00:00Z', [], { body: 'LGTM!' }));
+    assert.equal(commentsOff.edits.length, 1);
+    assert.match(commentsOff.field('Reviews'), /✅ alice/);
+    assert.equal(commentsOff.comments(), undefined);
+
+    // 5) merged off (closed on) vs closed off (merged on)
+    const mergedOff = botFixture({ events: { merged: false, closed: true } });
+    await mergedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'opened' });
+    await mergedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'closed', pull_request: { ...payload.pull_request, state: 'closed', merged: true } });
+    assert.equal(mergedOff.edits.length, 0);
+    await mergedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'closed', pull_request: { ...payload.pull_request, state: 'closed', merged: false } });
+    assert.equal(mergedOff.edits.length, 1);
+
+    const closedOff = botFixture({ events: { merged: true, closed: false } });
+    await closedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'opened' });
+    await closedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'closed', pull_request: { ...payload.pull_request, state: 'closed', merged: false } });
+    assert.equal(closedOff.edits.length, 0);
+    await closedOff.bot.handle('guild', 'pull_request', { ...payload, action: 'closed', pull_request: { ...payload.pull_request, state: 'closed', merged: true } });
+    assert.equal(closedOff.edits.length, 1);
 });
