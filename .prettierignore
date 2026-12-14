@@ -13,3 +13,4 @@ apps/frontend/src/components/ui
 *.md
 logs
 coverage
+test-results
