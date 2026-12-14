@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { PR_CONFIG_KEYS, SNOWFLAKE_RE, type PrBotSettings } from '@notstack/shared';
+import {
+    DEFAULT_PR_BOT_EVENTS,
+    PR_BOT_EVENT_KEYS,
+    PR_CONFIG_KEYS,
+    SNOWFLAKE_RE,
+    type PrBotEventSettings,
+    type PrBotSettings,
+    type UpdatePrBotInput,
+} from '@notstack/shared';
 import { z } from 'zod';
 import { BotConfigService } from '../bot-config/bot-config.service';
 import { badRequest } from '../common/exceptions/api.exception';
@@ -12,6 +20,8 @@ const LEGACY_PEGASUS_ORG = 'MUDST-2026-Pegasus';
 const LEGACY_PEGASUS_TCG_WEB_REPO = `${LEGACY_PEGASUS_ORG}/pegasus-tcg-web`;
 
 const DESCRIPTIONS = {
+    [PR_CONFIG_KEYS.enabled]: 'เปิด/ปิดระบบแจ้งเตือน GitHub Pull Request ทั้งหมดของเซิร์ฟเวอร์',
+    [PR_CONFIG_KEYS.events]: 'JSON กำหนดสวิตช์เปิด/ปิดเหตุการณ์ย่อยของ GitHub PR Bot (opened, draft, readyForReview, reopened, reviews, checks, comments, merged, closed)',
     [PR_CONFIG_KEYS.defaultChannel]: 'ห้องสำหรับแจ้งเตือน Pull Request (GitHub PR Bot) — ค่า default สำหรับ org/repo ที่ไม่ได้กำหนดไว้ใน PR_ORG_CHANNEL_MAP',
     [PR_CONFIG_KEYS.orgChannelMap]: `JSON กำหนด channel เฉพาะราย GitHub organization เช่น {"${LEGACY_PEGASUS_ORG}":"1234567890123456789"} — org ไหนไม่ได้ระบุในนี้จะใช้ PR_CHANNEL_ID (default) แทน`,
     [PR_CONFIG_KEYS.repoMentionMap]: `JSON กำหนด mention (ชื่อ Role หรือ mention tag) เฉพาะราย GitHub repo (owner/repo) เช่น {"${LEGACY_PEGASUS_ORG}/pegasus-tcg-api":"frontman-pegasus"} — repo ไหนไม่ได้ระบุในนี้จะไม่ mention เลย`,
@@ -76,6 +86,28 @@ export class PrBotSettingsService implements OnApplicationBootstrap {
         return matchedKey ? map[matchedKey]! : null;
     }
 
+    async isEnabled(guildId: string): Promise<boolean> {
+        const raw = await this.config.get(guildId, PR_CONFIG_KEYS.enabled);
+        return raw !== 'false';
+    }
+
+    async getEvents(guildId: string): Promise<PrBotEventSettings> {
+        const raw = await this.config.get(guildId, PR_CONFIG_KEYS.events);
+        if (!raw) return { ...DEFAULT_PR_BOT_EVENTS };
+        try {
+            const parsed = jsonMap.safeParse(JSON.parse(raw));
+            if (!parsed.success) return { ...DEFAULT_PR_BOT_EVENTS };
+            const events: PrBotEventSettings = { ...DEFAULT_PR_BOT_EVENTS };
+            for (const key of PR_BOT_EVENT_KEYS) {
+                if (typeof parsed.data[key] === 'boolean') events[key] = parsed.data[key];
+            }
+            return events;
+        } catch (err) {
+            this.logger.error(`รูปแบบ JSON ใน ${PR_CONFIG_KEYS.events} (${guildId}) ไม่ถูกต้อง: ${(err as Error).message}`);
+            return { ...DEFAULT_PR_BOT_EVENTS };
+        }
+    }
+
     getDefaultChannelId(guildId: string): Promise<string | null> {
         return this.config.get(guildId, PR_CONFIG_KEYS.defaultChannel);
     }
@@ -104,6 +136,8 @@ export class PrBotSettingsService implements OnApplicationBootstrap {
 
     async read(guildId: string): Promise<PrBotSettings> {
         return {
+            enabled: await this.isEnabled(guildId),
+            events: await this.getEvents(guildId),
             defaultChannelId: (await this.getDefaultChannelId(guildId)) ?? '',
             orgChannels: await this.getJsonMap(guildId, PR_CONFIG_KEYS.orgChannelMap),
             repoMentions: await this.getJsonMap(guildId, PR_CONFIG_KEYS.repoMentionMap),
@@ -113,25 +147,35 @@ export class PrBotSettingsService implements OnApplicationBootstrap {
     }
 
     // บันทึกเฉพาะส่วนที่ส่งมา
-    async update(
-        guildId: string,
-        input: { defaultChannelId?: string; orgChannels?: Record<string, string>; repoMentions?: Record<string, string> },
-    ): Promise<PrBotSettings> {
+    async update(guildId: string, input: UpdatePrBotInput): Promise<PrBotSettings> {
         const assertChannel = async (channelId: string, label: string) => {
             if (!SNOWFLAKE_RE.test(channelId)) throw badRequest(`Channel ID ของ ${label} ไม่ถูกต้อง`);
             if (this.discord.ready && !(await this.discord.fetchGuildChannel(guildId, channelId))) throw badRequest(`ไม่พบห้องของ ${label} ในเซิร์ฟเวอร์นี้`);
         };
+        if (input.enabled !== undefined) {
+            await this.config.set(guildId, PR_CONFIG_KEYS.enabled, String(input.enabled), DESCRIPTIONS[PR_CONFIG_KEYS.enabled]);
+        }
+        if (input.events !== undefined) {
+            const merged: PrBotEventSettings = { ...(await this.getEvents(guildId)), ...input.events };
+            await this.config.set(guildId, PR_CONFIG_KEYS.events, JSON.stringify(merged), DESCRIPTIONS[PR_CONFIG_KEYS.events]);
+        }
         if (input.defaultChannelId !== undefined) {
             // เว้นว่างได้ (= ปิดการแจ้งเตือนของ org/repo ที่ไม่ได้ระบุห้องไว้)
             if (input.defaultChannelId) await assertChannel(input.defaultChannelId, 'ห้อง Default');
             await this.config.set(guildId, PR_CONFIG_KEYS.defaultChannel, input.defaultChannelId, DESCRIPTIONS[PR_CONFIG_KEYS.defaultChannel]);
         }
         if (input.orgChannels !== undefined) {
-            for (const [org, channelId] of Object.entries(input.orgChannels)) await assertChannel(channelId, org);
-            await this.config.set(guildId, PR_CONFIG_KEYS.orgChannelMap, JSON.stringify(input.orgChannels), DESCRIPTIONS[PR_CONFIG_KEYS.orgChannelMap]);
+            const orgChannels = Object.fromEntries(
+                Object.entries(input.orgChannels).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[0] && entry[1])),
+            );
+            for (const [org, channelId] of Object.entries(orgChannels)) await assertChannel(channelId, org);
+            await this.config.set(guildId, PR_CONFIG_KEYS.orgChannelMap, JSON.stringify(orgChannels), DESCRIPTIONS[PR_CONFIG_KEYS.orgChannelMap]);
         }
         if (input.repoMentions !== undefined) {
-            await this.config.set(guildId, PR_CONFIG_KEYS.repoMentionMap, JSON.stringify(input.repoMentions), DESCRIPTIONS[PR_CONFIG_KEYS.repoMentionMap]);
+            const repoMentions = Object.fromEntries(
+                Object.entries(input.repoMentions).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[0] && entry[1])),
+            );
+            await this.config.set(guildId, PR_CONFIG_KEYS.repoMentionMap, JSON.stringify(repoMentions), DESCRIPTIONS[PR_CONFIG_KEYS.repoMentionMap]);
         }
         return this.read(guildId);
     }
