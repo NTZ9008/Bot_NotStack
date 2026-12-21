@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { buildCustomSummaryCsv, type CustomSummarySendDiscordResponse } from '@notstack/shared';
 import type { Response } from 'express';
 import { RenderRateLimitGuard } from '../auth/guards/rate-limit.guard';
@@ -53,13 +53,13 @@ export class CustomSummaryController {
     @Post('csv')
     @HttpCode(HttpStatus.OK)
     @Audit('custom_summary.export_csv')
+    @Header('Cache-Control', 'no-store')
     async exportCsv(
         @GuildId() guildId: string,
         @Body() body: CustomSummaryCsvRequestDto,
         @CurrentUser() user: User | undefined,
         @AuditCtx() audit: AuditContext,
-        @Res({ passthrough: true }) res: Response,
-    ): Promise<string> {
+    ): Promise<StreamableFile> {
         const adminName = user?.displayName || user?.discordUsername || user?.username || 'ผู้ดูแลระบบ';
         const summary = await this.summaryService.buildSummary(guildId, body);
         const csv = buildCustomSummaryCsv(summary, {
@@ -78,11 +78,13 @@ export class CustomSummaryController {
         };
 
         const { ascii, utf8 } = buildExportFilename(guildId, body.title, 'csv');
-        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(utf8)}`);
-        res.setHeader('Cache-Control', 'no-store');
-        // ส่งผ่าน Nest แบบเดียวกับ CSV ของกองทุน — Content-Type เป็น text/csv และ helmet ใส่ nosniff ให้ เบราว์เซอร์จึงไม่ render เป็น HTML
-        return csv;
+        // ส่งเป็นไฟล์แนบ text/csv (ไม่ใช่ body HTML) — มีชื่อหัวข้อที่ผู้ใช้กรอกอยู่ในไฟล์ จึงห้ามให้เบราว์เซอร์ตีความเป็นหน้าเว็บ
+        const buffer = Buffer.from(csv, 'utf8');
+        return new StreamableFile(buffer, {
+            type: 'text/csv; charset=utf-8',
+            disposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(utf8)}`,
+            length: buffer.length,
+        });
     }
 
     @Post('pdf')

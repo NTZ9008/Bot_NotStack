@@ -1171,9 +1171,8 @@ describe('Custom Summary CSV export & Discord delivery', () => {
             },
             { render: async () => Buffer.from('%PDF-1.4') },
         );
-        const csvHeaders = {};
         const csvAudit = {};
-        const csvBody = await ctrl.exportCsv(
+        const csvFile = await ctrl.exportCsv(
             'g1',
             {
                 title: 'CSV Test',
@@ -1187,14 +1186,13 @@ describe('Custom Summary CSV export & Discord delivery', () => {
             },
             { displayName: 'Boss' },
             csvAudit,
-            {
-                setHeader: (k, v) => {
-                    csvHeaders[k] = v;
-                },
-            },
         );
-        assert.equal(csvHeaders['Content-Type'], 'text/csv; charset=utf-8');
+        const csvHeaders = csvFile.getHeaders();
+        assert.equal(csvHeaders.type, 'text/csv; charset=utf-8');
+        assert.match(csvHeaders.disposition, /^attachment; filename="notstack-summary-g1-/);
+        const csvBody = Buffer.concat(await csvFile.getStream().toArray()).toString('utf8');
         assert.ok(csvBody.startsWith('\uFEFF'));
+        assert.equal(csvHeaders.length, Buffer.byteLength(csvBody, 'utf8'));
         assert.equal(csvAudit.extra.title, 'CSV Test');
 
         const sendAudit = {};
