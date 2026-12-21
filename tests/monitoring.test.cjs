@@ -154,3 +154,34 @@ test('Discord activity, cache sizes and business stats are exported', async () =
     const failed = await fixture(true, true).metrics.scrape();
     assert.match(failed, /notstack_db_stats_up 0/);
 });
+
+test('stage latency histogram records Server-Timing stages per matched route and ignores unmatched routes', async () => {
+    const { withServerTiming, timeOperation, recordTiming } = require('../apps/backend/dist/common/utils/server-timing');
+    const f = fixture(true);
+    const app = express();
+    app.use(f.metrics.middleware);
+    app.get('/api/guilds/:guildId/levels', async (_req, res) => {
+        await withServerTiming(res, async () => {
+            await timeOperation('db', async () => {});
+            recordTiming('bad-stage!name', 12.5);
+        });
+        res.status(200).json({ ok: true });
+    });
+
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+        const ok = await fetch(`${base}/api/guilds/12345678901234567/levels`);
+        assert.equal(ok.status, 200);
+        assert.match(ok.headers.get('server-timing'), /db;dur=/);
+
+        const body = await (await fetch(`${base}/api/metrics`, { headers: { authorization: `Bearer ${token}` } })).text();
+        assert.match(body, /notstack_http_stage_duration_seconds_count\{method="GET",route="\/api\/guilds\/:guildId\/levels",stage="total"\} 1/);
+        assert.match(body, /notstack_http_stage_duration_seconds_count\{method="GET",route="\/api\/guilds\/:guildId\/levels",stage="db"\} 1/);
+        assert.match(body, /notstack_http_stage_duration_seconds_count\{method="GET",route="\/api\/guilds\/:guildId\/levels",stage="other"\} 1/);
+        assert.doesNotMatch(body, /bad-stage!name/);
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+});

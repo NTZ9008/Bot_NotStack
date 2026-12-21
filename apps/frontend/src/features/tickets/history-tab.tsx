@@ -280,13 +280,107 @@ export function TicketHistoryTab({ guildId }: { guildId: string }) {
                     ) : listQuery.error ? (
                         <ErrorState error={listQuery.error} />
                     ) : (
-                        <DataTable
-                            columns={columns}
-                            data={data?.items ?? []}
-                            empty={t('tickets.noTicketsYet')}
-                            label={t('tickets.historyTitle')}
-                            paginate={false}
-                        />
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {(data?.items ?? []).length === 0 ? (
+                                    <p className="rounded-xl border border-border/80 py-10 text-center text-sm text-muted-foreground">
+                                        {t('tickets.noTicketsYet')}
+                                    </p>
+                                ) : (
+                                    (data?.items ?? []).map((ticket) => (
+                                        <div key={ticket.id} className="rounded-xl border border-border/80 bg-card p-3">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-semibold">
+                                                        {formatTicketNumber(ticket.ticketNumber)}
+                                                        {ticket.subject ? ` · ${ticket.subject}` : ''}
+                                                    </p>
+                                                    <p className="truncate text-xs text-muted-foreground">
+                                                        {ticket.openerName ?? ticket.openerId}
+                                                        {ticket.claimedByName ? ` · ${ticket.claimedByName}` : ''}
+                                                    </p>
+                                                </div>
+                                                <TicketStatusBadge status={ticket.status} />
+                                            </div>
+                                            <p className="mt-1.5 text-[11px] text-muted-foreground">
+                                                {formatDateTime(ticket.createdAt)}
+                                                {ticket.closedAt ? ` · ${t('tickets.closedAtPrefix')} ${formatDateTime(ticket.closedAt)}` : ''}
+                                            </p>
+                                            <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                                                {ticket.status === 'OPEN' && ticket.channelId && (
+                                                    <Button variant="outline" size="xs" className="h-8 flex-1" asChild>
+                                                        <a
+                                                            href={`https://discord.com/channels/${guildId}/${ticket.channelId}`}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                        >
+                                                            <ExternalLink className="size-3.5" /> {t('tickets.openInDiscord')}
+                                                        </a>
+                                                    </Button>
+                                                )}
+                                                {ticket.status === 'OPEN' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="xs"
+                                                        className="h-8 flex-1"
+                                                        disabled={closingId === ticket.id}
+                                                        onClick={() => void handleClose(ticket)}
+                                                    >
+                                                        {closingId === ticket.id ? <Spinner className="size-3.5" /> : <Lock className="size-3.5" />}{' '}
+                                                        {t('tickets.closeTicketAction')}
+                                                    </Button>
+                                                )}
+                                                {ticket.hasTranscript && (
+                                                    <>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="xs"
+                                                            className="h-8 flex-1"
+                                                            onClick={() => setPreviewTicketId(ticket.id)}
+                                                        >
+                                                            <Eye className="size-3.5" /> {t('tickets.viewTranscript')}
+                                                        </Button>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="xs"
+                                                            className="h-8"
+                                                            disabled={downloadingKey === `${ticket.id}:md`}
+                                                            onClick={() => void handleDownload(ticket, 'md')}
+                                                        >
+                                                            {downloadingKey === `${ticket.id}:md` ? <Spinner className="size-3.5" /> : <Download className="size-3.5" />}{' '}
+                                                            .md
+                                                        </Button>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="xs"
+                                                            className="h-8"
+                                                            disabled={downloadingKey === `${ticket.id}:html`}
+                                                            onClick={() => void handleDownload(ticket, 'html')}
+                                                        >
+                                                            {downloadingKey === `${ticket.id}:html` ? (
+                                                                <Spinner className="size-3.5" />
+                                                            ) : (
+                                                                <Download className="size-3.5" />
+                                                            )}{' '}
+                                                            .html
+                                                        </Button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                            <div className="hidden md:block">
+                                <DataTable
+                                    columns={columns}
+                                    data={data?.items ?? []}
+                                    empty={t('tickets.noTicketsYet')}
+                                    label={t('tickets.historyTitle')}
+                                    paginate={false}
+                                />
+                            </div>
+                        </>
                     )}
 
                     <Pagination
@@ -304,7 +398,7 @@ export function TicketHistoryTab({ guildId }: { guildId: string }) {
             </Card>
 
             <Dialog open={previewTicketId !== null} onOpenChange={(open) => !open && setPreviewTicketId(null)}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+                <DialogContent className="inset-x-0 top-auto bottom-0 left-0 flex h-[90dvh] max-h-[90dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-t-3xl rounded-b-none sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:max-h-[85vh] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl">
                     <DialogHeader>
                         <DialogTitle>
                             {detailQuery.data

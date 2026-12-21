@@ -27,8 +27,8 @@ export class LevelsController {
     }
 
     @Get('settings')
-    settings(@GuildId() guildId: string) {
-        return this.levels.settings(guildId);
+    settings(@GuildId() guildId: string, @Res({ passthrough: true }) res?: Response) {
+        return res ? withServerTiming(res, () => this.levels.settings(guildId)) : this.levels.settings(guildId);
     }
 
     @Post('settings')
@@ -53,7 +53,7 @@ export class LevelsController {
     }
 
     @Get('history')
-    history(@GuildId() guildId: string, @Query() query: HistoryDto) {
-        return this.levels.history(guildId, query);
+    history(@GuildId() guildId: string, @Query() query: HistoryDto, @Res({ passthrough: true }) res?: Response) {
+        return res ? withServerTiming(res, () => this.levels.history(guildId, query)) : this.levels.history(guildId, query);
     }
 }

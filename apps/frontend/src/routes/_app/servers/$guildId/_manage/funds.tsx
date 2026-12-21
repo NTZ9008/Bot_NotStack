@@ -60,6 +60,7 @@ function FundsPageContent() {
     const [initialTemplate, setInitialTemplate] = useState<TopicTemplate | null>(null);
     const [topicSearch, setTopicSearch] = useState('');
     const [topicFilter, setTopicFilter] = useState<TopicStatusFilter>('all');
+    const [mobileTopicsOpen, setMobileTopicsOpen] = useState(false);
 
     const select = (topic: number | undefined) => void navigate({ to: '/servers/$guildId/funds', params: { guildId }, search: { topic }, replace: true });
     const topics = useMemo(() => list.data ?? [], [list.data]);
@@ -113,7 +114,24 @@ function FundsPageContent() {
                 <>
                     <FundsOverviewSummary topics={topics} />
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-                        <aside className="min-w-0 space-y-3 rounded-xl border bg-card/50 p-3">
+                        {current && (
+                            <div className="flex items-center justify-between gap-2 rounded-xl border bg-card px-3.5 py-2.5 lg:hidden">
+                                <div className="min-w-0">
+                                    <p className="text-[11px] text-muted-foreground">{tr('funds.mobileTopicLabel')}</p>
+                                    <p className="truncate text-sm font-semibold">{current.name}</p>
+                                </div>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="shrink-0"
+                                    onClick={() => setMobileTopicsOpen((v) => !v)}
+                                >
+                                    {tr('funds.toggleTopicsList', { 0: topics.length })}
+                                </Button>
+                            </div>
+                        )}
+                        <aside className={`min-w-0 space-y-3 rounded-xl border bg-card/50 p-3 ${current && !mobileTopicsOpen ? 'hidden lg:block' : ''}`}>
                             <div className="flex items-center justify-between gap-2 px-1">
                                 <h2 className="text-sm font-semibold">{tr('funds.fundTopics')}</h2>
                                 <span className="text-xs text-muted-foreground">
@@ -152,7 +170,15 @@ function FundsPageContent() {
                                     </div>
                                 ) : (
                                     topicPage.pageItems.map((topic) => (
-                                        <TopicListItem key={topic.id} topic={topic} active={topic.id === current?.id} onSelect={() => select(topic.id)} />
+                                        <TopicListItem
+                                            key={topic.id}
+                                            topic={topic}
+                                            active={topic.id === current?.id}
+                                            onSelect={() => {
+                                                select(topic.id);
+                                                setMobileTopicsOpen(false);
+                                            }}
+                                        />
                                     ))
                                 )}
                             </div>

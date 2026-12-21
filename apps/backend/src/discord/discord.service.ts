@@ -43,6 +43,8 @@ const BASE_INTENTS = [
 @Injectable()
 export class DiscordService implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly logger = new Logger('Discord');
+    private readonly fetchingUsers = new Map<string, Promise<User | null>>();
+    private readonly missingUsers = new Map<string, number>();
 
     readonly client: Client;
     // อ่านสถานะออนไลน์ของสมาชิกได้หรือไม่ (ดู DISCORD_PRESENCE_INTENT)
@@ -81,6 +83,8 @@ export class DiscordService implements OnApplicationBootstrap, OnApplicationShut
     }
 
     async onApplicationShutdown(): Promise<void> {
+        this.fetchingUsers.clear();
+        this.missingUsers.clear();
         await this.client.destroy();
     }
 
@@ -152,7 +156,42 @@ export class DiscordService implements OnApplicationBootstrap, OnApplicationShut
     }
 
     async fetchUser(userId: string): Promise<User | null> {
-        return this.client.users.cache.get(userId) ?? (await this.client.users.fetch(userId).catch(() => null));
+        const cached = this.client.users.cache.get(userId);
+        if (cached) {
+            this.missingUsers.delete(userId);
+            return cached;
+        }
+        const missUntil = this.missingUsers.get(userId);
+        if (missUntil !== undefined) {
+            if (Date.now() < missUntil) return null;
+            this.missingUsers.delete(userId);
+        }
+        const pending = this.fetchingUsers.get(userId);
+        if (pending) return pending;
+
+        const rememberMiss = (): void => {
+            if (this.missingUsers.size >= 2048) {
+                const oldest = this.missingUsers.keys().next().value;
+                if (oldest !== undefined) this.missingUsers.delete(oldest);
+            }
+            this.missingUsers.set(userId, Date.now() + 60_000);
+        };
+
+        const promise = this.client.users
+            .fetch(userId)
+            .then((user) => {
+                if (!user) rememberMiss();
+                return user ?? null;
+            })
+            .catch((err: { code?: number; status?: number }) => {
+                if (err?.code === 10013 || err?.status === 404) rememberMiss();
+                return null;
+            })
+            .finally(() => {
+                if (this.fetchingUsers.get(userId) === promise) this.fetchingUsers.delete(userId);
+            });
+        if (this.fetchingUsers.size < 256) this.fetchingUsers.set(userId, promise);
+        return promise;
     }
 
     // ดึงสมาชิกที่ยังไม่อยู่ในแคชทีเดียวผ่าน gateway (แทนการยิง REST ทีละคน) — คนที่ออกจากเซิร์ฟเวอร์ไปแล้วยังใช้ fetchUser ตามเดิม

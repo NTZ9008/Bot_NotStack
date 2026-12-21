@@ -128,6 +128,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
     'rank.level_up_update': 'ตั้งค่าประกาศเลเวลอัป / ยศรางวัล',
     'rank.rewards_sync': 'ปรับยศรางวัลให้สมาชิกเดิม',
     'custom_summary.export_pdf': 'ส่งออกรายงานสรุปเป็น PDF',
+    'custom_summary.export_csv': 'ส่งออกรายงานสรุปเป็น CSV',
+    'custom_summary.send_discord': 'ส่งรายงานสรุปเข้าห้อง Discord',
     'plugin.install': 'ติดตั้งปลั๊กอิน',
     'plugin.uninstall': 'ถอนการติดตั้งปลั๊กอิน',
     'uptime.target_create': 'เพิ่มรายการตรวจสอบ Uptime',

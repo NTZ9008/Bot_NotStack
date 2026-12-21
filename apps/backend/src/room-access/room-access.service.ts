@@ -42,7 +42,9 @@ export class RoomAccessService {
 
     // ห้องที่ตั้งไว้ของเซิร์ฟเวอร์ พร้อมชื่อห้องจริง
     async rooms(guildId: string): Promise<AccessRoom[]> {
-        const rows = await this.prisma.roomAccessChannel.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } });
+        const rows = await timeOperation('db', () =>
+            this.prisma.roomAccessChannel.findMany({ where: { guildId }, orderBy: { createdAt: 'asc' } }),
+        );
         const guild = this.discord.guild(guildId);
         return rows.map((row) => {
             const channel = guild?.channels.cache.get(row.channelId);
@@ -94,9 +96,11 @@ export class RoomAccessService {
                         const expireAt = Date.now() + input.duration * 60 * 1000; // duration เป็นนาที
                         await this.prisma.roomAccess.create({ data: { guildId, userId: input.userId, roomId: id, expireAt: new Date(expireAt) } });
 
-                        // แจ้งผู้ใช้พร้อมตัวนับถอยหลังของ Discord
-                        const user = await this.discord.fetchUser(input.userId);
-                        await user?.send(`🎫 คุณได้รับตั๋วเข้าห้อง **${channel.name}** แล้ว (หมดเวลา: <t:${Math.floor(expireAt / 1000)}:R>)`).catch(() => {});
+                        // แจ้งผู้ใช้พร้อมตัวนับถอยหลังของ Discord (ไม่บล็อกการตอบ HTTP)
+                        void this.discord
+                            .fetchUser(input.userId)
+                            .then((user) => user?.send(`🎫 คุณได้รับตั๋วเข้าห้อง **${channel.name}** แล้ว (หมดเวลา: <t:${Math.floor(expireAt / 1000)}:R>)`))
+                            .catch(() => {});
                     }
                 } else {
                     await revokeRoomAccess(channel, input.userId);

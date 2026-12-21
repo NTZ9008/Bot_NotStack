@@ -62,24 +62,38 @@ export function Pagination({
                 )}
             </div>
             <div className="ms-auto flex items-center gap-1">
-                <Button variant="outline" size="icon-sm" aria-label={tr('common.firstPage')} disabled={!canPrev} onClick={() => onPageChange(1)}>
+                <Button
+                    variant="outline"
+                    size="icon-sm"
+                    className="hidden sm:inline-flex"
+                    aria-label={tr('common.firstPage')}
+                    disabled={!canPrev}
+                    onClick={() => onPageChange(1)}
+                >
                     <ChevronsLeft />
                 </Button>
-                <Button variant="outline" size="icon-sm" aria-label={tr('common.previousPage')} disabled={!canPrev} onClick={() => onPageChange(page - 1)}>
+                <Button variant="outline" size="icon-sm" className="size-9 sm:size-8" aria-label={tr('common.previousPage')} disabled={!canPrev} onClick={() => onPageChange(page - 1)}>
                     <ChevronLeft />
                 </Button>
-                <span aria-live="polite" className="min-w-24 px-2 text-center tabular-nums">
+                <span aria-live="polite" className="min-w-20 px-1.5 text-center text-xs tabular-nums sm:min-w-24 sm:px-2 sm:text-sm">
                     {busy ? (
                         <Spinner className="mx-auto size-4" />
                     ) : (
                         tr('common.pageOf', { 0: page.toLocaleString(), 1: `${pageCount.toLocaleString()}${hasMore ? '+' : ''}` })
                     )}
                 </span>
-                <Button variant="outline" size="icon-sm" aria-label={tr('common.nextPage')} disabled={!canNext} onClick={() => onPageChange(page + 1)}>
+                <Button variant="outline" size="icon-sm" className="size-9 sm:size-8" aria-label={tr('common.nextPage')} disabled={!canNext} onClick={() => onPageChange(page + 1)}>
                     <ChevronRight />
                 </Button>
                 {!hasMore && (
-                    <Button variant="outline" size="icon-sm" aria-label={tr('common.lastPage')} disabled={!canNext} onClick={() => onPageChange(pageCount)}>
+                    <Button
+                        variant="outline"
+                        size="icon-sm"
+                        className="hidden sm:inline-flex"
+                        aria-label={tr('common.lastPage')}
+                        disabled={!canNext}
+                        onClick={() => onPageChange(pageCount)}
+                    >
                         <ChevronsRight />
                     </Button>
                 )}

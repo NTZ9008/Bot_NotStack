@@ -26,11 +26,20 @@ export class RoomAccessExpiryTask {
             // เฉพาะตั๋วที่หมดแล้ว หรือเหลือไม่ถึง 5 นาที
             const records = await this.prisma.roomAccess.findMany({ where: { expireAt: { lte: new Date(Date.now() + NOTIFY_BEFORE_MS) } } });
             const now = Date.now();
+            const channelCalls = new Map<string, ReturnType<DiscordService['fetchGuildChannelStrict']>>();
+            const getChannel = (guildId: string, roomId: string) => {
+                const key = `${guildId}:${roomId}`;
+                const existing = channelCalls.get(key);
+                if (existing) return existing;
+                const call = this.discord.fetchGuildChannelStrict(guildId, roomId);
+                channelCalls.set(key, call);
+                return call;
+            };
             for (const record of records) {
                 const expireAt = record.expireAt.getTime();
                 if (now >= expireAt) {
                     try {
-                        const channel = await this.discord.fetchGuildChannelStrict(record.guildId, record.roomId);
+                        const channel = await getChannel(record.guildId, record.roomId);
                         if (isGuildChannel(channel)) {
                             await revokeRoomAccess(channel, record.userId);
                             const user = await this.discord.fetchUser(record.userId);
@@ -43,7 +52,7 @@ export class RoomAccessExpiryTask {
                 } else if (!record.notified) {
                     try {
                         // error ตอนหาห้อง (Discord ล่มชั่วคราว) → ลองใหม่รอบหน้า
-                        const channel = await this.discord.fetchGuildChannelStrict(record.guildId, record.roomId);
+                        const channel = await getChannel(record.guildId, record.roomId);
                         if (isGuildChannel(channel)) {
                             const user = await this.discord.fetchUser(record.userId);
                             await user?.send(`⚠️ ตั๋วเข้าห้อง **${channel.name}** ของคุณกำลังจะหมดเวลา!`).catch(() => {});

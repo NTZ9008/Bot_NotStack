@@ -76,7 +76,7 @@ export function JiraTicketsCard({ guildId }: { guildId: string }) {
                 <ToggleGroup
                     type="single"
                     variant="outline"
-                    className="flex-wrap"
+                    className="flex max-w-full justify-start overflow-x-auto sm:flex-wrap"
                     aria-label={tr('common.status')}
                     value={status}
                     onValueChange={(value) => {
@@ -99,8 +99,57 @@ export function JiraTicketsCard({ guildId }: { guildId: string }) {
                 ) : !data?.items.length ? (
                     <EmptyState>{tr('jira.noEntriesYet')}</EmptyState>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <Table>
+                    <>
+                        <div className="space-y-2 md:hidden">
+                            {data.items.map((ticket) => (
+                                <div key={ticket.id} className="rounded-xl border border-border/80 bg-card p-3">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="truncate text-sm font-semibold">{ticket.userName}</div>
+                                            <div className="truncate font-mono text-[10px] text-muted-foreground">{ticket.userId}</div>
+                                        </div>
+                                        <StatusBadge status={ticket.status} />
+                                    </div>
+                                    <div className="mt-2 space-y-0.5 text-xs">
+                                        {ticket.issueKey && ticket.issueUrl ? (
+                                            <a
+                                                href={ticket.issueUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-1 font-medium text-info hover:underline"
+                                            >
+                                                {ticket.issueKey} <ExternalLink className="size-3" />
+                                            </a>
+                                        ) : null}
+                                        {ticket.title && <p className="font-medium text-foreground">{ticket.title}</p>}
+                                        <p className="text-[11px] text-muted-foreground">
+                                            {ticket.issueType ? `${ticket.issueType} · ` : ''}
+                                            {formatDateTime(ticket.createdAt)}
+                                        </p>
+                                    </div>
+                                    {ticket.status !== 'closed' && ticket.channelId && (
+                                        <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-border/60 pt-2">
+                                            <Button variant="outline" size="sm" className="h-8 text-xs" asChild>
+                                                <a href={`https://discord.com/channels/${guildId}/${ticket.channelId}`} target="_blank" rel="noreferrer">
+                                                    <ExternalLink /> {tr('jira.goToChannel')}
+                                                </a>
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="h-8 text-xs"
+                                                disabled={closing === ticket.id}
+                                                onClick={() => void close(ticket)}
+                                            >
+                                                {closing === ticket.id ? <Spinner /> : <Lock />} {tr('jira.closeChannel')}
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="hidden overflow-x-auto md:block">
+                            <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{tr('jira.openedBy')}</TableHead>
@@ -159,7 +208,8 @@ export function JiraTicketsCard({ guildId }: { guildId: string }) {
                                 ))}
                             </TableBody>
                         </Table>
-                    </div>
+                        </div>
+                    </>
                 )}
 
                 <Pagination

@@ -604,7 +604,21 @@ test('RoomAccessController, LevelsController, and WeatherController expose Serve
                 cityId: 1609350,
                 timezone: 25200,
                 fetchedAt: Date.now(),
-                current: { dt: Math.floor(Date.now() / 1000), temp: 31, feelsLike: 34, humidity: 65, windSpeed: 2, windDeg: 180, condition: 'Clear', icon: '01d', clouds: 10, visibility: 10000, pressure: 1010, sunrise: 100, sunset: 200 },
+                current: {
+                    dt: Math.floor(Date.now() / 1000),
+                    temp: 31,
+                    feelsLike: 34,
+                    humidity: 65,
+                    windSpeed: 2,
+                    windDeg: 180,
+                    condition: 'Clear',
+                    icon: '01d',
+                    clouds: 10,
+                    visibility: 10000,
+                    pressure: 1010,
+                    sunrise: 100,
+                    sunset: 200,
+                },
                 forecast: [],
                 air: null,
             }),
@@ -624,4 +638,117 @@ test('RoomAccessController, LevelsController, and WeatherController expose Serve
     const disabledRadar = await weatherCtrl.previewRadar('g1', { content: '', options: disabledOpts }, radarDisabledRes);
     assert.deepEqual(disabledRadar, { url: null, fileName: null, warnings: [] });
     assert.match(radarDisabledRes.headers['Server-Timing'], /total;dur=/);
+});
+
+test('DiscordService.fetchUser deduplicates concurrent fetches and caches 404 misses without caching transient errors', async () => {
+    const { DiscordService } = require('../apps/backend/dist/discord/discord.service');
+    const discord = new DiscordService({ get: (key) => (key === 'DISCORD_PRESENCE_INTENT' ? false : '1') });
+    let calls = 0;
+    let mode = '404';
+    discord.client.users.fetch = async (id) => {
+        calls++;
+        if (mode === '404') {
+            const err = new Error('Unknown User');
+            err.code = 10013;
+            throw err;
+        }
+        if (mode === 'transient') throw new Error('503 temporary');
+        return { id, username: 'found' };
+    };
+
+    // Concurrent 404 coalesces to 1 REST call and caches miss
+    const [a, b] = await Promise.all([discord.fetchUser('gone-1'), discord.fetchUser('gone-1')]);
+    assert.equal(a, null);
+    assert.equal(b, null);
+    assert.equal(calls, 1);
+
+    // Subsequent call hits miss cache
+    assert.equal(await discord.fetchUser('gone-1'), null);
+    assert.equal(calls, 1);
+
+    // Transient error is NOT cached
+    mode = 'transient';
+    assert.equal(await discord.fetchUser('flaky-1'), null);
+    assert.equal(calls, 2);
+    mode = 'ok';
+    assert.equal((await discord.fetchUser('flaky-1')).username, 'found');
+    assert.equal(calls, 3);
+    await discord.onApplicationShutdown();
+});
+
+test('WeatherController.preview times chart rendering and OpenWeatherClient caches locations', async () => {
+    const { WeatherController } = require('../apps/backend/dist/weather/weather.controller');
+    const { OpenWeatherClient } = require('../apps/backend/dist/weather/clients/openweather.client');
+
+    const now = 1_790_000_000;
+    const sampleWeather = {
+        fetchedAt: now * 1000,
+        timezone: 25200,
+        cityId: 1,
+        cityName: 'Bangkok',
+        current: {
+            dt: now,
+            temp: 30,
+            feelsLike: 34,
+            humidity: 70,
+            pressure: 1008,
+            windSpeed: 2,
+            windDeg: 180,
+            clouds: 20,
+            visibility: 10000,
+            condition: 'ท้องฟ้าแจ่มใส',
+            icon: '01d',
+            sunrise: now - 3600,
+            sunset: now + 3600,
+        },
+        forecast: [
+            { dt: now, temp: 30, pop: 0.1, rain: 0, icon: '01d', condition: 'ใส' },
+            { dt: now + 10800, temp: 32, pop: 0.2, rain: 0, icon: '02d', condition: 'เมฆ' },
+        ],
+        air: { pm25: 15, pm10: 25 },
+    };
+    const weatherCtrl = new WeatherController({}, { nextRunAt: () => null }, { fetchWeather: async () => sampleWeather, configured: true }, { ready: null });
+    const opts = shared.defaultWeatherOptions();
+    opts.radar.enabled = false;
+    const res2 = response();
+    await weatherCtrl.preview('g1', { content: '', options: opts }, undefined, res2);
+    assert.match(res2.headers['Server-Timing'], /total;dur=/);
+    assert.match(res2.headers['Server-Timing'], /provider;dur=/);
+    assert.match(res2.headers['Server-Timing'], /chart;dur=/);
+
+    // OpenWeatherClient.searchLocations caches identical queries
+    let fetchCount = 0;
+    const origFetch = globalThis.fetch;
+    try {
+        globalThis.fetch = async () => {
+            fetchCount++;
+            return new Response(JSON.stringify([{ name: 'Bangkok', lat: 13.75, lon: 100.5, country: 'TH' }]), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            });
+        };
+        const owm = new OpenWeatherClient({ get: () => 'test-key' });
+        const p1 = await owm.searchLocations('Bangkok');
+        const p2 = await owm.searchLocations('  bangkok ');
+        assert.equal(p1.length, 1);
+        assert.equal(p2.length, 1);
+        assert.equal(fetchCount, 1);
+
+        // geocoding ว่าง + fallback โดน 429 → ต้อง throw และไม่แคช "ไม่พบ"; รอบถัดไป fallback ตอบ 404 → [] ได้
+        const replies = [
+            [200, []],
+            [429, { message: 'rate limit' }],
+            [200, []],
+            [404, { message: 'city not found' }],
+        ];
+        globalThis.fetch = async () => {
+            const [status, body] = replies.shift();
+            return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+        };
+        await assert.rejects(owm.searchLocations('Salaya,TH'));
+        assert.deepEqual(await owm.searchLocations('Salaya,TH'), []);
+        assert.equal(replies.length, 0);
+    } finally {
+        globalThis.fetch = origFetch;
+    }
 });

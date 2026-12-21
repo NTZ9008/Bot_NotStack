@@ -119,7 +119,7 @@ export function AppearanceEditor({
                                     aria-labelledby="log-layout-label"
                                     value={draft.layout}
                                     onValueChange={(layout) => patch({ layout: layout as LogAppearance['layout'] })}
-                                    className="grid grid-cols-2 gap-3"
+                                    className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                                 >
                                     {(['compact', 'comfortable'] as const).map((layout) => (
                                         <FieldLabel key={layout} htmlFor={`log-layout-${layout}`}>
@@ -184,7 +184,7 @@ export function AppearanceEditor({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <Label htmlFor="log-preview-event">{tr('logManager.livePreview')}</Label>
                             <Select value={sample} onValueChange={setSample}>
-                                <SelectTrigger id="log-preview-event" className="w-48">
+                                <SelectTrigger id="log-preview-event" className="w-full sm:w-48">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -219,7 +219,7 @@ export function AppearanceEditor({
                                         </span>
                                     )}
                                 </div>
-                                <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4">
+                                <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
                                     {preview.fields.map((field, index) => (
                                         <div key={index} className={`min-w-0 ${field.inline ? '' : 'col-span-2'}`}>
                                             <p className="text-xs font-semibold text-white">{field.name}</p>

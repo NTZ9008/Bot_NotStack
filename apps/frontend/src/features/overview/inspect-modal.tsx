@@ -293,7 +293,22 @@ function InspectModalBody({
                 ) : (
                     data && (
                         <>
-                            <ContextBanner data={data} target={target} />
+                            <ContextBanner
+                                data={data}
+                                target={target}
+                                onOpenLevels={(uid) => {
+                                    onClose();
+                                    void navigate({ to: '/servers/$guildId/levels', params: { guildId }, search: { q: uid } });
+                                }}
+                                onOpenDashboardAudit={(uid) => {
+                                    onClose();
+                                    void navigate({
+                                        to: '/servers/$guildId/audit-logs',
+                                        params: { guildId },
+                                        search: { source: 'dashboard', q: uid },
+                                    });
+                                }}
+                            />
                             <SummaryGrid data={data} />
 
                             {/* แท็บสลับมุมมองภายใน Modal — มือถือเลื่อนแนวนอนได้เต็มความกว้าง */}

@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
 import { createCanvas, type SKRSContext2D } from '@napi-rs/canvas';
 import type { WeatherOptions } from '@notstack/shared';
 // ฟอนต์ไทย + emoji ชุดเดียวกับการ์ดต้อนรับ
 import { fontString } from '../../common/canvas/fonts';
+import { ResultCache } from '../../common/utils/result-cache';
+import { timeOperation } from '../../common/utils/server-timing';
 import type { WeatherData } from '../interfaces/weather-data.interface';
 import { conditionEmoji, formatShortDay, formatTime, localDayNumber } from './weather-format';
 
@@ -141,12 +144,19 @@ function drawHeader(ctx: SKRSContext2D, theme: Theme, chart: ChartOptions, hours
     });
 }
 
-// PNG หรือ null ถ้าข้อมูลพยากรณ์ไม่พอจะวาดกราฟ
+// PNG หรือ null ถ้าข้อมูลพยากรณ์ไม่พอจะวาดกราฟ — แคช 10 นาทีตามข้อมูลอากาศและตั้งค่ากราฟ
+const chartCache = new ResultCache<Buffer>(10 * 60_000, 32, 8 * 1024 * 1024, (buf) => buf.length);
+
 export async function renderForecastChart(weather: WeatherData, chart: ChartOptions): Promise<Buffer | null> {
     const points = chartPoints(weather, chart.hours);
     if (points.length < 2) return null;
 
-    const theme = THEMES[chart.theme] || THEMES.light;
+    const cacheKey = createHash('sha256')
+        .update(JSON.stringify([weather.timezone, points, chart.hours, chart.theme, chart.color, chart.showRain]))
+        .digest('hex');
+
+    return chartCache.get(cacheKey, async () => {
+        const theme = THEMES[chart.theme] || THEMES.light;
     const offset = weather.timezone;
     const tempBottom = chart.showRain ? RAIN_TOP - 26 : RAIN_BOTTOM;
 
@@ -321,5 +331,6 @@ export async function renderForecastChart(weather: WeatherData, chart: ChartOpti
         ctx.fillText(i === 0 ? 'ตอนนี้' : formatTime(p.dt, offset), x, TIME_Y);
     });
 
-    return canvas.encode('png');
+        return timeOperation('chartEncode', () => canvas.encode('png'));
+    });
 }

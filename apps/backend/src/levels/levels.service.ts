@@ -93,6 +93,10 @@ export class LevelsService {
         const hit = this.settingsCache.get(guildId);
         if (hit && Date.now() - hit.at < SETTINGS_CACHE_TTL_MS) return hit.value.settings;
         const value = await this.readSettings(this.prisma, guildId);
+        if (this.settingsCache.size >= 2000) {
+            const oldest = this.settingsCache.keys().next().value;
+            if (oldest !== undefined) this.settingsCache.delete(oldest);
+        }
         this.settingsCache.set(guildId, { value, at: Date.now() });
         return value.settings;
     }
@@ -115,7 +119,7 @@ export class LevelsService {
         return row ? { revision: row.revision, settings: xpSettingsSchema.parse(row.settings) } : { revision: 0, settings: defaultXpSettings() };
     }
     settings(guildId: string): Promise<XpSettingsResponse> {
-        return this.readSettings(this.prisma, guildId);
+        return timeOperation('db', () => this.readSettings(this.prisma, guildId));
     }
 
     async updateSettings(guildId: string, input: XpSettingsResponse): Promise<XpSettingsResponse> {
@@ -159,14 +163,15 @@ export class LevelsService {
             where.userId = query.userId ?? query.q;
             filtered = true;
         } else if (query.q) {
-            const members = await timeOperation('search', () => this.discord.requireGuild(guildId).members.fetch({ query: query.q, limit: 100 }));
+            const q = query.q;
+            const members = await timeOperation('search', () => this.discord.requireGuild(guildId).members.fetch({ query: q, limit: 100 }));
             where.userId = { in: [...members.keys()] };
             filtered = true;
             searchLimited = members.size === 100;
         }
-        const [{ settings }, [total, rows]] = await timeOperation('db', () =>
+        const [settings, [total, rows]] = await timeOperation('db', () =>
             Promise.all([
-                this.settings(guildId),
+                this.cachedSettings(guildId),
                 this.prisma.$transaction([
                     this.prisma.level.count({ where }),
                     this.prisma.level.findMany({
@@ -178,28 +183,37 @@ export class LevelsService {
                 ]),
             ]),
         );
-        const items: LevelRow[] = await timeOperation('profiles', async () => {
+        const ranksPromise = filtered
+            ? timeOperation('rankDb', () =>
+                  mapConcurrent(rows, 5, (row) =>
+                      this.prisma.level
+                          .count({
+                              where: { guildId, OR: [{ xp: { gt: row.xp } }, { xp: row.xp, userId: { lt: row.userId } }] },
+                          })
+                          .then((count) => count + 1),
+                  ),
+              )
+            : Promise.resolve(rows.map((_, i) => (query.page - 1) * query.pageSize + i + 1));
+        const namesPromise = timeOperation('profiles', async () => {
             if (this.discord.ready)
                 await this.discord.cacheMembers(
                     guildId,
                     rows.map((row) => row.userId),
                 );
             // Keep five lookups moving; a slow Discord response must not hold back the next batch.
-            return mapConcurrent(rows, 5, async (row, i) => {
+            return mapConcurrent(rows, 5, async (row) => {
                 const cached = this.discord.guild(guildId)?.members.cache.get(row.userId);
-                const [name, rank] = await Promise.all([
-                    cached?.displayName ?? (this.discord.ready ? this.discord.displayName(row.userId) : null),
-                    filtered
-                        ? this.prisma.level
-                              .count({
-                                  where: { guildId, OR: [{ xp: { gt: row.xp } }, { xp: row.xp, userId: { lt: row.userId } }] },
-                              })
-                              .then((count) => count + 1)
-                        : (query.page - 1) * query.pageSize + i + 1,
-                ]);
-                return { userId: row.userId, xp: row.xp, level: levelForXp(row.xp, settings), username: name ?? row.userId, rank };
+                return cached?.displayName ?? (this.discord.ready ? await this.discord.displayName(row.userId) : null);
             });
         });
+        const [names, ranks] = await Promise.all([namesPromise, ranksPromise]);
+        const items: LevelRow[] = rows.map((row, i) => ({
+            userId: row.userId,
+            xp: row.xp,
+            level: levelForXp(row.xp, settings),
+            username: names[i] ?? row.userId,
+            rank: ranks[i]!,
+        }));
         return {
             items,
             total,
@@ -356,31 +370,37 @@ export class LevelsService {
 
     // XP ที่ได้วันนี้ (ตัดวันตามเวลาไทย) เทียบกับเพดานต่อวันของเซิร์ฟเวอร์ (0 = ไม่จำกัด)
     async today(guildId: string, userId: string): Promise<{ earned: number; dailyCap: number }> {
-        const [daily, { settings }] = await Promise.all([
+        const [daily, settings] = await Promise.all([
             this.prisma.xpDaily.findUnique({ where: { guildId_userId_day: { guildId, userId, day: bangkokDay() } } }),
-            this.settings(guildId),
+            this.cachedSettings(guildId),
         ]);
         return { earned: daily?.earned ?? 0, dailyCap: settings.dailyCap };
     }
 
     async history(guildId: string, query: { userId?: string; cursor?: number }): Promise<XpHistoryPage> {
-        const rows = await this.prisma.xpHistory.findMany({
-            where: { guildId, ...(query.userId ? { userId: query.userId } : {}), ...(query.cursor ? { id: { lt: query.cursor } } : {}) },
-            orderBy: { id: 'desc' },
-            take: 51,
-        });
+        const rows = await timeOperation('db', () =>
+            this.prisma.xpHistory.findMany({
+                where: { guildId, ...(query.userId ? { userId: query.userId } : {}), ...(query.cursor ? { id: { lt: query.cursor } } : {}) },
+                orderBy: { id: 'desc' },
+                take: 51,
+            }),
+        );
         const page = rows.slice(0, 50);
         // ชื่อให้หน้าเว็บแสดงแทน ID — สมาชิกจาก cache ของ Discord, แอดมินจากบัญชี Dashboard
         const userIds = [...new Set(page.map((row) => row.userId))];
-        if (this.discord.ready) await this.discord.cacheMembers(guildId, userIds);
-        const cache = this.discord.guild(guildId)?.members.cache;
         const actorIds = [...new Set(page.flatMap((row) => (row.actorId === null ? [] : [row.actorId])))];
-        const actors = actorIds.length
-            ? await this.prisma.user.findMany({
-                  where: { id: { in: actorIds } },
-                  select: { id: true, displayName: true, username: true, discordUsername: true },
-              })
-            : [];
+        const [, actors] = await Promise.all([
+            this.discord.ready ? timeOperation('profiles', () => this.discord.cacheMembers(guildId, userIds)) : Promise.resolve(),
+            actorIds.length
+                ? timeOperation('actors', () =>
+                      this.prisma.user.findMany({
+                          where: { id: { in: actorIds } },
+                          select: { id: true, displayName: true, username: true, discordUsername: true },
+                      }),
+                  )
+                : Promise.resolve([]),
+        ]);
+        const cache = this.discord.guild(guildId)?.members.cache;
         const actorName = new Map(actors.map((a) => [a.id, a.displayName || a.username || a.discordUsername || `#${a.id}`]));
         const items = page.map(({ guildId: _guild, ...row }) => ({
             ...row,

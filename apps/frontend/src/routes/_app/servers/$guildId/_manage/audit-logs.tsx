@@ -12,6 +12,7 @@ import { usePreloadTasks } from '@/hooks/use-preload-tasks';
 export interface AuditLogsSearch {
     source?: 'dashboard' | 'discord';
     q?: string;
+    action?: string;
     eventKey?: string;
     userId?: string;
     channelId?: string;
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/audit-logs'
     // ?q= / ?eventKey= / ?userId= / ?channelId= ตัวกรองเริ่มต้นของแท็บเหตุการณ์ใน Discord (ลิงก์จาก ⌘K และ Inspect Modal)
     validateSearch: (search: Record<string, unknown>): AuditLogsSearch => {
         const q = (typeof search.q === 'string' || typeof search.q === 'number') && String(search.q).trim() ? String(search.q).trim().slice(0, 100) : undefined;
+        const action = typeof search.action === 'string' && search.action.trim() ? search.action.trim().slice(0, 100) : undefined;
         const eventKey = typeof search.eventKey === 'string' && search.eventKey.trim() ? search.eventKey.trim().slice(0, 100) : undefined;
         const userId = cleanSnowflake(search.userId);
         const channelId = cleanSnowflake(search.channelId);
@@ -32,6 +34,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/audit-logs'
         return {
             source: search.source === 'discord' ? 'discord' : 'dashboard',
             ...(q ? { q } : {}),
+            ...(action ? { action } : {}),
             ...(eventKey ? { eventKey } : {}),
             ...(userId ? { userId } : {}),
             ...(channelId ? { channelId } : {}),
@@ -54,7 +57,7 @@ export const Route = createFileRoute('/_app/servers/$guildId/_manage/audit-logs'
 
 function AuditLogsPage() {
     const guildId = useGuildId();
-    const { source = 'dashboard', q, eventKey, userId, channelId, includeBots } = Route.useSearch();
+    const { source = 'dashboard', q, action, eventKey, userId, channelId, includeBots } = Route.useSearch();
     const navigate = useNavigate();
     const router = useRouter();
     const tasks = useMemo(
@@ -98,7 +101,12 @@ function AuditLogsPage() {
                             </TabsTrigger>
                         </TabsList>
                         <TabsContent value="dashboard">
-                            <DashboardAudit guildId={guildId} />
+                            <DashboardAudit
+                                key={`${q ?? ''}:${action ?? ''}`}
+                                guildId={guildId}
+                                initialQuery={source === 'dashboard' ? q : undefined}
+                                initialAction={source === 'dashboard' ? action : undefined}
+                            />
                         </TabsContent>
                         <TabsContent value="discord">
                             <DiscordActivity

@@ -333,9 +333,9 @@ function WelcomePage() {
                     <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                         <div className="space-y-4">
                             <Tabs value={section} onValueChange={(value) => setSection(value as Section)} className="gap-4">
-                                <TabsList className="w-full">
+                                <TabsList className="flex w-full overflow-x-auto">
                                     {SECTIONS().map((s) => (
-                                        <TabsTrigger key={s.value} value={s.value} className="flex-1">
+                                        <TabsTrigger key={s.value} value={s.value} className="shrink-0 flex-1 px-2 text-xs sm:px-3 sm:text-sm">
                                             {s.label}
                                         </TabsTrigger>
                                     ))}
@@ -357,7 +357,7 @@ function WelcomePage() {
                             </Tabs>
                         </div>
 
-                        <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+                        <div className="order-first space-y-4 xl:order-none xl:sticky xl:top-20 xl:self-start">
                             <p className="text-sm text-muted-foreground">{tr('welcome.discordPreviewDragTheAvatarOr')}</p>
                             <WelcomePreview
                                 draft={draft}

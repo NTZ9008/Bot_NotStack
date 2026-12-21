@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { formatThaiDuration } from './timezone';
 
@@ -36,6 +37,7 @@ const SERVER_JOIN_LEAVE_CONFIG = byLang(
 
 /** ชุดกราฟเปรียบเทียบกิจกรรมตามโมดูล Core และปลั๊กอินที่ติดตั้งจริง */
 export function SummaryCharts({ summary, installedPlugins }: { summary: CustomSummaryResponse; installedPlugins?: PluginId[] }) {
+    const isMobile = useIsMobile();
     const [chartMode, setChartMode] = useState<'area' | 'bar'>('area');
     const [prMode, setPrMode] = useState<'repo' | 'channel'>('repo');
 
@@ -262,14 +264,14 @@ export function SummaryCharts({ summary, installedPlugins }: { summary: CustomSu
                                 {voiceData.length === 0 ? (
                                     <EmptyState>{tr('customSummary.noVoiceActivityInTheSelected')}</EmptyState>
                                 ) : (
-                                    <ChartContainer config={VOICE_CONFIG()} className="h-[260px] w-full">
+                                    <ChartContainer config={VOICE_CONFIG()} className="h-56 w-full sm:h-[260px]">
                                         <BarChart data={voiceData} layout="vertical" margin={{ left: 6, right: 16 }}>
                                             <CartesianGrid horizontal={false} stroke="var(--border)" />
                                             <XAxis type="number" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} />
                                             <YAxis
                                                 type="category"
                                                 dataKey="label"
-                                                width={130}
+                                                width={isMobile ? 96 : 130}
                                                 tickLine={false}
                                                 axisLine={false}
                                                 tick={{ fill: 'var(--foreground)', fontSize: 11 }}
@@ -352,7 +354,7 @@ export function SummaryCharts({ summary, installedPlugins }: { summary: CustomSu
                                 {prData.length === 0 ? (
                                     <EmptyState>{tr('customSummary.noGithubPrAlertsInThe')}</EmptyState>
                                 ) : (
-                                    <ChartContainer config={PR_CONFIG()} className="h-[260px] w-full">
+                                    <ChartContainer config={PR_CONFIG()} className="h-56 w-full sm:h-[260px]">
                                         <BarChart data={prData} layout="vertical" margin={{ left: 6, right: 16 }}>
                                             <CartesianGrid horizontal={false} stroke="var(--border)" />
                                             <XAxis
@@ -365,7 +367,7 @@ export function SummaryCharts({ summary, installedPlugins }: { summary: CustomSu
                                             <YAxis
                                                 type="category"
                                                 dataKey="label"
-                                                width={140}
+                                                width={isMobile ? 96 : 140}
                                                 tickLine={false}
                                                 axisLine={false}
                                                 tick={{ fill: 'var(--foreground)', fontSize: 11 }}

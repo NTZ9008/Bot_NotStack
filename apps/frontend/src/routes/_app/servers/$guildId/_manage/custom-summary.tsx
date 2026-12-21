@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Clock, Layers3, Sparkles } from '@/components/icons';
 import { useCallback, useMemo, useState } from 'react';
-import { customSummaryChannelsQuery, customSummaryKey, fetchCustomSummary } from '@/api/custom-summary';
+import { toast } from 'sonner';
+import { customSummaryChannelsQuery, customSummaryKey, exportCustomSummaryCsv, fetchCustomSummary } from '@/api/custom-summary';
+import { downloadBlob, errorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/page-header';
 import { ErrorState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
@@ -54,7 +56,7 @@ function createDefaultDraft(installedPlugins?: readonly PluginId[]): { draft: Cu
 function CustomSummaryLoadingSkeleton() {
     return (
         <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
                 {[0, 1, 2, 3].map((idx) => (
                     <div key={idx} className="rounded-xl border border-border bg-card p-5">
                         <Skeleton className="h-4 w-32 bg-muted" />
@@ -85,6 +87,7 @@ function CustomLogSummaryPage() {
         nonce: 0,
     });
     const [pdfOpen, setPdfOpen] = useState(false);
+    const [exportingCsv, setExportingCsv] = useState(false);
 
     const { data: channels = [], isLoading: channelsLoading } = useQuery(customSummaryChannelsQuery(guildId));
 
@@ -171,6 +174,29 @@ function CustomLogSummaryPage() {
         setAppliedQuery((prev) => ({ payload, nonce: prev.nonce + 1 }));
     }, [draft, selectedActiveModules, validationError]);
 
+    const handleQuickExportCsv = useCallback(async () => {
+        if (!summary || exportingCsv) return;
+        setExportingCsv(true);
+        try {
+            const { blob, filename } = await exportCustomSummaryCsv(guildId, {
+                ...appliedQuery.payload,
+                modules: filterActiveSummaryModules(
+                    (appliedQuery.payload.modules ?? selectedActiveModules).filter((m): m is CustomSummaryModule => m !== 'devopsOther'),
+                    installedPlugins,
+                ),
+                title: tr('customSummary.serverActivitySummaryFor', { 0: summary.guild.name }),
+                maskIds: false,
+            });
+            downloadBlob(blob, filename || `notstack-summary-${guildId}.csv`);
+            const kb = Math.max(1, Math.round(blob.size / 1024));
+            toast.success(tr('customSummary.csvCreatedDownloaded', { 0: kb.toLocaleString('en-US') }));
+        } catch (err) {
+            toast.error(errorMessage(err));
+        } finally {
+            setExportingCsv(false);
+        }
+    }, [appliedQuery.payload, exportingCsv, guildId, installedPlugins, selectedActiveModules, summary]);
+
     return (
         <>
             <PageHeader
@@ -189,11 +215,13 @@ function CustomLogSummaryPage() {
                 installedPlugins={installedPlugins}
                 validationError={validationError}
                 isProcessing={isFetching}
+                isExportingCsv={exportingCsv}
                 hasSummary={Boolean(summary)}
                 onSelectPreset={handleSelectPreset}
                 onUpdate={handleUpdateDraft}
                 onReset={handleReset}
                 onRunSummary={handleRunSummary}
+                onExportCsv={() => void handleQuickExportCsv()}
                 onOpenPdfModal={() => setPdfOpen(true)}
             />
 

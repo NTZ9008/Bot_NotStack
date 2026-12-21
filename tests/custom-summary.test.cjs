@@ -9,17 +9,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const backendRequire = createRequire(path.resolve(__dirname, '../apps/backend/dist/main.js'));
-const {
-    pairVoiceSessions,
-    buildBangkokBuckets,
-    bangkokBucketKey,
-} = backendRequire('./custom-summary/voice-pairing.util.js');
-const {
-    renderCustomSummaryPdf,
-    buildReportHtml,
-    closePdfBrowser,
-    findBrowserExecutable,
-} = backendRequire('./custom-summary/custom-summary-pdf.service.js');
+const { pairVoiceSessions, buildBangkokBuckets, bangkokBucketKey } = backendRequire('./custom-summary/voice-pairing.util.js');
+const { renderCustomSummaryPdf, buildReportHtml, closePdfBrowser, findBrowserExecutable } = backendRequire('./custom-summary/custom-summary-pdf.service.js');
 const { CustomSummaryService } = backendRequire('./custom-summary/custom-summary.service.js');
 const { ChannelType } = backendRequire('discord.js');
 const {
@@ -93,18 +84,8 @@ describe('customSummary Zod schemas', () => {
         assert.deepEqual(legacy.modules, ['voice', 'server', 'devops']);
 
         assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, []), ['voice', 'messages', 'server']);
-        assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, ['grafana-alert']), [
-            'voice',
-            'messages',
-            'server',
-            'devops',
-        ]);
-        assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, ['github-pr']), [
-            'voice',
-            'messages',
-            'server',
-            'githubPr',
-        ]);
+        assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, ['grafana-alert']), ['voice', 'messages', 'server', 'devops']);
+        assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, ['github-pr']), ['voice', 'messages', 'server', 'githubPr']);
         assert.deepEqual(filterActiveSummaryModules(CUSTOM_SUMMARY_MODULES, ['github-pr', 'grafana-alert', 'jira-card']), [
             'voice',
             'messages',
@@ -202,9 +183,7 @@ describe('pairVoiceSessions engine', () => {
                 from,
                 to,
                 now,
-                activeVoiceStates: [
-                    { userId: USER_B, userName: 'บอมบ์', channelId: CH_VOICE_B, channelName: 'ห้องเสียง B' },
-                ],
+                activeVoiceStates: [{ userId: USER_B, userName: 'บอมบ์', channelId: CH_VOICE_B, channelName: 'ห้องเสียง B' }],
             },
             'hour',
         );
@@ -381,9 +360,51 @@ function buildSampleSummary(extraRows = 0) {
             totalEvents: 1518,
         },
         timeline: [
-            { bucket: '2026-11-07 00:00', label: '07/11', messages: 120, voiceJoins: 4, voiceLeaves: 4, voiceMinutes: 420, prSent: 2, prMerged: 1, prClosed: 0, grafanaAlerts: 1, jiraCards: 1, memberJoin: 1, memberLeave: 0 },
-            { bucket: '2026-11-08 00:00', label: '08/11', messages: 210, voiceJoins: 7, voiceLeaves: 6, voiceMinutes: 980, prSent: 4, prMerged: 3, prClosed: 1, grafanaAlerts: 0, jiraCards: 2, memberJoin: 2, memberLeave: 0 },
-            { bucket: '2026-11-09 00:00', label: '09/11', messages: 305, voiceJoins: 9, voiceLeaves: 9, voiceMinutes: 1450, prSent: 5, prMerged: 4, prClosed: 1, grafanaAlerts: 2, jiraCards: 1, memberJoin: 0, memberLeave: 1 },
+            {
+                bucket: '2026-11-07 00:00',
+                label: '07/11',
+                messages: 120,
+                voiceJoins: 4,
+                voiceLeaves: 4,
+                voiceMinutes: 420,
+                prSent: 2,
+                prMerged: 1,
+                prClosed: 0,
+                grafanaAlerts: 1,
+                jiraCards: 1,
+                memberJoin: 1,
+                memberLeave: 0,
+            },
+            {
+                bucket: '2026-11-08 00:00',
+                label: '08/11',
+                messages: 210,
+                voiceJoins: 7,
+                voiceLeaves: 6,
+                voiceMinutes: 980,
+                prSent: 4,
+                prMerged: 3,
+                prClosed: 1,
+                grafanaAlerts: 0,
+                jiraCards: 2,
+                memberJoin: 2,
+                memberLeave: 0,
+            },
+            {
+                bucket: '2026-11-09 00:00',
+                label: '09/11',
+                messages: 305,
+                voiceJoins: 9,
+                voiceLeaves: 9,
+                voiceMinutes: 1450,
+                prSent: 5,
+                prMerged: 4,
+                prClosed: 1,
+                grafanaAlerts: 2,
+                jiraCards: 1,
+                memberJoin: 0,
+                memberLeave: 1,
+            },
         ],
         voiceChannels: [
             {
@@ -583,12 +604,8 @@ describe('renderCustomSummaryPdf (Chromium formal Thai business report)', () => 
             const envBrowser = makeExec(`custom/${pathBinName}`);
             const pathDir = path.join(tmpRoot, 'bin');
             const pathBrowser = makeExec(`bin/${pathBinName}`);
-            const oldCached = makeExec(
-                `cache/chrome-headless-shell/linux-140.0.0.0/chrome-headless-shell-linux64/${cacheBinName}`,
-            );
-            const newCached = makeExec(
-                `cache/chrome-headless-shell/linux-157.0.8103.50/chrome-headless-shell-linux64/${cacheBinName}`,
-            );
+            const oldCached = makeExec(`cache/chrome-headless-shell/linux-140.0.0.0/chrome-headless-shell-linux64/${cacheBinName}`);
+            const newCached = makeExec(`cache/chrome-headless-shell/linux-157.0.8103.50/chrome-headless-shell-linux64/${cacheBinName}`);
             assert.ok(fs.existsSync(oldCached));
 
             // 1. คืนค่าจาก env พร้อมตัดเครื่องหมายคำพูดรอบ path
@@ -730,7 +747,7 @@ function createSummaryServiceMock(installedPlugins) {
                 if (keysArr.includes('commandUsed')) rows.push({ bucket: '2026-11-10 00:00', event_key: 'commandUsed', total: 7 });
                 return rows;
             }
-            if (sql.includes('COUNT(*) FILTER (WHERE event_key = \'messageSent\')::int AS messages') && sql.includes('GROUP BY channel_id')) {
+            if (sql.includes("COUNT(*) FILTER (WHERE event_key = 'messageSent')::int AS messages") && sql.includes('GROUP BY channel_id')) {
                 return [{ channel_id: CH_TEXT, channel_name: 'peagasus', messages: 15, deleted: 0, edited: 0, other_events: 2 }];
             }
             if (sql.includes('GROUP BY user_id')) {
@@ -872,9 +889,7 @@ describe('buildReportHtml plugin visibility', () => {
     it('hides all plugin sections, series and columns when 0 plugins are installed', () => {
         const sample = buildSampleSummary(0);
         sample.installedPlugins = [];
-        sample.channelBreakdown = sample.channelBreakdown
-            .filter((ch) => ch.id !== CH_DEVOPS && ch.channelId !== CH_DEVOPS)
-            .map((ch) => ({ ...ch }));
+        sample.channelBreakdown = sample.channelBreakdown.filter((ch) => ch.id !== CH_DEVOPS && ch.channelId !== CH_DEVOPS).map((ch) => ({ ...ch }));
 
         const html = buildReportHtml(sample, renderOpts, renderOpts.printedAt);
         assert.match(html, /สมาชิกและระบบ/);
@@ -916,13 +931,9 @@ describe('buildReportHtml plugin visibility', () => {
 describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
     const { withPdfSlot, setPdfBrowserIdleTimeoutMs } = backendRequire('./custom-summary/pdf-browser.manager.js');
     const { CustomSummaryPdfService } = backendRequire('./custom-summary/custom-summary-pdf.service.js');
-    const {
-        safeJsonRecord,
-        classifySummaryChannel,
-        aggregatePrRows,
-        aggregateGrafanaRows,
-        aggregateJiraTickets,
-    } = backendRequire('./custom-summary/custom-summary.aggregator.js');
+    const { safeJsonRecord, classifySummaryChannel, aggregatePrRows, aggregateGrafanaRows, aggregateJiraTickets } = backendRequire(
+        './custom-summary/custom-summary.aggregator.js',
+    );
 
     it('enforces PDF concurrency slots, queue bounds, idle timeout setter, and service lifecycle', async () => {
         setPdfBrowserIdleTimeoutMs(300_000);
@@ -930,8 +941,18 @@ describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
 
         let release1;
         let release2;
-        const p1 = withPdfSlot(() => new Promise((r) => { release1 = () => r('one'); }));
-        const p2 = withPdfSlot(() => new Promise((r) => { release2 = () => r('two'); }));
+        const p1 = withPdfSlot(
+            () =>
+                new Promise((r) => {
+                    release1 = () => r('one');
+                }),
+        );
+        const p2 = withPdfSlot(
+            () =>
+                new Promise((r) => {
+                    release2 = () => r('two');
+                }),
+        );
         const queued = Array.from({ length: 8 }, (_, idx) => withPdfSlot(async () => `q-${idx}`));
         await assert.rejects(() => withPdfSlot(async () => 'overflow'), /จำนวนมาก/);
 
@@ -972,10 +993,46 @@ describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
 
         const prAgg = aggregatePrRows(
             [
-                { message_id: 'm1', kind: 'sent', created_at: from, repo_full_name: 'a/b', pr_number: 1, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T1' },
-                { message_id: 'm2', kind: 'merged', created_at: from, repo_full_name: 'a/b', pr_number: 1, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T1' },
-                { message_id: 'm3', kind: 'closed', created_at: from, repo_full_name: 'a/b', pr_number: null, channel_id: null, pr_author: 'dependabot[bot]', pr_title: 'Bot' },
-                { message_id: 'm4', kind: 'closed', created_at: from, repo_full_name: 'a/b', pr_number: 2, channel_id: CH_DEVOPS, pr_author: 'alice', pr_title: 'T2' },
+                {
+                    message_id: 'm1',
+                    kind: 'sent',
+                    created_at: from,
+                    repo_full_name: 'a/b',
+                    pr_number: 1,
+                    channel_id: CH_DEVOPS,
+                    pr_author: 'alice',
+                    pr_title: 'T1',
+                },
+                {
+                    message_id: 'm2',
+                    kind: 'merged',
+                    created_at: from,
+                    repo_full_name: 'a/b',
+                    pr_number: 1,
+                    channel_id: CH_DEVOPS,
+                    pr_author: 'alice',
+                    pr_title: 'T1',
+                },
+                {
+                    message_id: 'm3',
+                    kind: 'closed',
+                    created_at: from,
+                    repo_full_name: 'a/b',
+                    pr_number: null,
+                    channel_id: null,
+                    pr_author: 'dependabot[bot]',
+                    pr_title: 'Bot',
+                },
+                {
+                    message_id: 'm4',
+                    kind: 'closed',
+                    created_at: from,
+                    repo_full_name: 'a/b',
+                    pr_number: 2,
+                    channel_id: CH_DEVOPS,
+                    pr_author: 'alice',
+                    pr_title: 'T2',
+                },
             ],
             cfg,
             channelMeta,
@@ -1003,7 +1060,17 @@ describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
 
         const jiraAgg = aggregateJiraTickets(
             [
-                { id: 1, userId: USER_A, userName: 'Alice', channelId: CH_DEVOPS, issueKey: 'P-1', issueType: 'Bug', title: 'B', createdAt: from, closedAt: cutoff },
+                {
+                    id: 1,
+                    userId: USER_A,
+                    userName: 'Alice',
+                    channelId: CH_DEVOPS,
+                    issueKey: 'P-1',
+                    issueType: 'Bug',
+                    title: 'B',
+                    createdAt: from,
+                    closedAt: cutoff,
+                },
                 { id: 2, userId: USER_B, userName: 'Bob', channelId: CH_TEXT, issueKey: null, issueType: 'Task', title: 'T', createdAt: from, closedAt: null },
             ],
             cfg,
@@ -1014,5 +1081,128 @@ describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
         assert.equal(jiraAgg.jiraCreated, 2);
         assert.equal(jiraAgg.jiraIssueCreated, 1);
         assert.equal(jiraAgg.jiraClosed, 1);
+    });
+});
+
+describe('Custom Summary CSV export & Discord delivery', () => {
+    const { buildCustomSummaryCsv, customSummarySendDiscordSchema } = require('../packages/shared/dist');
+    const { CustomSummaryController } = require('../apps/backend/dist/custom-summary/custom-summary.controller');
+    const { CustomSummaryService } = require('../apps/backend/dist/custom-summary/custom-summary.service');
+
+    it('buildCustomSummaryCsv outputs UTF-8 BOM, escapes formula injection, and masks IDs when requested', () => {
+        const sample = buildSampleSummary(1);
+        sample.topContributors[0].userName = '=CMD()';
+        sample.installedPlugins = ['github-pr'];
+
+        const unmasked = buildCustomSummaryCsv(sample, { title: 'Weekly Report', adminName: 'Admin', maskIds: false });
+        assert.ok(unmasked.startsWith('\uFEFF'));
+        assert.match(unmasked, /'=CMD\(\)/);
+        assert.ok(unmasked.includes(sample.guild.id));
+        assert.ok(unmasked.includes(sample.topContributors[0].userId));
+
+        const masked = buildCustomSummaryCsv(sample, { title: 'Weekly Report', adminName: 'Admin', maskIds: true, includeDetailedLogs: false });
+        assert.ok(masked.includes('[HIDDEN]'));
+        assert.equal(masked.includes(sample.guild.id), false);
+        assert.equal(masked.includes('=== บันทึกรายบรรทัด (Detailed Logs) ==='), false);
+
+        // ตัวเลขติดลบต้องเป็นตัวเลข ไม่โดนเติม ' แต่ข้อความที่ขึ้นต้นด้วย - ยังโดน
+        sample.kpis.server.netMembers = -3;
+        sample.topContributors[0].userName = '-cmd';
+        const negative = buildCustomSummaryCsv(sample, {});
+        assert.match(negative, /,-3(\r|$)/m);
+        assert.equal(negative.includes("'-3"), false);
+        assert.match(negative, /'-cmd/);
+    });
+
+    it('CustomSummaryService.deliverReportToDiscord sends embed/PDF safely with allowedMentions disabled and rejects invalid channels', async () => {
+        const sentPayloads = [];
+        const discord = {
+            requireReady() {},
+            fetchGuildChannel: async (_gid, cid) =>
+                cid === '12345678901234567'
+                    ? {
+                          id: cid,
+                          name: 'reports',
+                          isTextBased: () => true,
+                          isVoiceBased: () => false,
+                          isSendable: () => true,
+                          send: async (payload) => {
+                              sentPayloads.push(payload);
+                              return { id: 'msg-999' };
+                          },
+                      }
+                    : null,
+        };
+        const service = new CustomSummaryService({}, discord, {});
+        const sample = buildSampleSummary(0);
+
+        await assert.rejects(
+            service.deliverReportToDiscord('g1', sample, {
+                targetChannelId: '99999999999999999',
+                title: 'Test',
+                adminName: 'Admin',
+                format: 'embed',
+            }),
+            /ไม่พบห้องข้อความนี้ในเซิร์ฟเวอร์/,
+        );
+
+        const delivered = await service.deliverReportToDiscord('g1', sample, {
+            targetChannelId: '12345678901234567',
+            title: 'Monthly Summary',
+            adminName: 'Admin',
+            maskIds: true,
+            format: 'both',
+            pdfBuffer: Buffer.from('%PDF-1.4'),
+            pdfFilename: 'summary.pdf',
+        });
+        assert.equal(delivered.success, true);
+        assert.equal(delivered.channelName, 'reports');
+        assert.equal(delivered.messageId, 'msg-999');
+        assert.equal(sentPayloads.length, 1);
+        assert.deepEqual(sentPayloads[0].allowedMentions, { parse: [] });
+        assert.equal(sentPayloads[0].embeds.length, 1);
+        assert.equal(sentPayloads[0].files.length, 1);
+
+        // Controller exportCsv & sendDiscord wiring + audit recording
+        const ctrl = new CustomSummaryController(
+            {
+                buildSummary: async () => sample,
+                deliverReportToDiscord: async (_gid, s, opts) => service.deliverReportToDiscord('g1', s, opts),
+            },
+            { render: async () => Buffer.from('%PDF-1.4') },
+        );
+        const csvAudit = {};
+        const csvFile = await ctrl.exportCsv(
+            'g1',
+            {
+                title: 'CSV Test',
+                channelIds: [],
+                modules: ['messages'],
+                includeBots: false,
+                includeDetailedLogs: true,
+                detailedLogLimit: 50,
+                interval: 'auto',
+                maskIds: false,
+            },
+            { displayName: 'Boss' },
+            csvAudit,
+        );
+        const csvHeaders = csvFile.getHeaders();
+        assert.equal(csvHeaders.type, 'text/csv; charset=utf-8');
+        assert.match(csvHeaders.disposition, /^attachment; filename="notstack-summary-g1-/);
+        const csvBody = Buffer.concat(await csvFile.getStream().toArray()).toString('utf8');
+        assert.ok(csvBody.startsWith('\uFEFF'));
+        assert.equal(csvHeaders.length, Buffer.byteLength(csvBody, 'utf8'));
+        assert.equal(csvAudit.extra.title, 'CSV Test');
+
+        const sendAudit = {};
+        const parsedSend = customSummarySendDiscordSchema.parse({
+            targetChannelId: '12345678901234567',
+            format: 'embed',
+        });
+        const sendRes = await ctrl.sendDiscord('g1', parsedSend, { displayName: 'Boss' }, sendAudit);
+        assert.equal(sendRes.success, true);
+        assert.equal(sendAudit.targetId, '12345678901234567');
+        assert.equal(sendAudit.extra.format, 'embed');
     });
 });

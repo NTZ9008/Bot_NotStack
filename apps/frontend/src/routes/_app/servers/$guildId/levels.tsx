@@ -69,7 +69,7 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                         onChange={find}
                         ariaLabel={tr('levels.searchMembersByNameOrDiscord')}
                         placeholder={tr('levels.startOfANameOrDiscord')}
-                        className="w-full max-w-xs"
+                        className="w-full sm:max-w-xs"
                     />
                     {user.discordId && (
                         <Button
@@ -94,7 +94,57 @@ function Leaderboard({ guildId, initialQuery = '', onManage }: { guildId: string
                     <ErrorState error={query.error} onRetry={() => void query.refetch()} />
                 ) : (
                     <>
-                        <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+                        <div className="space-y-2 md:hidden">
+                            {query.data?.items.map((row) => {
+                                const previous = xpAtLevel(row.level, query.data.settings),
+                                    next = xpForNextLevel(row.level, query.data.settings);
+                                const percent = Math.max(0, Math.min(100, ((row.xp - previous) / (next - previous)) * 100));
+                                return (
+                                    <div
+                                        key={row.userId}
+                                        className={cn(
+                                            'rounded-2xl border border-border/80 bg-card p-3',
+                                            row.userId === user.discordId && 'border-primary/40 bg-primary/8',
+                                        )}
+                                    >
+                                        <div className="flex items-center gap-2.5">
+                                            <RankBadge rank={row.rank} />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-semibold">{row.username}</p>
+                                                <p className="truncate font-mono text-[10px] text-muted-foreground">{row.userId}</p>
+                                            </div>
+                                            <LevelChip level={row.level} />
+                                        </div>
+                                        <div className="mt-2.5 space-y-1.5 border-t border-border/60 pt-2">
+                                            <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                                                <span className="text-muted-foreground">
+                                                    {row.xp.toLocaleString()} / {next.toLocaleString()} XP
+                                                </span>
+                                                {onManage && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="xs"
+                                                        className="h-7 px-2.5"
+                                                        aria-label={tr('levels.manageXpOf', { name: row.username })}
+                                                        onClick={() => onManage({ userId: row.userId, username: row.username })}
+                                                    >
+                                                        {tr('levels.manage')}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            <LevelBar level={row.level} percent={percent} label={tr('levels.levelProgressOf', { 0: row.username })} />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            {!query.data?.items.length && (
+                                <p className="rounded-xl border border-border/80 py-10 text-center text-sm text-muted-foreground">
+                                    {tr('levels.noXpDataMatchesYourSearch')}
+                                </p>
+                            )}
+                        </div>
+                        <div className="hidden overflow-hidden rounded-xl border border-border/80 bg-card md:block">
                             <Table>
                                 <TableHeader className="bg-muted/50">
                                     <TableRow className="hover:bg-transparent">

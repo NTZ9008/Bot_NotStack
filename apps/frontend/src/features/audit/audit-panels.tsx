@@ -108,9 +108,20 @@ function DetailDialog({ title, rows, json, onClose }: { title: string | null; ro
 // การกระทำบน Dashboard
 // ==========================================
 // การกระทำบน Dashboard — guildId = เฉพาะการแก้ค่าของเซิร์ฟเวอร์นั้น, ไม่ระบุ = ทั้งระบบ (ADMIN)
-export function DashboardAudit({ guildId }: { guildId?: string }) {
-    const [q, setQ] = useState('');
-    const [filters, setFilters] = useState<AuditFilters>({});
+export function DashboardAudit({
+    guildId,
+    initialQuery,
+    initialAction,
+}: {
+    guildId?: string;
+    initialQuery?: string;
+    initialAction?: string;
+}) {
+    const [q, setQ] = useState(initialQuery ?? '');
+    const [filters, setFilters] = useState<AuditFilters>({
+        ...(initialQuery?.trim() ? { q: initialQuery.trim() } : {}),
+        ...(initialAction?.trim() ? { action: initialAction.trim() } : {}),
+    });
     const [detail, setDetail] = useState<AuditLogItem | null>(null);
     const { data: actions = [] } = useQuery(auditActionsQuery(guildId));
     const logs = useInfiniteQuery(auditLogsQuery(filters, guildId));

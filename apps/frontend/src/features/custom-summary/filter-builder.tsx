@@ -10,6 +10,7 @@ import {
     Bot,
     CalendarClock,
     Download,
+    FileSpreadsheet,
     Filter,
     GitPullRequest,
     Lock,
@@ -171,11 +172,13 @@ export interface FilterBuilderProps {
     installedPlugins?: PluginId[];
     validationError: string | null;
     isProcessing: boolean;
+    isExportingCsv?: boolean;
     hasSummary: boolean;
     onSelectPreset: (preset: DatePresetKey, hours?: number) => void;
     onUpdate: (patch: Partial<CustomSummaryDraftFilter>) => void;
     onReset: () => void;
     onRunSummary: () => void;
+    onExportCsv?: () => void;
     onOpenPdfModal: () => void;
 }
 
@@ -188,11 +191,13 @@ export function FilterBuilder({
     installedPlugins,
     validationError,
     isProcessing,
+    isExportingCsv = false,
     hasSummary,
     onSelectPreset,
     onUpdate,
     onReset,
     onRunSummary,
+    onExportCsv,
     onOpenPdfModal,
 }: FilterBuilderProps) {
     const [memberPopoverOpen, setMemberPopoverOpen] = useState(false);
@@ -287,7 +292,7 @@ export function FilterBuilder({
 
                                 {tr('customSummary.timeRange')}
                             </Label>
-                            <div className="flex flex-wrap gap-1.5">
+                            <div className="flex w-full gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 ring-1 ring-border sm:flex-wrap sm:bg-transparent sm:p-0 sm:ring-0">
                                 {DATE_PRESETS().map((preset) => {
                                     const active = draft.preset === preset.key;
                                     return (
@@ -298,7 +303,7 @@ export function FilterBuilder({
                                             variant={active ? 'default' : 'outline'}
                                             onClick={() => onSelectPreset(preset.key, preset.hours)}
                                             className={cn(
-                                                'h-8 px-3 text-xs',
+                                                'h-8 shrink-0 px-3 text-xs whitespace-nowrap',
                                                 active
                                                     ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/80'
                                                     : 'border-border bg-background text-muted-foreground hover:bg-muted/80 hover:text-foreground',
@@ -411,7 +416,7 @@ export function FilterBuilder({
                                                 {tr('common.findMember')}
                                             </Button>
                                         </PopoverTrigger>
-                                        <PopoverContent align="end" className="w-72 border-border bg-card p-2.5 text-foreground">
+                                        <PopoverContent align="end" className="w-[min(92vw,18rem)] border-border bg-card p-2.5 text-foreground">
                                             <Input
                                                 value={memberSearch}
                                                 onChange={(e) => setMemberSearch(e.target.value)}
@@ -508,7 +513,7 @@ export function FilterBuilder({
                     </div>
 
                     {/* แถว Action + Validation */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                         <div className="text-xs">
                             {validationError ? (
                                 <span className="font-medium text-destructive">{validationError}</span>
@@ -519,27 +524,39 @@ export function FilterBuilder({
                             )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
                             <Button
                                 type="button"
                                 onClick={onRunSummary}
                                 disabled={isProcessing || Boolean(validationError)}
-                                className="h-9 bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/80"
+                                className="col-span-2 h-9 w-full bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/80 sm:col-span-1 sm:w-auto"
                             >
                                 {isProcessing ? <Spinner className="mr-1.5 size-4" /> : <Play className="mr-1.5 size-4" />}
                                 {isProcessing ? tr('customSummary.processing') : tr('customSummary.runSummary')}
                             </Button>
+
+                            {onExportCsv && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={onExportCsv}
+                                    disabled={!hasSummary || isProcessing || isExportingCsv}
+                                    className="h-9 w-full border-border bg-background px-3.5 font-medium sm:w-auto"
+                                >
+                                    {isExportingCsv ? <Spinner className="mr-1.5 size-4" /> : <FileSpreadsheet className="mr-1.5 size-4" />}
+                                    {isExportingCsv ? tr('customSummary.exportingCsv') : tr('customSummary.exportCsv')}
+                                </Button>
+                            )}
 
                             <Button
                                 type="button"
                                 variant="outline"
                                 onClick={onOpenPdfModal}
                                 disabled={!hasSummary || isProcessing}
-                                className="h-9 border-highlight/40 bg-highlight/10 px-4 font-medium text-highlight hover:bg-highlight/20 hover:text-highlight"
+                                className="h-9 w-full border-highlight/40 bg-highlight/10 px-3.5 font-medium text-highlight hover:bg-highlight/20 hover:text-highlight sm:w-auto"
                             >
                                 <Download className="mr-1.5 size-4" />
-
-                                {tr('customSummary.exportAsPdf')}
+                                {tr('customSummary.exportAndSendModalButton')}
                             </Button>
                         </div>
                     </div>

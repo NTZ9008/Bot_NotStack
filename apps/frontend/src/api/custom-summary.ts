@@ -1,8 +1,11 @@
 import type {
     CustomSummaryChannelOption,
+    CustomSummaryCsvRequestInput,
     CustomSummaryPdfRequestInput,
     CustomSummaryRequestInput,
     CustomSummaryResponse,
+    CustomSummarySendDiscordInput,
+    CustomSummarySendDiscordResponse,
 } from '@notstack/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api, type ApiBlobResponse } from '../lib/api';
@@ -30,5 +33,20 @@ export function exportCustomSummaryPdf(guildId: string, body: CustomSummaryPdfRe
         method: 'POST',
         body,
         responseType: 'blob',
+    });
+}
+
+export function exportCustomSummaryCsv(guildId: string, body: CustomSummaryCsvRequestInput) {
+    return api<ApiBlobResponse>(`/guilds/${guildId}/custom-summary/csv`, {
+        method: 'POST',
+        body,
+        responseType: 'blob',
+    });
+}
+
+export function sendCustomSummaryDiscord(guildId: string, body: CustomSummarySendDiscordInput) {
+    return api<CustomSummarySendDiscordResponse>(`/guilds/${guildId}/custom-summary/send-discord`, {
+        method: 'POST',
+        body,
     });
 }
