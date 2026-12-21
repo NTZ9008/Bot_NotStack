@@ -66,6 +66,9 @@ const userCell = (name: string, id: string, isBot = false) => (
     </div>
 );
 
+// ลิงก์ในแถวไม่ให้ไปเปิด Inspect ของแถวซ้อน (คลิกแถว = เปิด Inspect)
+const stopRowClick = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
 function buildTopUserColumns(guildId: string): ColumnDef<TopUser>[] {
     return [
         { accessorKey: 'rank', header: '#', cell: ({ row }) => <RankBadge rank={row.original.rank} /> },
@@ -79,16 +82,21 @@ function buildTopUserColumns(guildId: string): ColumnDef<TopUser>[] {
             id: 'quickLinks',
             header: tr('inspect.quickLinks'),
             cell: ({ row: { original: u } }) => (
-                <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center gap-1">
                     {!u.isBot && (
                         <Button asChild size="xs" variant="ghost" className="h-7 px-2 text-xs" title={tr('inspect.viewLevelsXp')}>
-                            <Link to="/servers/$guildId/levels" params={{ guildId }} search={{ q: u.userId }}>
+                            <Link to="/servers/$guildId/levels" params={{ guildId }} search={{ q: u.userId }} onClick={stopRowClick}>
                                 <Award className="size-3.5" />
                             </Link>
                         </Button>
                     )}
                     <Button asChild size="xs" variant="ghost" className="h-7 px-2 text-xs" title={tr('inspect.viewDiscordActivity')}>
-                        <Link to="/servers/$guildId/audit-logs" params={{ guildId }} search={{ source: 'discord', userId: u.userId }}>
+                        <Link
+                            to="/servers/$guildId/audit-logs"
+                            params={{ guildId }}
+                            search={{ source: 'discord', userId: u.userId }}
+                            onClick={stopRowClick}
+                        >
                             <FileSearch className="size-3.5" />
                         </Link>
                     </Button>
