@@ -256,7 +256,32 @@ function XpHistoryTable({ guildId, userId, showMember = false }: { guildId: stri
     ];
     return (
         <>
-            <div className="overflow-x-auto">
+            <ul className="divide-y rounded-xl border md:hidden">
+                {items.map((row) => (
+                    <li key={row.id} className="flex items-start justify-between gap-3 p-3 text-sm">
+                        <div className="min-w-0">
+                            {showMember && (
+                                <p className="truncate font-semibold">
+                                    {row.username ?? row.userId}
+                                    {row.username && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{row.userId}</span>}
+                                </p>
+                            )}
+                            <p className="font-medium">{sourceLabel(row.source)}</p>
+                            {extraReason(row) && <p className="break-words text-xs text-muted-foreground">{extraReason(row)}</p>}
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                {formatDateTime(row.createdAt)} · {tr('levels.by')}{' '}
+                                {row.actorId === null ? tr('common.auto') : (row.actorName ?? `#${row.actorId}`)}
+                            </p>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                            <p className={`font-semibold ${row.delta >= 0 ? 'text-success' : 'text-destructive'}`}>{signed(row.delta)}</p>
+                            <p className="text-xs text-muted-foreground">= {row.balance.toLocaleString()}</p>
+                        </div>
+                    </li>
+                ))}
+                {!items.length && <li className="p-6 text-center text-muted-foreground">{tr('levels.noHistoryYet')}</li>}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                     <thead>
                         <tr className="border-b text-muted-foreground">

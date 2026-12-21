@@ -83,10 +83,10 @@ export function applyMarkdown(value: string, start: number, end: number, action:
 // แถบปุ่มจัดรูปแบบตาม Markdown ของ Discord
 export function MarkdownToolbar({ textareaRef, onApply }: { textareaRef: RefObject<HTMLTextAreaElement | null>; onApply: (action: MarkdownAction) => void }) {
     return (
-        <div className="flex flex-wrap items-center gap-0.5 rounded-t-lg border border-b-0 bg-muted/40 p-1">
+        <div className="flex flex-nowrap items-center gap-0.5 overflow-x-auto rounded-t-lg border border-b-0 bg-muted/40 p-1 sm:flex-wrap">
             {BUTTONS().map((button, i) =>
                 button === 'sep' ? (
-                    <Separator key={`sep-${i}`} orientation="vertical" className="mx-1 h-5" />
+                    <Separator key={`sep-${i}`} orientation="vertical" className="mx-1 h-5 shrink-0" />
                 ) : (
                     <Tooltip key={button.action}>
                         <TooltipTrigger asChild>
@@ -94,6 +94,7 @@ export function MarkdownToolbar({ textareaRef, onApply }: { textareaRef: RefObje
                                 type="button"
                                 variant="ghost"
                                 size="icon-sm"
+                                className="shrink-0"
                                 aria-label={button.title}
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => {

@@ -308,13 +308,46 @@ export function SummaryTables({ summary, installedPlugins }: { summary: CustomSu
                     {summary.channelBreakdown.length === 0 ? (
                         <EmptyState>{tr('customSummary.noPerChannelActivityForThe')}</EmptyState>
                     ) : (
-                        <DataTable
-                            columns={channelColumns}
-                            data={summary.channelBreakdown}
-                            globalFilter={channelSearch}
-                            className="border-border bg-background/40"
-                            empty={tr('customSummary.noChannelsMatchYourSearch')}
-                        />
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {summary.channelBreakdown
+                                    .filter((row) => !channelSearch.trim() || row.channelName.toLowerCase().includes(channelSearch.trim().toLowerCase()))
+                                    .slice(0, 30)
+                                    .map((row) => (
+                                        <div key={row.channelId} className="rounded-xl border border-border/80 bg-background/50 p-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="truncate text-sm font-semibold">#{row.channelName}</p>
+                                                <Badge variant="outline" className="shrink-0 text-[10px]">
+                                                    {row.totalActivity.toLocaleString('en-US')}
+                                                </Badge>
+                                            </div>
+                                            <div className="mt-2 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-[11px] tabular-nums">
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.messages')}</span>
+                                                    <p className="font-semibold">{row.messages.toLocaleString('en-US')}</p>
+                                                </div>
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.voiceChannels')}</span>
+                                                    <p className="font-semibold">{row.voiceMinutes.toLocaleString('en-US')}m</p>
+                                                </div>
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.joins')}</span>
+                                                    <p className="font-semibold">{row.voiceJoins.toLocaleString('en-US')}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
+                            <div className="hidden md:block">
+                                <DataTable
+                                    columns={channelColumns}
+                                    data={summary.channelBreakdown}
+                                    globalFilter={channelSearch}
+                                    className="border-border bg-background/40"
+                                    empty={tr('customSummary.noChannelsMatchYourSearch')}
+                                />
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -346,13 +379,58 @@ export function SummaryTables({ summary, installedPlugins }: { summary: CustomSu
                     {contributorRows.length === 0 ? (
                         <EmptyState>{tr('customSummary.noUsersWithActivityInThe')}</EmptyState>
                     ) : (
-                        <DataTable
-                            columns={contributorColumns}
-                            data={contributorRows}
-                            globalFilter={userSearch}
-                            className="border-border bg-background/40"
-                            empty={tr('customSummary.noUsersMatchYourSearch')}
-                        />
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {contributorRows
+                                    .filter(
+                                        (row) =>
+                                            !userSearch.trim() ||
+                                            row.userName.toLowerCase().includes(userSearch.trim().toLowerCase()) ||
+                                            row.userId.includes(userSearch.trim()),
+                                    )
+                                    .slice(0, 30)
+                                    .map((row, idx) => (
+                                        <div key={row.userId} className="rounded-xl border border-border/80 bg-background/50 p-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                                                        <span className="text-xs text-muted-foreground">#{idx + 1}</span>
+                                                        {row.userName}
+                                                        {row.isBot && <Badge variant="secondary">BOT</Badge>}
+                                                    </p>
+                                                    <p className="truncate font-mono text-[10px] text-muted-foreground">{row.userId}</p>
+                                                </div>
+                                                <span className="shrink-0 text-sm font-bold text-primary tabular-nums">
+                                                    {row.totalScore.toLocaleString('en-US')}
+                                                </span>
+                                            </div>
+                                            <div className="mt-2 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-[11px] tabular-nums">
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.messages')}</span>
+                                                    <p className="font-semibold">{row.messages.toLocaleString('en-US')}</p>
+                                                </div>
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.voiceChannels')}</span>
+                                                    <p className="font-semibold">{row.voiceMinutes.toLocaleString('en-US')}m</p>
+                                                </div>
+                                                <div>
+                                                    <span className="text-muted-foreground">{tr('common.command')}</span>
+                                                    <p className="font-semibold">{row.commandsUsed.toLocaleString('en-US')}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
+                            <div className="hidden md:block">
+                                <DataTable
+                                    columns={contributorColumns}
+                                    data={contributorRows}
+                                    globalFilter={userSearch}
+                                    className="border-border bg-background/40"
+                                    empty={tr('customSummary.noUsersMatchYourSearch')}
+                                />
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -376,7 +454,7 @@ export function SummaryTables({ summary, installedPlugins }: { summary: CustomSu
                         size="sm"
                         variant="outline"
                         onClick={() => setShowDetailedPreview((prev) => !prev)}
-                        className="border-border bg-background text-xs text-foreground hover:bg-muted"
+                        className="w-full border-border bg-background text-xs text-foreground hover:bg-muted sm:w-auto"
                     >
                         {showDetailedPreview ? (
                             <>
@@ -398,7 +476,28 @@ export function SummaryTables({ summary, installedPlugins }: { summary: CustomSu
                         {summary.detailedLogs.length === 0 ? (
                             <EmptyState>{tr('customSummary.noLogEntriesInThisScope')}</EmptyState>
                         ) : (
-                            <DataTable columns={logColumns} data={summary.detailedLogs} className="border-border bg-background/40" />
+                            <>
+                                <div className="space-y-2 md:hidden">
+                                    {summary.detailedLogs.slice(0, 50).map((log) => (
+                                        <div key={log.id} className="rounded-xl border border-border/80 bg-background/50 p-3 text-xs">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <Badge variant="outline" className="text-[10px]">
+                                                    {log.eventLabel}
+                                                </Badge>
+                                                <span className="text-[10px] text-muted-foreground">{formatBangkokShortTime(log.createdAt)}</span>
+                                            </div>
+                                            <p className="mt-1.5 font-medium text-foreground">
+                                                {log.userName ?? '-'}
+                                                {log.channelName && <span className="font-normal text-muted-foreground"> · #{log.channelName}</span>}
+                                            </p>
+                                            <p className="mt-1 line-clamp-2 text-muted-foreground">{log.summary}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden md:block">
+                                    <DataTable columns={logColumns} data={summary.detailedLogs} className="border-border bg-background/40" />
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 )}

@@ -74,24 +74,24 @@ export function SaveBar({
         <div
             ref={bar}
             className={cn(
-                'sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-2xl border bg-card/95 p-3 shadow-soft backdrop-blur-md transition-[border-color,box-shadow] duration-200',
+                'sticky bottom-2 z-20 flex flex-col gap-2 rounded-2xl border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-soft backdrop-blur-md transition-[border-color,box-shadow] duration-200 sm:bottom-3 sm:flex-row sm:flex-wrap sm:items-center sm:pb-3',
                 dirty ? 'border-primary/40 ring-2 ring-primary/15' : 'border-border',
             )}
         >
-            {children}
-            <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+            {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:ms-auto">
                 {dirty && (
-                    <Badge variant="warning" className="gap-1.5">
+                    <Badge variant="warning" className="mr-auto gap-1.5 sm:mr-0">
                         <span aria-hidden className="size-1.5 rounded-full bg-warning" />
                         {tr('common.youHaveUnsavedChanges')}
                     </Badge>
                 )}
                 {onReset && (
-                    <Button variant="outline" disabled={!dirty || saving} onClick={onReset}>
+                    <Button variant="outline" className="flex-1 sm:flex-initial" disabled={!dirty || saving} onClick={onReset}>
                         <RotateCcw /> {tr('common.cancelChanges')}
                     </Button>
                 )}
-                <Button onClick={onSave} disabled={!dirty || saving || invalid} title={isMac ? '⌘S' : 'Ctrl+S'}>
+                <Button className="flex-1 sm:flex-initial" onClick={onSave} disabled={!dirty || saving || invalid} title={isMac ? '⌘S' : 'Ctrl+S'}>
                     {saving ? <Spinner /> : <Save />} {saveLabel}
                     <Kbd className="ml-1 hidden border-primary-foreground/25 bg-primary-foreground/15 text-[10px] text-primary-foreground sm:inline-flex">
                         {isMac ? '⌘S' : 'Ctrl+S'}

@@ -45,7 +45,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 function DurationSelect({ value, onChange, max, unit }: { value: number; onChange: (value: number) => void; max: number; unit: string }) {
     return (
         <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
-            <SelectTrigger className="w-28">
+            <SelectTrigger className="min-w-0 flex-1 sm:w-28 sm:flex-initial">
                 <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72">
@@ -211,7 +211,7 @@ function RoomAccessPage() {
     const columns: ColumnDef<RoomAccessItem>[] = [
         {
             id: 'user',
-            header: 'User',
+            header: tr('roomAccess.colUser'),
             cell: ({ row: { original: item } }) => (
                 <div className="flex items-center gap-3">
                     <img src={item.avatar ?? DEFAULT_AVATAR} alt="" className="size-8 rounded-full" />
@@ -222,10 +222,10 @@ function RoomAccessPage() {
                 </div>
             ),
         },
-        { accessorKey: 'roomName', header: 'Room' },
+        { accessorKey: 'roomName', header: tr('roomAccess.colRoom') },
         {
             accessorKey: 'type',
-            header: 'Type',
+            header: tr('roomAccess.colType'),
             cell: ({ row }) =>
                 row.original.type === 'temporary' ? (
                     <Badge variant="warning">{tr('roomAccess.timeLimited')}</Badge>
@@ -235,7 +235,7 @@ function RoomAccessPage() {
         },
         {
             id: 'left',
-            header: 'Time Left',
+            header: tr('roomAccess.colTimeLeft'),
             cell: ({ row: { original: item } }) => {
                 if (item.type !== 'temporary' || !item.expireAt) return '—';
                 const left = item.expireAt - now;
@@ -248,7 +248,7 @@ function RoomAccessPage() {
         },
         {
             id: 'action',
-            header: 'Action',
+            header: tr('roomAccess.colAction'),
             cell: ({ row }) => (
                 <Button size="xs" variant="destructive" onClick={() => void revoke(row.original)}>
                     {tr('roomAccess.revokeAccess')}
@@ -322,7 +322,55 @@ function RoomAccessPage() {
                     ) : list.error ? (
                         <ErrorState error={list.error} />
                     ) : (
-                        <DataTable columns={columns} data={list.data ?? []} empty={tr('roomAccess.noOneHasAccess')} />
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {(list.data ?? []).length === 0 ? (
+                                    <p className="rounded-xl border border-border/80 py-10 text-center text-sm text-muted-foreground">
+                                        {tr('roomAccess.noOneHasAccess')}
+                                    </p>
+                                ) : (
+                                    (list.data ?? []).map((item) => {
+                                        const left = item.type === 'temporary' && item.expireAt ? item.expireAt - now : null;
+                                        return (
+                                            <div key={`${item.roomId}:${item.userId}`} className="rounded-xl border border-border/80 bg-card p-3">
+                                                <div className="flex items-center gap-2.5">
+                                                    <img src={item.avatar ?? DEFAULT_AVATAR} alt="" className="size-8 shrink-0 rounded-full" />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-sm font-semibold">{item.username}</p>
+                                                        <p className="truncate font-mono text-[10px] text-muted-foreground">{item.userId}</p>
+                                                    </div>
+                                                    {item.type === 'temporary' ? (
+                                                        <Badge variant="warning">{tr('roomAccess.timeLimited')}</Badge>
+                                                    ) : (
+                                                        <Badge variant="success">{tr('roomAccess.permanent')}</Badge>
+                                                    )}
+                                                </div>
+                                                <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-xs">
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium">#{item.roomName}</p>
+                                                        {left !== null && (
+                                                            <p className="text-[11px] text-muted-foreground">
+                                                                {left <= 0 ? (
+                                                                    <span className="text-destructive">{tr('roomAccess.expired')}</span>
+                                                                ) : (
+                                                                    <span className="font-mono">{formatCountdown(left)}</span>
+                                                                )}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <Button size="xs" variant="destructive" className="h-8 px-3" onClick={() => void revoke(item)}>
+                                                        {tr('roomAccess.revokeAccess')}
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                            <div className="hidden md:block">
+                                <DataTable columns={columns} data={list.data ?? []} empty={tr('roomAccess.noOneHasAccess')} />
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>

@@ -99,31 +99,43 @@ const PRESENCE_LEGEND: { status: RelationPresenceStatus; className: string }[] =
 ];
 
 function Legend({ showPresence }: { showPresence: boolean }) {
+    const [openMobile, setOpenMobile] = useState(false);
     return (
-        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-lg border bg-neutral-900/90 px-3 py-2 text-xs text-neutral-100">
-            <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                {LEGEND().map(({ kind, color, unit }) => (
-                    <li key={kind} className="flex items-center gap-1.5">
-                        <span
-                            className="h-1 w-8 rounded-full"
-                            style={{ background: `linear-gradient(90deg, color-mix(in oklch, ${color} 18%, oklch(0.68 0 0)), ${color})` }}
-                            aria-hidden="true"
-                        />
-                        {trText(RELATION_KIND_LABELS[kind])} ({unit})
-                    </li>
-                ))}
-            </ul>
-            {showPresence && (
-                <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                    {PRESENCE_LEGEND.map(({ status, className }) => (
-                        <li key={status} className="flex items-center gap-1.5">
-                            <span className={`size-2.5 rounded-full ${className}`} aria-hidden="true" />
-                            {trText(RELATION_STATUS_TEXT[status])}
+        <div className="absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)]">
+            <button
+                type="button"
+                onClick={() => setOpenMobile((v) => !v)}
+                className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border bg-neutral-900/90 px-3 py-1.5 text-xs font-medium text-neutral-100 shadow sm:hidden"
+            >
+                {openMobile ? tr('relations.hideLegend') : tr('relations.showLegend')}
+            </button>
+            <div
+                className={`pointer-events-none rounded-lg border bg-neutral-900/90 px-3 py-2 text-xs text-neutral-100 ${openMobile ? 'block' : 'hidden sm:block'}`}
+            >
+                <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                    {LEGEND().map(({ kind, color, unit }) => (
+                        <li key={kind} className="flex items-center gap-1.5">
+                            <span
+                                className="h-1 w-8 rounded-full"
+                                style={{ background: `linear-gradient(90deg, color-mix(in oklch, ${color} 18%, oklch(0.68 0 0)), ${color})` }}
+                                aria-hidden="true"
+                            />
+                            {trText(RELATION_KIND_LABELS[kind])} ({unit})
                         </li>
                     ))}
                 </ul>
-            )}
-            <p className="mt-1 text-neutral-400">{tr('relations.faintMeansFewTheMoreThe')}</p>
+                {showPresence && (
+                    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                        {PRESENCE_LEGEND.map(({ status, className }) => (
+                            <li key={status} className="flex items-center gap-1.5">
+                                <span className={`size-2.5 rounded-full ${className}`} aria-hidden="true" />
+                                {trText(RELATION_STATUS_TEXT[status])}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <p className="mt-1 hidden text-neutral-400 sm:block">{tr('relations.faintMeansFewTheMoreThe')}</p>
+            </div>
         </div>
     );
 }
@@ -177,8 +189,8 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
 
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-52 flex-1 sm:max-w-xs">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="relative w-full sm:min-w-52 sm:flex-1 sm:max-w-xs">
                     <SearchInput value={search} onChange={setSearch} placeholder={tr('relations.searchPeopleOnTheBoard')} />
                     {matches.length > 0 && (
                         <ul className="absolute top-full z-20 mt-1 w-full rounded-lg border bg-popover p-1 shadow-lg">
@@ -197,39 +209,41 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
                         </ul>
                     )}
                 </div>
-                <Select value={String(days)} onValueChange={(value) => setDays(Number(value))}>
-                    <SelectTrigger className="w-40" aria-label={tr('relations.timeRange')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {RANGES().map((range) => (
-                            <SelectItem key={range.days} value={String(range.days)}>
-                                {range.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Select value={String(minTier)} onValueChange={(value) => setMinTier(Number(value))}>
-                    <SelectTrigger className="w-40" aria-label={tr('relations.linksShown')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {LINE_FILTERS().map((filter) => (
-                            <SelectItem key={filter.tier} value={String(filter.tier)}>
-                                {filter.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <Select value={grouping} onValueChange={(value) => setGrouping(value as 'none' | 'role')}>
-                    <SelectTrigger className="w-44" aria-label={tr('relations.grouping')}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="none">{tr('relations.noGrouping')}</SelectItem>
-                        <SelectItem value="role">{tr('relations.groupByHighestRole')}</SelectItem>
-                    </SelectContent>
-                </Select>
+                <div className="grid grid-cols-2 gap-2 sm:contents">
+                    <Select value={String(days)} onValueChange={(value) => setDays(Number(value))}>
+                        <SelectTrigger className="w-full sm:w-40" aria-label={tr('relations.timeRange')}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {RANGES().map((range) => (
+                                <SelectItem key={range.days} value={String(range.days)}>
+                                    {range.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Select value={String(minTier)} onValueChange={(value) => setMinTier(Number(value))}>
+                        <SelectTrigger className="w-full sm:w-40" aria-label={tr('relations.linksShown')}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {LINE_FILTERS().map((filter) => (
+                                <SelectItem key={filter.tier} value={String(filter.tier)}>
+                                    {filter.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Select value={grouping} onValueChange={(value) => setGrouping(value as 'none' | 'role')}>
+                        <SelectTrigger className="col-span-2 w-full sm:col-span-1 sm:w-44" aria-label={tr('relations.grouping')}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">{tr('relations.noGrouping')}</SelectItem>
+                            <SelectItem value="role">{tr('relations.groupByHighestRole')}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
                 {grouping === 'role' && roles.length > 0 && <RolePicker roles={roles} excluded={excludedRoles} onChange={setExcludedRoles} />}
                 <div className="flex items-center gap-2 px-1">
                     <Switch id="relation-bots" checked={includeBots} onCheckedChange={setIncludeBots} />
@@ -245,10 +259,10 @@ export function RelationBoardView({ guildId }: { guildId: string }) {
             </div>
 
             {board.isError && <ErrorState error={board.error} />}
-            {board.isPending && <Skeleton className="h-[72svh] min-h-[480px] w-full rounded-xl" />}
+            {board.isPending && <Skeleton className="h-[68svh] min-h-[380px] w-full rounded-xl sm:h-[72svh] sm:min-h-[480px]" />}
             {board.isSuccess && people.length === 0 && <EmptyState>{tr('relations.noDataInThisPeriodYet')}</EmptyState>}
             {board.isSuccess && people.length > 0 && (
-                <div className="relative h-[72svh] min-h-[480px] overflow-hidden rounded-xl border">
+                <div className="relative h-[68svh] min-h-[380px] overflow-hidden rounded-xl border sm:h-[72svh] sm:min-h-[480px]">
                     <BoardCanvas
                         ref={canvas}
                         guildId={guildId}

@@ -121,7 +121,7 @@ function ChannelCard({ mode, channel }: { mode: VoiceGuardMode; channel: VoiceGu
                                     <p className="truncate text-sm font-medium">{u.username}</p>
                                     <p className="truncate font-mono text-xs text-muted-foreground">{u.userId}</p>
                                 </div>
-                                <Button variant="ghost" size="icon-xs" aria-label={tr('voiceGuard.removeMember')} onClick={() => removeUser.mutate(u.userId)}>
+                                <Button variant="ghost" size="icon-sm" aria-label={tr('voiceGuard.removeMember')} onClick={() => removeUser.mutate(u.userId)}>
                                     <X />
                                 </Button>
                             </li>
@@ -180,7 +180,7 @@ function VoiceGuardPage() {
             <Card>
                 <CardContent>
                     <Field label={tr('voiceGuard.addAVoiceChannelTo', { 0: mode })}>
-                        <div className="flex gap-2 md:max-w-xl">
+                        <div className="flex flex-col gap-2 sm:flex-row md:max-w-xl">
                             <Select value={channelId} onValueChange={setChannelId}>
                                 <SelectTrigger className="w-full">
                                     <SelectValue placeholder={tr('voiceGuard.pickAVoiceChannel')} />

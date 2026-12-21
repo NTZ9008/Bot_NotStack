@@ -189,7 +189,7 @@ export function WelcomePreview({
                                 key={i}
                                 role="button"
                                 title={layerTitle(layer.text)}
-                                className="absolute flex size-5 -translate-x-1/2 -translate-y-1/2 cursor-move items-center justify-center rounded-full border border-white bg-primary text-[10px] font-bold text-white shadow"
+                                className="absolute flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-move items-center justify-center rounded-full border border-white bg-primary text-xs font-bold text-white shadow sm:size-5 sm:text-[10px]"
                                 style={{ left: layer.x * scale, top: layer.y * scale }}
                                 onPointerDown={(e) => startDrag(e, i)}
                             >

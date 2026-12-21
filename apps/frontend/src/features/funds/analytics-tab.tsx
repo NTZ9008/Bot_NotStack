@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/states';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Button } from '@/components/ui/button';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { toLocalInput } from '@/lib/format';
 import { StatTile } from './stat-tile';
 import { STATUS_LABEL } from './utils';
@@ -41,6 +42,7 @@ const memberBarConfig = byLang(
 );
 
 export function TopicAnalyticsTab({ topic }: { topic: FundTopicDetail }) {
+    const isMobile = useIsMobile();
     const [visibleMemberCount, setVisibleMemberCount] = useState(12);
 
     // 1. สัดส่วนสถานะสมาชิก (Donut Chart)
@@ -227,8 +229,8 @@ export function TopicAnalyticsTab({ topic }: { topic: FundTopicDetail }) {
                                         tickLine={false}
                                         axisLine={false}
                                         interval={0}
-                                        width={180}
-                                        tick={{ fontSize: 12 }}
+                                        width={isMobile ? 104 : 180}
+                                        tick={{ fontSize: isMobile ? 11 : 12 }}
                                         className="text-xs"
                                     />
                                     <ChartTooltip content={<ChartTooltipContent />} />

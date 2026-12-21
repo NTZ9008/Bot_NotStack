@@ -23,17 +23,17 @@ export function SummaryKpis({ summary, installedPlugins }: { summary: CustomSumm
     return (
         <div className="space-y-3">
             {/* กลุ่ม Core KPIs */}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
                 {/* 1. เวลารวมในห้องเสียง */}
                 <Card className={cn('rounded-xl border-border bg-card transition-opacity', !enabled.has('voice') && 'opacity-50')}>
-                    <CardContent className="pt-5">
+                    <CardContent className="p-3.5 sm:p-5">
                         <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium text-muted-foreground">{tr('customSummary.totalTimeInSelectedVoiceChannels')}</span>
-                            <span className="flex size-8 items-center justify-center rounded-lg bg-info/15 text-info">
-                                <Volume2 className="size-4" />
+                            <span className="text-[11px] font-medium text-muted-foreground sm:text-xs">{tr('customSummary.totalTimeInSelectedVoiceChannels')}</span>
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-info/15 text-info sm:size-8">
+                                <Volume2 className="size-3.5 sm:size-4" />
                             </span>
                         </div>
-                        <div className="mt-2 text-3xl font-bold tracking-tight text-info">
+                        <div className="mt-1.5 text-xl font-bold tracking-tight text-info tabular-nums sm:mt-2 sm:text-3xl">
                             {enabled.has('voice') ? formatThaiDuration(voice.totalSeconds) : tr('customSummary.notSelected')}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -65,14 +65,14 @@ export function SummaryKpis({ summary, installedPlugins }: { summary: CustomSumm
 
                 {/* 2. ข้อความในห้องที่เลือก */}
                 <Card className={cn('rounded-xl border-border bg-card transition-opacity', !enabled.has('messages') && 'opacity-50')}>
-                    <CardContent className="pt-5">
+                    <CardContent className="p-3.5 sm:p-5">
                         <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium text-muted-foreground">{tr('customSummary.messagesInSelectedChannels')}</span>
-                            <span className="flex size-8 items-center justify-center rounded-lg bg-success/15 text-success">
-                                <MessageSquareText className="size-4" />
+                            <span className="text-[11px] font-medium text-muted-foreground sm:text-xs">{tr('customSummary.messagesInSelectedChannels')}</span>
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success sm:size-8">
+                                <MessageSquareText className="size-3.5 sm:size-4" />
                             </span>
                         </div>
-                        <div className="mt-2 text-3xl font-bold tracking-tight text-foreground">
+                        <div className="mt-1.5 text-xl font-bold tracking-tight text-foreground tabular-nums sm:mt-2 sm:text-3xl">
                             {enabled.has('messages') ? messages.totalSent.toLocaleString('en-US') : tr('customSummary.notSelected')}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">

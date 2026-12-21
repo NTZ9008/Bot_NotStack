@@ -62,9 +62,9 @@ export function EventsTab({ data, channels }: { data: LogSettingsResponse; chann
             <Card>
                 <CardContent>
                     <Field label={tr('logManager.setTheSameChannelForAll')}>
-                        <div className="flex flex-wrap gap-2 md:max-w-xl md:flex-nowrap">
+                        <div className="flex flex-col gap-2 sm:flex-row md:max-w-xl">
                             <ChannelSelect channels={channels.filter((ch) => ch.sendable)} value={bulkChannel} onChange={setBulkChannel} />
-                            <Button variant="secondary" onClick={() => void applyToAll()} disabled={applyAll.isPending}>
+                            <Button variant="secondary" className="w-full sm:w-auto" onClick={() => void applyToAll()} disabled={applyAll.isPending}>
                                 {tr('logManager.useThisChannelForAll')}
                             </Button>
                         </div>
@@ -84,7 +84,7 @@ export function EventsTab({ data, channels }: { data: LogSettingsResponse; chann
                     />
                 </div>
                 <Select value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
-                    <SelectTrigger aria-label={tr('logManager.filterStatus')} className="w-44">
+                    <SelectTrigger aria-label={tr('logManager.filterStatus')} className="w-full sm:w-44">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
