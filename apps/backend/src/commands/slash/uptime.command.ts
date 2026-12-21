@@ -32,17 +32,17 @@ export class UptimeCommand implements SlashCommandHandler {
             sub
                 .setName('add')
                 .setDescription('เพิ่มเว็บไซต์หรือ API เข้าสู่ระบบตรวจสอบอัตโนมัติ (เฉพาะผู้ดูแลเซิร์ฟเวอร์)')
-                .addStringOption((opt) => opt.setName('name').setDescription('ชื่อบริการ เช่น Main API').setMaxLength(UPTIME_LIMITS.maxNameLength).setRequired(true))
-                .addStringOption((opt) => opt.setName('url').setDescription('URL (http:// หรือ https://)').setMaxLength(UPTIME_LIMITS.maxUrlLength).setRequired(true))
+                .addStringOption((opt) =>
+                    opt.setName('name').setDescription('ชื่อบริการ เช่น Main API').setMaxLength(UPTIME_LIMITS.maxNameLength).setRequired(true),
+                )
+                .addStringOption((opt) =>
+                    opt.setName('url').setDescription('URL (http:// หรือ https://)').setMaxLength(UPTIME_LIMITS.maxUrlLength).setRequired(true),
+                )
                 .addIntegerOption((opt) =>
                     opt
                         .setName('interval')
                         .setDescription('ความถี่ในการตรวจ (ค่าเริ่มต้น 5 นาที)')
-                        .addChoices(
-                            { name: 'ทุก 1 นาที', value: 1 },
-                            { name: 'ทุก 5 นาที', value: 5 },
-                            { name: 'ทุก 15 นาที', value: 15 },
-                        ),
+                        .addChoices({ name: 'ทุก 1 นาที', value: 1 }, { name: 'ทุก 5 นาที', value: 5 }, { name: 'ทุก 15 นาที', value: 15 }),
                 )
                 .addChannelOption((opt) =>
                     opt
@@ -92,7 +92,7 @@ export class UptimeCommand implements SlashCommandHandler {
 
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         try {
-            if (sub === 'status') return await this.handleStatus(interaction);
+            if (sub === 'status') return await this.handleStatus(interaction, isManager);
             if (sub === 'check') return await this.handleCheck(interaction);
             if (sub === 'add') return await this.handleAdd(interaction);
             if (sub === 'remove') return await this.handleRemove(interaction);
@@ -105,7 +105,7 @@ export class UptimeCommand implements SlashCommandHandler {
         }
     }
 
-    private async handleStatus(interaction: ChatInputCommandInteraction<'cached'>) {
+    private async handleStatus(interaction: ChatInputCommandInteraction<'cached'>, showUrl: boolean) {
         const { targets, summary } = await this.uptime.list(interaction.guildId);
         if (!targets.length) {
             return interaction.editReply({ content: '📭 เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเป้าหมาย Uptime Monitor' });
@@ -116,7 +116,7 @@ export class UptimeCommand implements SlashCommandHandler {
             const uptimePct = t.uptime24hPercent !== null ? `${t.uptime24hPercent.toFixed(2)}%` : '-';
             const latency = t.lastLatencyMs !== null ? `${t.lastLatencyMs} ms` : '-';
             const code = t.lastStatusCode !== null ? `HTTP ${t.lastStatusCode}` : '';
-            return `**#${t.id} ${t.name}** — ${badge}${code ? ` (${code})` : ''}\n\`${t.url}\` · Uptime 24h: **${uptimePct}** · Latency: **${latency}** · ทุก ${t.intervalMinutes} นาที`;
+            return `**#${t.id} ${t.name}** — ${badge}${code ? ` (${code})` : ''}\n${showUrl ? `\`${t.url}\` · ` : ''}Uptime 24h: **${uptimePct}** · Latency: **${latency}** · ทุก ${t.intervalMinutes} นาที`;
         });
 
         const overallPct = summary.overallUptime24hPercent !== null ? `${summary.overallUptime24hPercent.toFixed(2)}%` : '-';

@@ -604,7 +604,21 @@ test('RoomAccessController, LevelsController, and WeatherController expose Serve
                 cityId: 1609350,
                 timezone: 25200,
                 fetchedAt: Date.now(),
-                current: { dt: Math.floor(Date.now() / 1000), temp: 31, feelsLike: 34, humidity: 65, windSpeed: 2, windDeg: 180, condition: 'Clear', icon: '01d', clouds: 10, visibility: 10000, pressure: 1010, sunrise: 100, sunset: 200 },
+                current: {
+                    dt: Math.floor(Date.now() / 1000),
+                    temp: 31,
+                    feelsLike: 34,
+                    humidity: 65,
+                    windSpeed: 2,
+                    windDeg: 180,
+                    condition: 'Clear',
+                    icon: '01d',
+                    clouds: 10,
+                    visibility: 10000,
+                    pressure: 1010,
+                    sunrise: 100,
+                    sunset: 200,
+                },
                 forecast: [],
                 air: null,
             }),
@@ -693,12 +707,7 @@ test('WeatherController.preview times chart rendering and OpenWeatherClient cach
         ],
         air: { pm25: 15, pm10: 25 },
     };
-    const weatherCtrl = new WeatherController(
-        {},
-        { nextRunAt: () => null },
-        { fetchWeather: async () => sampleWeather, configured: true },
-        { ready: null },
-    );
+    const weatherCtrl = new WeatherController({}, { nextRunAt: () => null }, { fetchWeather: async () => sampleWeather, configured: true }, { ready: null });
     const opts = shared.defaultWeatherOptions();
     opts.radar.enabled = false;
     const res2 = response();
@@ -724,6 +733,21 @@ test('WeatherController.preview times chart rendering and OpenWeatherClient cach
         assert.equal(p1.length, 1);
         assert.equal(p2.length, 1);
         assert.equal(fetchCount, 1);
+
+        // geocoding ว่าง + fallback โดน 429 → ต้อง throw และไม่แคช "ไม่พบ"; รอบถัดไป fallback ตอบ 404 → [] ได้
+        const replies = [
+            [200, []],
+            [429, { message: 'rate limit' }],
+            [200, []],
+            [404, { message: 'city not found' }],
+        ];
+        globalThis.fetch = async () => {
+            const [status, body] = replies.shift();
+            return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+        };
+        await assert.rejects(owm.searchLocations('Salaya,TH'));
+        assert.deepEqual(await owm.searchLocations('Salaya,TH'), []);
+        assert.equal(replies.length, 0);
     } finally {
         globalThis.fetch = origFetch;
     }

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { WeatherPlace } from '@notstack/shared';
 import { ResultCache } from '../../common/utils/result-cache';
 import type { Env } from '../../config/env.validation';
-import { weatherApiError } from '../exceptions/weather.exception';
+import { WeatherException, weatherApiError } from '../exceptions/weather.exception';
 import type { WeatherData } from '../interfaces/weather-data.interface';
 
 const BASE_URL = 'https://api.openweathermap.org';
@@ -133,7 +133,8 @@ export class OpenWeatherClient {
 
         if (res.status === 401) throw weatherApiError('OPENWEATHER_KEY ไม่ถูกต้อง หรือยังไม่เปิดใช้งาน', false);
         if (res.status === 429) throw weatherApiError('เรียก OpenWeatherMap บ่อยเกินโควตา กรุณารอสักครู่');
-        throw weatherApiError(`OpenWeatherMap ตอบกลับ ${res.status}${data?.message ? `: ${data.message}` : ''}`);
+        // 404 = ไม่มีสถานที่/ข้อมูลนี้ ลองใหม่ก็ไม่เจอ
+        throw weatherApiError(`OpenWeatherMap ตอบกลับ ${res.status}${data?.message ? `: ${data.message}` : ''}`, res.status !== 404);
     }
 
     async searchLocations(query: string): Promise<WeatherPlace[]> {
@@ -162,8 +163,10 @@ export class OpenWeatherClient {
                 return [
                     { name: data.name ?? q, nameEn: data.name ?? q, state: '', country: data.sys?.country || '', lat: data.coord.lat, lon: data.coord.lon },
                 ];
-            } catch {
-                return [];
+            } catch (err) {
+                // ไม่พบจริง → [] (แคชได้); error ชั่วคราว (429/เน็ตหลุด) ต้อง throw ไม่ให้แคช "ไม่พบ" ค้าง 10 นาที
+                if (err instanceof WeatherException && !err.retryable) return [];
+                throw err;
             }
         });
     }

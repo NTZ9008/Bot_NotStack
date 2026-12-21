@@ -80,20 +80,29 @@ test('/fund handles DM guard, permission guard, list, status (with PNG card), pa
         payments: [],
     };
 
-    const cmd = new FundCommand({
-        list: async () => [topicSummary],
-        detail: async (_gid, id) => {
-            if (id === 999) throw notFound('ไม่พบหัวข้อนี้');
-            return topicDetail;
+    const audits = [];
+    const addedMembers = [];
+    const cmd = new FundCommand(
+        {
+            list: async () => [topicSummary],
+            detail: async (_gid, id) => {
+                if (id === 999) throw notFound('ไม่พบหัวข้อนี้');
+                if (id === 8) return { ...topicDetail, id: 8, closed: true, members: [] };
+                return topicDetail;
+            },
+            renderReportImage: async () => Buffer.from('PNG_CARD'),
+            addMembers: async (_gid, tid, body) => {
+                addedMembers.push({ tid, body });
+                return { added: 1, skipped: 0 };
+            },
+            addPayment: async (_gid, tid, body, by) => payments.push({ tid, body, by }),
+            sendReport: async (_gid, tid, body) => {
+                reports.push({ tid, body });
+                return { channelName: 'fund-log' };
+            },
         },
-        renderReportImage: async () => Buffer.from('PNG_CARD'),
-        addMembers: async () => ({ added: 1, skipped: 0 }),
-        addPayment: async (_gid, tid, body, by) => payments.push({ tid, body, by }),
-        sendReport: async (_gid, tid, body) => {
-            reports.push({ tid, body });
-            return { channelName: 'fund-log' };
-        },
-    });
+        { audit: async (_req, entry) => audits.push(entry) },
+    );
 
     // DM rejected
     const dm = makeInteraction({ inGuild: false, subcommand: 'list' });
@@ -125,6 +134,18 @@ test('/fund handles DM guard, permission guard, list, status (with PNG card), pa
     assert.equal(payments.length, 1);
     assert.equal(payments[0].body.memberId, 42);
     assert.match(payIx.state.edits[0].content, /250/);
+    // บันทึกเงินผ่าน Discord ต้องลง audit log (target = สมาชิก)
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, 'fund.payment_add');
+    assert.equal(audits[0].targetId, '33333333333333333');
+    assert.equal(audits[0].metadata.amount, 250);
+
+    // หัวข้อที่ปิดแล้ว: ห้ามเพิ่มสมาชิกและห้ามบันทึกเงิน
+    const closedIx = makeInteraction({ subcommand: 'pay', options: { topic: 8, member: { id: '44444444444444444' }, amount: 10 } });
+    await cmd.execute(closedIx);
+    assert.match(closedIx.state.edits[0].content, /ปิดแล้ว/);
+    assert.equal(addedMembers.length, 0);
+    assert.equal(payments.length, 1);
 
     // /fund report
     const reportIx = makeInteraction({ subcommand: 'report', options: { topic: 7, mention_unpaid: true } });
@@ -241,6 +262,11 @@ test('/uptime handles status, check with cooldown, add, remove, and ApiException
     const statusIx = makeInteraction({ isManager: false, subcommand: 'status' });
     await cmd.execute(statusIx);
     assert.match(statusIx.state.edits[0].embeds[0].toJSON().title, /1 UP \/ 0 DOWN/);
+    // สมาชิกทั่วไปไม่เห็น URL (อาจมี host ภายในหรือ token) — ผู้ดูแลเห็น
+    assert.equal(statusIx.state.edits[0].embeds[0].toJSON().description.includes('api.example.com'), false);
+    const statusMgr = makeInteraction({ isManager: true, subcommand: 'status' });
+    await cmd.execute(statusMgr);
+    assert.match(statusMgr.state.edits[0].embeds[0].toJSON().description, /api\.example\.com/);
 
     // /uptime check + immediate second call hits cooldown
     const check1 = makeInteraction({ userId: 'u-cd', subcommand: 'check', options: { id: 3 } });

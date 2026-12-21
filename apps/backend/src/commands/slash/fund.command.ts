@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { formatBaht, roundMoney } from '@notstack/shared';
+import { formatBaht, FUND_LIMITS, roundMoney } from '@notstack/shared';
 import { AttachmentBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction } from 'discord.js';
+import { AuditService } from '../../audit/audit.service';
 import { ApiException } from '../../common/exceptions/api.exception';
 import { SlashCommand } from '../../discord/decorators/slash-command.decorator';
 import type { SlashCommandHandler } from '../../discord/interfaces/slash-command.interface';
@@ -34,7 +35,9 @@ export class FundCommand implements SlashCommandHandler {
                 .setDescription('บันทึกการรับเงินให้สมาชิกในหัวข้อ (เฉพาะผู้ดูแลเซิร์ฟเวอร์)')
                 .addIntegerOption((opt) => opt.setName('topic').setDescription('รหัสหัวข้อ (#ID)').setMinValue(1).setRequired(true))
                 .addUserOption((opt) => opt.setName('member').setDescription('สมาชิกที่ชำระเงิน').setRequired(true))
-                .addNumberOption((opt) => opt.setName('amount').setDescription('จำนวนเงิน (บาท)').setMinValue(0.01).setRequired(true))
+                .addNumberOption((opt) =>
+                    opt.setName('amount').setDescription('จำนวนเงิน (บาท)').setMinValue(0.01).setMaxValue(FUND_LIMITS.amount).setRequired(true),
+                )
                 .addStringOption((opt) => opt.setName('note').setDescription('หมายเหตุ เช่น โอนผ่านพร้อมเพย์').setMaxLength(200)),
         )
         .addSubcommand((sub) =>
@@ -47,7 +50,10 @@ export class FundCommand implements SlashCommandHandler {
 
     private readonly logger = new Logger('FundCommand');
 
-    constructor(private readonly fund: FundService) {}
+    constructor(
+        private readonly fund: FundService,
+        private readonly audit: AuditService,
+    ) {}
 
     async execute(interaction: ChatInputCommandInteraction): Promise<unknown> {
         if (!interaction.inCachedGuild()) {
@@ -145,6 +151,10 @@ export class FundCommand implements SlashCommandHandler {
         const note = interaction.options.getString('note')?.trim() ?? '';
 
         let detail = await this.fund.detail(interaction.guildId, topicId);
+        // เช็คก่อนเพิ่มสมาชิก — addMembers ไม่ห้ามหัวข้อที่ปิดแล้ว
+        if (detail.closed) {
+            return interaction.editReply({ content: '🔒 หัวข้อนี้ปิดแล้ว บันทึกการรับเงินเพิ่มไม่ได้' });
+        }
         let member = detail.members.find((m) => m.userId === targetUser.id);
         if (!member) {
             await this.fund.addMembers(interaction.guildId, topicId, { userIds: [targetUser.id] });
@@ -155,12 +165,23 @@ export class FundCommand implements SlashCommandHandler {
             return interaction.editReply({ content: '❌ ไม่สามารถเพิ่มสมาชิกเข้าหัวข้อกองทุนนี้ได้' });
         }
 
-        await this.fund.addPayment(
-            interaction.guildId,
-            topicId,
-            { memberId: member.id, amount, ...(note ? { note } : {}) },
-            `@${interaction.user.username}`,
-        );
+        await this.fund.addPayment(interaction.guildId, topicId, { memberId: member.id, amount, ...(note ? { note } : {}) }, `@${interaction.user.username}`);
+        // คำสั่งจาก Discord ไม่ผ่าน audit middleware ของ HTTP — บันทึกเองให้เทียบกับ Dashboard ได้
+        await this.audit.audit(null, {
+            action: 'fund.payment_add',
+            actor: null,
+            guildId: interaction.guildId,
+            // targetId = สมาชิก ให้ปุ่ม "Dashboard audit" ใน Inspect ค้นเจอเหมือน audit จาก HTTP
+            targetId: targetUser.id,
+            metadata: {
+                via: 'discord',
+                discordUserId: interaction.user.id,
+                discordUsername: interaction.user.username,
+                topicId,
+                amount,
+                ...(note ? { note } : {}),
+            },
+        });
         const updated = await this.fund.detail(interaction.guildId, topicId);
         const refreshedMember = updated.members.find((m) => m.id === member.id);
 

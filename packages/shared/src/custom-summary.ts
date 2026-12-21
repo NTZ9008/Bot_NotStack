@@ -13,10 +13,7 @@ export const CUSTOM_SUMMARY_MODULES = [...CUSTOM_SUMMARY_CORE_MODULES, ...CUSTOM
 export type CustomSummaryModule = (typeof CUSTOM_SUMMARY_MODULES)[number];
 
 /** กรองโมดูลรายงานให้เหลือเฉพาะ Core และปลั๊กอินที่ติดตั้งจริงในเซิร์ฟเวอร์ */
-export function filterActiveSummaryModules(
-    modules: readonly CustomSummaryModule[],
-    installedPlugins?: readonly PluginId[],
-): CustomSummaryModule[] {
+export function filterActiveSummaryModules(modules: readonly CustomSummaryModule[], installedPlugins?: readonly PluginId[]): CustomSummaryModule[] {
     if (!installedPlugins) return [...modules];
     const set = new Set<PluginId>(installedPlugins);
     const hasPr = set.has('github-pr');
@@ -51,10 +48,7 @@ export interface CustomSummaryChannelOption {
     historicalOnly?: boolean;
 }
 
-const channelIdListSchema = z
-    .array(z.string().trim().regex(SNOWFLAKE_RE, 'รูปแบบ Channel ID ไม่ถูกต้อง'))
-    .max(300, 'เลือกห้องได้สูงสุด 300 ห้อง')
-    .default([]);
+const channelIdListSchema = z.array(z.string().trim().regex(SNOWFLAKE_RE, 'รูปแบบ Channel ID ไม่ถูกต้อง')).max(300, 'เลือกห้องได้สูงสุด 300 ห้อง').default([]);
 
 const rawModuleSchema = z.enum([...CUSTOM_SUMMARY_MODULES, 'devopsOther'] as const);
 
@@ -126,10 +120,7 @@ export type CustomSummaryCsvRequestInput = z.input<typeof customSummaryCsvReques
 export type CustomSummaryCsvRequest = z.output<typeof customSummaryCsvRequestSchema>;
 
 export const customSummarySendDiscordSchema = customSummaryPdfRequestSchema.extend({
-    targetChannelId: z
-        .string({ error: 'กรุณาเลือกห้องปลายทาง' })
-        .trim()
-        .regex(SNOWFLAKE_RE, 'กรุณาเลือกห้องปลายทาง'),
+    targetChannelId: z.string({ error: 'กรุณาเลือกห้องปลายทาง' }).trim().regex(SNOWFLAKE_RE, 'กรุณาเลือกห้องปลายทาง'),
     format: z.enum(CUSTOM_SUMMARY_SEND_FORMATS).default('both'),
 });
 
@@ -327,6 +318,8 @@ export interface CustomSummaryResponse {
 }
 
 function escapeSummaryCsvCell(cell: unknown): string {
+    // ตัวเลขเป็นค่าจากระบบ ไม่ใช่ข้อความผู้ใช้ — ห้ามเติม ' หน้าเลขติดลบ ไม่งั้น Excel อ่านเป็นข้อความ
+    if (typeof cell === 'number') return Number.isFinite(cell) ? String(cell) : '';
     let str = String(cell ?? '');
     let start = 0;
     while (start < str.length && (str.charCodeAt(start) <= 0x20 || /\s/.test(str[start]!))) start++;
