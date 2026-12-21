@@ -1016,3 +1016,115 @@ describe('pdf-browser.manager and custom-summary.aggregator helpers', () => {
         assert.equal(jiraAgg.jiraClosed, 1);
     });
 });
+
+describe('Custom Summary CSV export & Discord delivery', () => {
+    const { buildCustomSummaryCsv, customSummarySendDiscordSchema } = require('../packages/shared/dist');
+    const { CustomSummaryController } = require('../apps/backend/dist/custom-summary/custom-summary.controller');
+    const { CustomSummaryService } = require('../apps/backend/dist/custom-summary/custom-summary.service');
+
+    it('buildCustomSummaryCsv outputs UTF-8 BOM, escapes formula injection, and masks IDs when requested', () => {
+        const sample = buildSampleSummary(1);
+        sample.topContributors[0].userName = '=CMD()';
+        sample.installedPlugins = ['github-pr'];
+
+        const unmasked = buildCustomSummaryCsv(sample, { title: 'Weekly Report', adminName: 'Admin', maskIds: false });
+        assert.ok(unmasked.startsWith('\uFEFF'));
+        assert.match(unmasked, /'=CMD\(\)/);
+        assert.ok(unmasked.includes(sample.guild.id));
+        assert.ok(unmasked.includes(sample.topContributors[0].userId));
+
+        const masked = buildCustomSummaryCsv(sample, { title: 'Weekly Report', adminName: 'Admin', maskIds: true, includeDetailedLogs: false });
+        assert.ok(masked.includes('[HIDDEN]'));
+        assert.equal(masked.includes(sample.guild.id), false);
+        assert.equal(masked.includes('=== บันทึกรายบรรทัด (Detailed Logs) ==='), false);
+    });
+
+    it('CustomSummaryService.deliverReportToDiscord sends embed/PDF safely with allowedMentions disabled and rejects invalid channels', async () => {
+        const sentPayloads = [];
+        const discord = {
+            requireReady() {},
+            fetchGuildChannel: async (_gid, cid) =>
+                cid === '12345678901234567'
+                    ? {
+                          id: cid,
+                          name: 'reports',
+                          isTextBased: () => true,
+                          isVoiceBased: () => false,
+                          isSendable: () => true,
+                          send: async (payload) => {
+                              sentPayloads.push(payload);
+                              return { id: 'msg-999' };
+                          },
+                      }
+                    : null,
+        };
+        const service = new CustomSummaryService({}, discord, {});
+        const sample = buildSampleSummary(0);
+
+        await assert.rejects(
+            service.deliverReportToDiscord('g1', sample, {
+                targetChannelId: '99999999999999999',
+                title: 'Test',
+                adminName: 'Admin',
+                format: 'embed',
+            }),
+            /ไม่พบห้องข้อความนี้ในเซิร์ฟเวอร์/,
+        );
+
+        const delivered = await service.deliverReportToDiscord('g1', sample, {
+            targetChannelId: '12345678901234567',
+            title: 'Monthly Summary',
+            adminName: 'Admin',
+            maskIds: true,
+            format: 'both',
+            pdfBuffer: Buffer.from('%PDF-1.4'),
+            pdfFilename: 'summary.pdf',
+        });
+        assert.equal(delivered.success, true);
+        assert.equal(delivered.channelName, 'reports');
+        assert.equal(delivered.messageId, 'msg-999');
+        assert.equal(sentPayloads.length, 1);
+        assert.deepEqual(sentPayloads[0].allowedMentions, { parse: [] });
+        assert.equal(sentPayloads[0].embeds.length, 1);
+        assert.equal(sentPayloads[0].files.length, 1);
+
+        // Controller exportCsv & sendDiscord wiring + audit recording
+        const ctrl = new CustomSummaryController(
+            {
+                buildSummary: async () => sample,
+                deliverReportToDiscord: async (_gid, s, opts) => service.deliverReportToDiscord('g1', s, opts),
+            },
+            { render: async () => Buffer.from('%PDF-1.4') },
+        );
+        const csvHeaders = {};
+        let csvBody = '';
+        const csvAudit = {};
+        await ctrl.exportCsv(
+            'g1',
+            { title: 'CSV Test', channelIds: [], modules: ['messages'], includeBots: false, includeDetailedLogs: true, detailedLogLimit: 50, interval: 'auto', maskIds: false },
+            { displayName: 'Boss' },
+            csvAudit,
+            {
+                setHeader: (k, v) => {
+                    csvHeaders[k] = v;
+                },
+                send: (b) => {
+                    csvBody = b;
+                },
+            },
+        );
+        assert.equal(csvHeaders['Content-Type'], 'text/csv; charset=utf-8');
+        assert.ok(csvBody.startsWith('\uFEFF'));
+        assert.equal(csvAudit.extra.title, 'CSV Test');
+
+        const sendAudit = {};
+        const parsedSend = customSummarySendDiscordSchema.parse({
+            targetChannelId: '12345678901234567',
+            format: 'embed',
+        });
+        const sendRes = await ctrl.sendDiscord('g1', parsedSend, { displayName: 'Boss' }, sendAudit);
+        assert.equal(sendRes.success, true);
+        assert.equal(sendAudit.targetId, '12345678901234567');
+        assert.equal(sendAudit.extra.format, 'embed');
+    });
+});

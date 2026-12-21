@@ -11,11 +11,14 @@ import {
     type CustomSummaryModule,
     type CustomSummaryRequest,
     type CustomSummaryResponse,
+    type CustomSummarySendDiscordResponse,
+    type CustomSummarySendFormat,
     type CustomSummaryTimelinePoint,
     type PluginId,
 } from '@notstack/shared';
-import { ChannelType } from 'discord.js';
+import { AttachmentBuilder, ChannelType, EmbedBuilder } from 'discord.js';
 import { BotConfigService } from '../bot-config/bot-config.service';
+import { badRequest } from '../common/exceptions/api.exception';
 import { DiscordService } from '../discord/discord.service';
 import { Prisma } from '../generated/prisma/client';
 import { activityEventLabel } from '../log-manager/utils/activity-humanize.util';
@@ -938,6 +941,139 @@ export class CustomSummaryService {
             detailedLogsTruncated,
             installedPlugins: installedIds,
             generatedAt: now.toISOString(),
+        };
+    }
+
+    buildDiscordSummaryEmbed(
+        summary: CustomSummaryResponse,
+        options: { title: string; adminName: string; maskIds?: boolean },
+    ): EmbedBuilder {
+        const activeModules = new Set(filterActiveSummaryModules(summary.filters.modules, summary.installedPlugins));
+        const maskIds = options.maskIds === true;
+        const fromUnix = Math.floor(new Date(summary.range.from).getTime() / 1000);
+        const toUnix = Math.floor(new Date(summary.range.to).getTime() / 1000);
+        const scopeText =
+            summary.filters.selectedChannels.length === 0
+                ? `ทุกห้อง (${summary.availableChannels.length.toLocaleString('en-US')} ห้อง)`
+                : `${summary.filters.selectedChannels.length.toLocaleString('en-US')} ห้องที่เลือก`;
+
+        const embed = new EmbedBuilder()
+            .setColor(0x6366f1)
+            .setTitle(`📊 ${options.title}`.slice(0, 256))
+            .setDescription(`เซิร์ฟเวอร์ **${summary.guild.name}**\nช่วงข้อมูล: <t:${fromUnix}:f> — <t:${toUnix}:f>\nขอบเขตห้อง: **${scopeText}**`)
+            .addFields(
+                { name: '👥 ผู้ใช้ที่มีกิจกรรม', value: `${summary.kpis.activeUsers.toLocaleString('en-US')} คน`, inline: true },
+                { name: '⚡ เหตุการณ์รวม', value: `${summary.kpis.totalEvents.toLocaleString('en-US')} รายการ`, inline: true },
+            );
+
+        if (activeModules.has('messages')) {
+            const busiest = summary.kpis.messages.busiestChannel
+                ? `\nคึกคักสุด: #${summary.kpis.messages.busiestChannel.channelName} (${summary.kpis.messages.busiestChannel.count.toLocaleString('en-US')})`
+                : '';
+            embed.addFields({
+                name: '💬 ข้อความ',
+                value: `ส่ง **${summary.kpis.messages.totalSent.toLocaleString('en-US')}** · แก้ไข ${summary.kpis.messages.edited.toLocaleString('en-US')} · ลบ ${summary.kpis.messages.deleted.toLocaleString('en-US')}${busiest}`,
+                inline: true,
+            });
+        }
+        if (activeModules.has('voice')) {
+            embed.addFields({
+                name: '🔊 ห้องเสียง',
+                value: `รวม **${summary.kpis.voice.totalMinutes.toLocaleString('en-US')} นาที** (${summary.kpis.voice.sessions.toLocaleString('en-US')} เซสชัน)`,
+                inline: true,
+            });
+        }
+        if (activeModules.has('server')) {
+            const net = summary.kpis.server.netMembers;
+            embed.addFields({
+                name: '🏰 สมาชิก & คำสั่ง',
+                value: `เข้า +${summary.kpis.server.memberJoin} / ออก -${summary.kpis.server.memberLeave} (${net >= 0 ? `+${net}` : net}) · คำสั่ง ${summary.kpis.server.commandsUsed.toLocaleString('en-US')}`,
+                inline: true,
+            });
+        }
+        if (activeModules.has('githubPr')) {
+            embed.addFields({
+                name: '🔀 GitHub PR',
+                value: `แจ้งเตือน **${summary.kpis.githubPr.totalNotifications}** · Merged **${summary.kpis.githubPr.merged}** (${summary.kpis.githubPr.mergeRatePercent}%)`,
+                inline: true,
+            });
+        }
+        if (activeModules.has('devops')) {
+            embed.addFields({
+                name: '🛠️ DevOps',
+                value: `Grafana **${summary.kpis.devops.grafanaSent}** · Jira เปิด **${summary.kpis.devops.jiraCreated}** / ปิด **${summary.kpis.devops.jiraClosed}**`,
+                inline: true,
+            });
+        }
+
+        if (summary.topContributors.length > 0) {
+            const topUsers = summary.topContributors
+                .slice(0, 5)
+                .map((u, idx) => {
+                    const idSuffix = !maskIds && !u.userId.startsWith('github:') ? ` (\`${u.userId}\`)` : '';
+                    return `${idx + 1}. **${u.userName}**${u.isBot ? ' [BOT]' : ''}${idSuffix} — 💬 ${u.messages.toLocaleString('en-US')} · 🔊 ${u.voiceMinutes.toLocaleString('en-US')} นาที`;
+                })
+                .join('\n');
+            embed.addFields({ name: '🏆 สมาชิกที่มีส่วนร่วมสูงสุด', value: topUsers.slice(0, 1024), inline: false });
+        }
+
+        if (summary.channelBreakdown.length > 0) {
+            const topChannels = summary.channelBreakdown
+                .slice(0, 5)
+                .map((ch, idx) => `${idx + 1}. **#${ch.channelName}** — กิจกรรมรวม ${ch.totalActivity.toLocaleString('en-US')}`)
+                .join('\n');
+            embed.addFields({ name: '📌 ห้องที่คึกคักที่สุด', value: topChannels.slice(0, 1024), inline: false });
+        }
+
+        embed.setFooter({ text: `ส่งรายงานโดย ${options.adminName} · เวลาอ้างอิง Asia/Bangkok` }).setTimestamp(new Date(summary.generatedAt));
+        return embed;
+    }
+
+    async deliverReportToDiscord(
+        guildId: string,
+        summary: CustomSummaryResponse,
+        options: {
+            targetChannelId: string;
+            title: string;
+            adminName: string;
+            maskIds?: boolean;
+            format: CustomSummarySendFormat;
+            pdfBuffer?: Buffer;
+            pdfFilename?: string;
+        },
+    ): Promise<CustomSummarySendDiscordResponse> {
+        this.discord.requireReady();
+        const channel = await this.discord.fetchGuildChannel(guildId, options.targetChannelId);
+        if (!channel || !channel.isTextBased() || channel.isVoiceBased() || !channel.isSendable()) {
+            throw badRequest('ไม่พบห้องข้อความนี้ในเซิร์ฟเวอร์ หรือบอทไม่สามารถส่งข้อความเข้าห้องนี้ได้');
+        }
+
+        const embeds =
+            options.format === 'embed' || options.format === 'both'
+                ? [this.buildDiscordSummaryEmbed(summary, { title: options.title, adminName: options.adminName, maskIds: options.maskIds })]
+                : [];
+        const files =
+            (options.format === 'pdf' || options.format === 'both') && options.pdfBuffer
+                ? [new AttachmentBuilder(options.pdfBuffer, { name: options.pdfFilename || 'custom-summary.pdf' })]
+                : [];
+
+        if (!embeds.length && !files.length) {
+            throw badRequest('ไม่พบเนื้อหารายงานที่จะส่งเข้าห้อง Discord');
+        }
+
+        const sent = await channel.send({
+            ...(embeds.length ? { embeds } : {}),
+            ...(files.length ? { files } : {}),
+            allowedMentions: { parse: [] },
+        });
+        const channelName = 'name' in channel && typeof channel.name === 'string' ? channel.name : options.targetChannelId;
+
+        return {
+            success: true,
+            channelId: options.targetChannelId,
+            channelName,
+            messageId: sent.id,
+            format: options.format,
         };
     }
 }

@@ -37,6 +37,9 @@ export type CustomSummaryPdfTheme = (typeof CUSTOM_SUMMARY_PDF_THEMES)[number];
 export const CUSTOM_SUMMARY_DETAIL_MODES = ['executive', 'detailed'] as const;
 export type CustomSummaryDetailMode = (typeof CUSTOM_SUMMARY_DETAIL_MODES)[number];
 
+export const CUSTOM_SUMMARY_SEND_FORMATS = ['both', 'embed', 'pdf'] as const;
+export type CustomSummarySendFormat = (typeof CUSTOM_SUMMARY_SEND_FORMATS)[number];
+
 export interface CustomSummaryChannelOption {
     id: string;
     name: string;
@@ -108,6 +111,38 @@ export const customSummaryPdfRequestSchema = customSummaryRequestSchema.extend({
 
 export type CustomSummaryPdfRequestInput = z.input<typeof customSummaryPdfRequestSchema>;
 export type CustomSummaryPdfRequest = z.output<typeof customSummaryPdfRequestSchema>;
+
+export const customSummaryCsvRequestSchema = customSummaryRequestSchema.extend({
+    title: z
+        .string({ error: 'กรุณาระบุชื่อหัวข้อรายงาน' })
+        .trim()
+        .min(1, 'กรุณาระบุชื่อหัวข้อรายงาน')
+        .max(160, 'ชื่อหัวข้อรายงานต้องไม่เกิน 160 ตัวอักษร')
+        .default('รายงานสรุปกิจกรรมเซิร์ฟเวอร์'),
+    maskIds: z.boolean().default(false),
+});
+
+export type CustomSummaryCsvRequestInput = z.input<typeof customSummaryCsvRequestSchema>;
+export type CustomSummaryCsvRequest = z.output<typeof customSummaryCsvRequestSchema>;
+
+export const customSummarySendDiscordSchema = customSummaryPdfRequestSchema.extend({
+    targetChannelId: z
+        .string({ error: 'กรุณาเลือกห้องปลายทาง' })
+        .trim()
+        .regex(SNOWFLAKE_RE, 'กรุณาเลือกห้องปลายทาง'),
+    format: z.enum(CUSTOM_SUMMARY_SEND_FORMATS).default('both'),
+});
+
+export type CustomSummarySendDiscordInput = z.input<typeof customSummarySendDiscordSchema>;
+export type CustomSummarySendDiscordRequest = z.output<typeof customSummarySendDiscordSchema>;
+
+export interface CustomSummarySendDiscordResponse {
+    success: true;
+    channelId: string;
+    channelName: string;
+    messageId: string;
+    format: CustomSummarySendFormat;
+}
 
 export interface CustomSummaryVoiceKpi {
     totalSeconds: number;
@@ -289,4 +324,196 @@ export interface CustomSummaryResponse {
     detailedLogsTruncated: boolean;
     installedPlugins?: PluginId[];
     generatedAt: string;
+}
+
+function escapeSummaryCsvCell(cell: unknown): string {
+    let str = String(cell ?? '');
+    let start = 0;
+    while (start < str.length && (str.charCodeAt(start) <= 0x20 || /\s/.test(str[start]!))) start++;
+    const first = str[start];
+    if ((first && '=+-@'.includes(first)) || /^[\t\r\n]/.test(str)) {
+        str = `'${str}`;
+    }
+    return str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r') ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+function csvRow(cells: readonly unknown[]): string {
+    return cells.map(escapeSummaryCsvCell).join(',');
+}
+
+/** สร้างไฟล์ CSV รายงานสรุปกิจกรรมแบบหลายส่วน พร้อม UTF-8 BOM และป้องกัน Formula Injection */
+export function buildCustomSummaryCsv(
+    summary: CustomSummaryResponse,
+    options: { title?: string; adminName?: string; maskIds?: boolean; includeDetailedLogs?: boolean } = {},
+): string {
+    const maskIds = options.maskIds === true;
+    const includeLogs = options.includeDetailedLogs !== false;
+    const activeModules = new Set(filterActiveSummaryModules(summary.filters.modules, summary.installedPlugins));
+    const idValue = (id: string | null | undefined) => (maskIds ? '[HIDDEN]' : (id ?? '-'));
+    const lines: string[] = [];
+
+    lines.push(csvRow(['หัวข้อรายงาน', options.title?.trim() || `รายงานสรุปกิจกรรมเซิร์ฟเวอร์ — ${summary.guild.name}`]));
+    lines.push(csvRow(['เซิร์ฟเวอร์', summary.guild.name, 'Guild ID', idValue(summary.guild.id)]));
+    lines.push(csvRow(['ช่วงเวลาเริ่มต้น (UTC)', summary.range.from, 'ช่วงเวลาสิ้นสุด (UTC)', summary.range.to]));
+    lines.push(csvRow(['เขตเวลาอ้างอิง', summary.range.timeZone, 'ความละเอียดกราฟ', summary.range.interval]));
+    if (options.adminName) lines.push(csvRow(['ส่งออกโดย', options.adminName, 'เวลาสร้างรายงาน', summary.generatedAt]));
+    lines.push('');
+
+    lines.push(csvRow(['=== สรุปตัวชี้วัดหลัก (KPIs) ===']));
+    lines.push(csvRow(['หมวดหมู่', 'ตัวชี้วัด', 'ค่า']));
+    lines.push(csvRow(['ภาพรวม', 'ผู้ใช้ที่มีกิจกรรม', summary.kpis.activeUsers]));
+    lines.push(csvRow(['ภาพรวม', 'เหตุการณ์รวมทั้งหมด', summary.kpis.totalEvents]));
+    if (activeModules.has('voice')) {
+        lines.push(csvRow(['ห้องเสียง', 'เวลาใช้งานรวม (นาที)', summary.kpis.voice.totalMinutes]));
+        lines.push(csvRow(['ห้องเสียง', 'จำนวนเซสชัน', summary.kpis.voice.sessions]));
+        lines.push(csvRow(['ห้องเสียง', 'เฉลี่ยต่อเซสชัน (นาที)', summary.kpis.voice.avgSessionMinutes]));
+    }
+    if (activeModules.has('messages')) {
+        lines.push(csvRow(['ข้อความ', 'ข้อความที่ส่ง', summary.kpis.messages.totalSent]));
+        lines.push(csvRow(['ข้อความ', 'ข้อความที่แก้ไข', summary.kpis.messages.edited]));
+        lines.push(csvRow(['ข้อความ', 'ข้อความที่ลบ', summary.kpis.messages.deleted]));
+    }
+    if (activeModules.has('server')) {
+        lines.push(csvRow(['เซิร์ฟเวอร์', 'สมาชิกเข้า', summary.kpis.server.memberJoin]));
+        lines.push(csvRow(['เซิร์ฟเวอร์', 'สมาชิกออก', summary.kpis.server.memberLeave]));
+        lines.push(csvRow(['เซิร์ฟเวอร์', 'สมาชิกสุทธิ', summary.kpis.server.netMembers]));
+        lines.push(csvRow(['เซิร์ฟเวอร์', 'คำสั่งที่ใช้งาน', summary.kpis.server.commandsUsed]));
+    }
+    if (activeModules.has('githubPr')) {
+        lines.push(csvRow(['GitHub PR', 'การแจ้งเตือน PR รวม', summary.kpis.githubPr.totalNotifications]));
+        lines.push(csvRow(['GitHub PR', 'PR ที่ Merge', summary.kpis.githubPr.merged]));
+        lines.push(csvRow(['GitHub PR', 'อัตรา Merge (%)', summary.kpis.githubPr.mergeRatePercent]));
+    }
+    if (activeModules.has('devops')) {
+        lines.push(csvRow(['DevOps', 'Grafana Alerts ทั้งหมด', summary.kpis.devops.grafanaSent]));
+        lines.push(csvRow(['DevOps', 'Jira Tickets เปิดใหม่', summary.kpis.devops.jiraCreated]));
+        lines.push(csvRow(['DevOps', 'Jira Tickets ปิดแล้ว', summary.kpis.devops.jiraClosed]));
+    }
+    lines.push('');
+
+    lines.push(csvRow(['=== แนวโน้มตามช่วงเวลา (Timeline) ===']));
+    lines.push(
+        csvRow([
+            'ช่วงเวลา',
+            'ป้ายกำกับ',
+            'ข้อความ',
+            'เข้าห้องเสียง',
+            'เวลาห้องเสียง (นาที)',
+            'PR ส่ง',
+            'PR Merged',
+            'Grafana Alerts',
+            'Jira Cards',
+            'สมาชิกเข้า',
+            'สมาชิกออก',
+        ]),
+    );
+    for (const point of summary.timeline) {
+        lines.push(
+            csvRow([
+                point.bucket,
+                point.label,
+                point.messages,
+                point.voiceJoins,
+                point.voiceMinutes,
+                point.prSent,
+                point.prMerged,
+                point.grafanaAlerts,
+                point.jiraCards,
+                point.memberJoin,
+                point.memberLeave,
+            ]),
+        );
+    }
+    lines.push('');
+
+    lines.push(csvRow(['=== สรุปรายห้อง (Channel Breakdown) ===']));
+    lines.push(
+        csvRow([
+            'ชื่อห้อง',
+            'Channel ID',
+            'ประเภท',
+            'ข้อความ',
+            'เวลาห้องเสียง (นาที)',
+            'เข้าห้องเสียง',
+            'PR Events',
+            'Grafana Alerts',
+            'Jira Cards',
+            'กิจกรรมรวม',
+        ]),
+    );
+    for (const ch of summary.channelBreakdown) {
+        lines.push(
+            csvRow([
+                ch.channelName,
+                idValue(ch.channelId),
+                ch.kind,
+                ch.messages,
+                ch.voiceMinutes,
+                ch.voiceJoins,
+                ch.prEvents,
+                ch.grafanaAlerts,
+                ch.jiraCards,
+                ch.totalActivity,
+            ]),
+        );
+    }
+    lines.push('');
+
+    lines.push(csvRow(['=== สมาชิกที่มีส่วนร่วมสูงสุด (Top Contributors) ===']));
+    lines.push(
+        csvRow([
+            'อันดับ',
+            'ชื่อผู้ใช้',
+            'User ID',
+            'บอท',
+            'ข้อความ',
+            'เวลาห้องเสียง (นาที)',
+            'เซสชันห้องเสียง',
+            'คำสั่งที่ใช้',
+            'กิจกรรม PR',
+            'Jira Tickets',
+            'คะแนนรวม',
+            'เห็นล่าสุด',
+        ]),
+    );
+    summary.topContributors.forEach((user, idx) => {
+        lines.push(
+            csvRow([
+                idx + 1,
+                user.userName,
+                idValue(user.userId),
+                user.isBot ? 'BOT' : 'USER',
+                user.messages,
+                user.voiceMinutes,
+                user.voiceSessions,
+                user.commandsUsed,
+                user.prActivity,
+                user.jiraTickets,
+                user.totalScore,
+                user.lastSeen ?? '-',
+            ]),
+        );
+    });
+
+    if (includeLogs && summary.detailedLogs.length > 0) {
+        lines.push('');
+        lines.push(csvRow(['=== บันทึกรายบรรทัด (Detailed Logs) ===']));
+        lines.push(csvRow(['เวลา', 'แหล่งที่มา', 'เหตุการณ์', 'ผู้ใช้', 'User ID', 'ห้อง', 'Channel ID', 'สรุป']));
+        for (const log of summary.detailedLogs) {
+            lines.push(
+                csvRow([
+                    log.createdAt,
+                    log.source,
+                    log.eventLabel,
+                    log.userName ?? '-',
+                    idValue(log.userId),
+                    log.channelName ?? '-',
+                    idValue(log.channelId),
+                    log.summary,
+                ]),
+            );
+        }
+    }
+
+    return `\uFEFF${lines.join('\r\n')}`;
 }
