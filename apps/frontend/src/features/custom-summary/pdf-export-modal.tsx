@@ -2,10 +2,19 @@ import { tr } from '../../lib/i18n';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import type { CustomSummaryDetailMode, CustomSummaryPdfRequestInput, CustomSummaryPdfTheme, CustomSummaryResponse } from '@notstack/shared';
-import { CheckCircle2, Download, FileText, Moon, Sun } from '@/components/icons';
-import { useEffect, useState } from 'react';
-import { exportCustomSummaryPdf } from '@/api/custom-summary';
+import type {
+    CustomSummaryDetailMode,
+    CustomSummaryPdfRequestInput,
+    CustomSummaryPdfTheme,
+    CustomSummaryResponse,
+    CustomSummarySendFormat,
+} from '@notstack/shared';
+import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2, Download, FileSpreadsheet, FileText, Moon, Send, Sun } from '@/components/icons';
+import { useEffect, useMemo, useState } from 'react';
+import { exportCustomSummaryCsv, exportCustomSummaryPdf, sendCustomSummaryDiscord } from '@/api/custom-summary';
+import { guildChannelsQuery } from '@/api/guilds';
+import { ChannelSelect } from '@/components/channel-select';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -23,16 +32,24 @@ export interface PdfExportModalProps {
     queryPayload: CustomSummaryPdfRequestInput | null;
 }
 
-/** Modal ตั้งค่าและดาวน์โหลดรายงาน PDF ขนาด A4 (รองรับภาษาไทย 100%) */
+/** Modal ตั้งค่าและดาวน์โหลดรายงาน PDF/CSV หรือส่งเข้าห้อง Discord โดยตรง (Bottom-Sheet บนมือถือ) */
 export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary, queryPayload }: PdfExportModalProps) {
     const defaultTitle = tr('customSummary.serverActivitySummaryFor', { 0: summary.guild.name });
     const [title, setTitle] = useState(defaultTitle);
     const [theme, setTheme] = useState<CustomSummaryPdfTheme>('dark');
     const [detailMode, setDetailMode] = useState<CustomSummaryDetailMode>('executive');
     const [maskIds, setMaskIds] = useState(false);
-    const [exporting, setExporting] = useState(false);
+    const [targetChannelId, setTargetChannelId] = useState('');
+    const [sendFormat, setSendFormat] = useState<CustomSummarySendFormat>('both');
+    const [busyMode, setBusyMode] = useState<'pdf' | 'csv' | 'discord' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [lastExportInfo, setLastExportInfo] = useState<string | null>(null);
+
+    const { data: guildChannels = [] } = useQuery({ ...guildChannelsQuery(guildId), enabled: open });
+    const sendableChannels = useMemo(
+        () => guildChannels.filter((ch) => !ch.isCategory && !ch.isVoice && ch.sendable),
+        [guildChannels],
+    );
 
     useEffect(() => {
         if (open) {
@@ -42,15 +59,17 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
         }
     }, [open, defaultTitle]);
 
-    const handleDownload = async () => {
-        if (!queryPayload || exporting) return;
+    const busy = busyMode !== null;
+
+    const handleDownloadPdf = async () => {
+        if (!queryPayload || busy) return;
         const cleanTitle = title.trim();
         if (!cleanTitle) {
             setError(tr('customSummary.pleaseEnterAReportTitle'));
             return;
         }
 
-        setExporting(true);
+        setBusyMode('pdf');
         setError(null);
         setLastExportInfo(null);
 
@@ -71,7 +90,73 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
         } catch (err) {
             setError(errorMessage(err));
         } finally {
-            setExporting(false);
+            setBusyMode(null);
+        }
+    };
+
+    const handleDownloadCsv = async () => {
+        if (!queryPayload || busy) return;
+        const cleanTitle = title.trim();
+        if (!cleanTitle) {
+            setError(tr('customSummary.pleaseEnterAReportTitle'));
+            return;
+        }
+
+        setBusyMode('csv');
+        setError(null);
+        setLastExportInfo(null);
+
+        try {
+            const { blob, filename } = await exportCustomSummaryCsv(guildId, {
+                ...queryPayload,
+                title: cleanTitle,
+                includeDetailedLogs: detailMode === 'detailed',
+                maskIds,
+            });
+
+            downloadBlob(blob, filename || `notstack-summary-${guildId}.csv`);
+
+            const kb = Math.max(1, Math.round(blob.size / 1024));
+            setLastExportInfo(tr('customSummary.csvCreatedDownloaded', { 0: kb.toLocaleString('en-US') }));
+        } catch (err) {
+            setError(errorMessage(err));
+        } finally {
+            setBusyMode(null);
+        }
+    };
+
+    const handleSendDiscord = async () => {
+        if (!queryPayload || busy) return;
+        const cleanTitle = title.trim();
+        if (!cleanTitle) {
+            setError(tr('customSummary.pleaseEnterAReportTitle'));
+            return;
+        }
+        if (!targetChannelId) {
+            setError(tr('customSummary.pleaseSelectTargetChannel'));
+            return;
+        }
+
+        setBusyMode('discord');
+        setError(null);
+        setLastExportInfo(null);
+
+        try {
+            const result = await sendCustomSummaryDiscord(guildId, {
+                ...queryPayload,
+                title: cleanTitle,
+                theme,
+                detailMode,
+                includeDetailedLogs: detailMode === 'detailed',
+                maskIds,
+                targetChannelId,
+                format: sendFormat,
+            });
+            setLastExportInfo(tr('customSummary.sentToDiscordSuccess', { 0: result.channelName }));
+        } catch (err) {
+            setError(errorMessage(err));
+        } finally {
+            setBusyMode(null);
         }
     };
 
@@ -79,17 +164,20 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-hidden border-border bg-card p-5 text-foreground sm:max-w-2xl">
-                <DialogHeader className="shrink-0">
-                    <DialogTitle className="flex items-center gap-2 text-lg text-foreground">
-                        <FileText className="size-5 text-highlight" />
+            <DialogContent className="inset-x-0 top-auto bottom-0 left-0 flex h-[92dvh] max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-3xl rounded-b-none border-border bg-card p-0 text-foreground sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl">
+                <div aria-hidden="true" className="flex justify-center bg-card pt-2 sm:hidden">
+                    <span className="h-1 w-10 rounded-full bg-border" />
+                </div>
 
+                <DialogHeader className="shrink-0 border-b border-border px-4 py-3.5 pr-11 sm:px-5 sm:py-4">
+                    <DialogTitle className="flex items-center gap-2 text-base text-foreground sm:text-lg">
+                        <FileText className="size-5 text-highlight" />
                         {tr('customSummary.pdfReportExportSettings')}
                     </DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">{tr('customSummary.createsAnA4PdfWithFull')}</DialogDescription>
                 </DialogHeader>
 
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+                <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4">
                     {/* 1. ชื่อหัวข้อรายงาน */}
                     <div className="space-y-1.5">
                         <Label htmlFor="pdf-report-title" className="text-xs font-medium text-muted-foreground">
@@ -110,7 +198,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                         <span id="pdf-theme-label" className="block text-xs font-medium text-muted-foreground">
                             {tr('customSummary.pdfColorScheme')}
                         </span>
-                        <div role="group" aria-labelledby="pdf-theme-label" className="grid gap-3 sm:grid-cols-2">
+                        <div role="group" aria-labelledby="pdf-theme-label" className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
                             <button
                                 type="button"
                                 aria-pressed={theme === 'dark'}
@@ -154,7 +242,7 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                         <span id="pdf-detail-label" className="block text-xs font-medium text-muted-foreground">
                             {tr('customSummary.reportDetailLevel')}
                         </span>
-                        <div role="group" aria-labelledby="pdf-detail-label" className="grid gap-3 sm:grid-cols-2">
+                        <div role="group" aria-labelledby="pdf-detail-label" className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
                             <button
                                 type="button"
                                 aria-pressed={detailMode === 'executive'}
@@ -186,10 +274,10 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                         </div>
                     </div>
 
-                    {/* ตัวเลือกความเป็นส่วนตัวในไฟล์ PDF */}
+                    {/* ตัวเลือกความเป็นส่วนตัวในไฟล์ */}
                     <label
                         aria-label={tr('customSummary.hideDiscordUserIdsAndServer')}
-                        className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs"
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs"
                     >
                         <div>
                             <div className="font-medium text-foreground">{tr('customSummary.hideDiscordUserIdsAndServer')}</div>
@@ -198,16 +286,78 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                         <Checkbox checked={maskIds} onCheckedChange={(checked) => setMaskIds(checked === true)} />
                     </label>
 
-                    {/* 4. ตัวอย่างหัว-ท้ายหน้ากระดาษ A4 */}
+                    {/* 4. ส่งรายงานเข้าห้อง Discord โดยตรง */}
+                    <div className="space-y-2.5 rounded-xl border border-border bg-muted/25 p-3.5">
+                        <div>
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                <Send className="size-3.5 text-highlight" />
+                                {tr('customSummary.sendToDiscordSectionTitle')}
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">{tr('customSummary.sendToDiscordSectionDesc')}</p>
+                        </div>
+
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                            <div className="space-y-1">
+                                <Label className="text-[11px] text-muted-foreground">{tr('customSummary.targetChannel')}</Label>
+                                <ChannelSelect
+                                    channels={sendableChannels}
+                                    value={targetChannelId}
+                                    onChange={setTargetChannelId}
+                                    aria-label={tr('customSummary.targetChannel')}
+                                    className="h-9 bg-background text-xs"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <span className="block text-[11px] text-muted-foreground">{tr('customSummary.sendFormat')}</span>
+                                <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-background p-1">
+                                    {(
+                                        [
+                                            { id: 'both', label: tr('customSummary.sendFormatBoth') },
+                                            { id: 'embed', label: tr('customSummary.sendFormatEmbed') },
+                                            { id: 'pdf', label: tr('customSummary.sendFormatPdf') },
+                                        ] as const
+                                    ).map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            aria-pressed={sendFormat === opt.id}
+                                            onClick={() => setSendFormat(opt.id)}
+                                            className={cn(
+                                                'rounded-md px-1.5 py-1.5 text-[11px] font-medium transition-colors',
+                                                sendFormat === opt.id
+                                                    ? 'bg-primary text-primary-foreground'
+                                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                            )}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleSendDiscord}
+                            disabled={busy || !queryPayload || !targetChannelId}
+                            className="h-9 w-full border-highlight/40 bg-highlight/10 text-xs font-medium text-highlight hover:bg-highlight/20 hover:text-highlight sm:w-auto"
+                        >
+                            {busyMode === 'discord' ? <Spinner className="mr-1.5 size-4" /> : <Send className="mr-1.5 size-3.5" />}
+                            {busyMode === 'discord' ? tr('customSummary.sendingToDiscord') : tr('customSummary.sendToDiscordBtn')}
+                        </Button>
+                    </div>
+
+                    {/* 5. ตัวอย่างหัว-ท้ายหน้ากระดาษ A4 */}
                     <div
                         className={cn(
                             'rounded-xl border p-3.5 text-xs transition-colors',
                             isLight ? 'border-slate-300 bg-white text-slate-900' : 'border-border bg-background text-foreground',
                         )}
                     >
-                        <div className="flex items-center justify-between border-b pb-2 text-[11px] opacity-80">
-                            <span className="font-semibold text-highlight">Bot_NotStack V5.0.0 • {summary.guild.name}</span>
-                            <span>{tr('customSummary.a4AutomaticPageBreaks')}</span>
+                        <div className="flex items-center justify-between gap-2 border-b pb-2 text-[11px] opacity-80">
+                            <span className="truncate font-semibold text-highlight">Bot_NotStack V5.0.0 • {summary.guild.name}</span>
+                            <span className="shrink-0">{tr('customSummary.a4AutomaticPageBreaks')}</span>
                         </div>
                         <div className="mt-2 font-semibold">{title.trim() || defaultTitle}</div>
                         <div className="mt-1 grid gap-1 text-[11px] opacity-75 sm:grid-cols-2">
@@ -246,23 +396,33 @@ export function PdfExportModal({ open, onOpenChange, guildId, adminName, summary
                     )}
                 </div>
 
-                <DialogFooter className="shrink-0 gap-2 pt-1">
+                <DialogFooter className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-muted/40 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex sm:flex-row sm:items-center sm:justify-end sm:px-5">
                     <Button
                         type="button"
                         variant="ghost"
                         onClick={() => onOpenChange(false)}
-                        className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="h-9 text-muted-foreground hover:bg-muted hover:text-foreground sm:h-8"
                     >
                         {tr('customSummary.close')}
                     </Button>
                     <Button
                         type="button"
-                        onClick={handleDownload}
-                        disabled={exporting || !queryPayload}
-                        className="bg-primary text-primary-foreground hover:bg-primary/80"
+                        variant="outline"
+                        onClick={handleDownloadCsv}
+                        disabled={busy || !queryPayload}
+                        className="h-9 sm:h-8"
                     >
-                        {exporting ? <Spinner className="mr-1.5 size-4" /> : <Download className="mr-1.5 size-4" />}
-                        {exporting ? tr('customSummary.creatingPdf') : tr('customSummary.downloadPdf')}
+                        {busyMode === 'csv' ? <Spinner className="mr-1.5 size-4" /> : <FileSpreadsheet className="mr-1.5 size-4" />}
+                        {busyMode === 'csv' ? tr('customSummary.exportingCsv') : tr('customSummary.exportCsv')}
+                    </Button>
+                    <Button
+                        type="button"
+                        onClick={handleDownloadPdf}
+                        disabled={busy || !queryPayload}
+                        className="col-span-2 h-9 bg-primary text-primary-foreground hover:bg-primary/80 sm:col-span-1 sm:h-8"
+                    >
+                        {busyMode === 'pdf' ? <Spinner className="mr-1.5 size-4" /> : <Download className="mr-1.5 size-4" />}
+                        {busyMode === 'pdf' ? tr('customSummary.creatingPdf') : tr('customSummary.downloadPdf')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

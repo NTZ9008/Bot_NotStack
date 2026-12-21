@@ -14,7 +14,8 @@ import {
     type RelationTimelineItem,
 } from '@notstack/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { MessagesSquare, Mic, ShieldAlert, type LucideIcon } from '@/components/icons';
+import { Link } from '@tanstack/react-router';
+import { Award, FileSearch, MessagesSquare, Mic, ShieldAlert, type LucideIcon } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { relationHistoryQuery, relationLinkQuery } from '@/api/relations';
 import { EmptyState, ErrorState } from '@/components/states';
@@ -152,6 +153,25 @@ export function PersonSheet({
                             <div className="grid grid-cols-2 gap-2">
                                 <Stat label={tr('relations.eventsInThisPeriod')} value={person.events.toLocaleString(dateLocale())} />
                                 <Stat label={tr('relations.relatedPeople')} value={connections.length.toLocaleString(dateLocale())} />
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {!person.isBot && (
+                                    <Button asChild size="sm" variant="outline" className="h-8 flex-1 text-xs">
+                                        <Link to="/servers/$guildId/levels" params={{ guildId }} search={{ q: person.userId }} onClick={onClose}>
+                                            <Award className="size-3.5" /> {tr('inspect.viewLevelsXp')}
+                                        </Link>
+                                    </Button>
+                                )}
+                                <Button asChild size="sm" variant="outline" className="h-8 flex-1 text-xs">
+                                    <Link
+                                        to="/servers/$guildId/audit-logs"
+                                        params={{ guildId }}
+                                        search={{ source: 'discord', userId: person.userId }}
+                                        onClick={onClose}
+                                    >
+                                        <FileSearch className="size-3.5" /> {tr('inspect.viewDiscordActivity')}
+                                    </Link>
+                                </Button>
                             </div>
                             <section className="space-y-2">
                                 <h3 className="text-sm font-semibold">{tr('relations.relationship')}</h3>

@@ -3,6 +3,7 @@ import {
     Activity,
     Clock3,
     Copy,
+    ExternalLink,
     Hash,
     Headphones,
     MessageSquare,
@@ -13,6 +14,7 @@ import {
     Volume2,
 } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { fallbackAvatar, formatDateTime, formatMinutes, formatNumber, shortBucketLabel } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -20,7 +22,17 @@ import { copyText, PRESENCE_DOT, presenceLabel } from './inspect-modal.helpers';
 import { formatDeltaPercent, type InspectTarget } from './inspect-types';
 
 // แถบแสดงข้อมูลสดจาก Discord cache สำหรับสมาชิกหรือช่องที่กำลังเจาะลึก
-export function ContextBanner({ data, target }: { data: ActivityInspectResponse; target: InspectTarget }) {
+export function ContextBanner({
+    data,
+    target,
+    onOpenLevels,
+    onOpenDashboardAudit,
+}: {
+    data: ActivityInspectResponse;
+    target: InspectTarget;
+    onOpenLevels?: (userId: string) => void;
+    onOpenDashboardAudit?: (userId: string) => void;
+}) {
     if (target.kind === 'user' && data.memberContext) {
         const m = data.memberContext;
         return (
@@ -67,6 +79,26 @@ export function ContextBanner({ data, target }: { data: ActivityInspectResponse;
                                     {role.name}
                                 </span>
                             ))}
+                        </div>
+                    )}
+                    {(onOpenLevels || onOpenDashboardAudit) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                            {onOpenLevels && !m.isBot && (
+                                <Button type="button" size="xs" variant="outline" className="h-7 text-[11px]" onClick={() => onOpenLevels(m.userId)}>
+                                    {tr('inspect.viewLevelsXp')} <ExternalLink className="size-3" />
+                                </Button>
+                            )}
+                            {onOpenDashboardAudit && (
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    className="h-7 text-[11px]"
+                                    onClick={() => onOpenDashboardAudit(m.userId)}
+                                >
+                                    {tr('inspect.viewDashboardAudit')} <ExternalLink className="size-3" />
+                                </Button>
+                            )}
                         </div>
                     )}
                 </div>

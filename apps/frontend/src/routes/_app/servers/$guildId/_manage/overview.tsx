@@ -2,9 +2,9 @@ import { tr, byLang } from '../../../../../lib/i18n';
 import type { ActivityStats } from '@notstack/shared';
 import { DateTimeInput } from '@/components/date-time-input';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Activity, ArrowUpRight, CalendarDays, Clock3, Crown, Headphones, MessageSquare, RefreshCw, TrendingDown, TrendingUp, UserPlus, Users } from '@/components/icons';
+import { Activity, ArrowUpRight, Award, CalendarDays, Clock3, Crown, FileSearch, Headphones, MessageSquare, RefreshCw, TrendingDown, TrendingUp, UserPlus, Users } from '@/components/icons';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { ViewportContent } from '@/components/viewport-content';
 import { activityStatsQuery, type StatsParams } from '@/api/admin';
@@ -66,15 +66,37 @@ const userCell = (name: string, id: string, isBot = false) => (
     </div>
 );
 
-const topUserColumns = byLang((): ColumnDef<TopUser>[] => [
-    { accessorKey: 'rank', header: '#', cell: ({ row }) => <RankBadge rank={row.original.rank} /> },
-    { id: 'user', header: tr('common.user'), cell: ({ row: { original: u } }) => userCell(u.userName, u.userId, u.isBot) },
-    { accessorKey: 'total', header: tr('common.event'), cell: ({ row }) => <strong>{formatNumber(row.original.total)}</strong> },
-    { accessorKey: 'messages', header: tr('common.messages'), cell: ({ row }) => formatNumber(row.original.messages) },
-    { accessorKey: 'voiceJoins', header: tr('overview.voiceJoins'), cell: ({ row }) => formatNumber(row.original.voiceJoins) },
-    { accessorKey: 'commands', header: tr('common.command'), cell: ({ row }) => formatNumber(row.original.commands) },
-    { accessorKey: 'lastSeen', header: tr('common.recent'), cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.lastSeen)}</span> },
-]);
+function buildTopUserColumns(guildId: string): ColumnDef<TopUser>[] {
+    return [
+        { accessorKey: 'rank', header: '#', cell: ({ row }) => <RankBadge rank={row.original.rank} /> },
+        { id: 'user', header: tr('common.user'), cell: ({ row: { original: u } }) => userCell(u.userName, u.userId, u.isBot) },
+        { accessorKey: 'total', header: tr('common.event'), cell: ({ row }) => <strong>{formatNumber(row.original.total)}</strong> },
+        { accessorKey: 'messages', header: tr('common.messages'), cell: ({ row }) => formatNumber(row.original.messages) },
+        { accessorKey: 'voiceJoins', header: tr('overview.voiceJoins'), cell: ({ row }) => formatNumber(row.original.voiceJoins) },
+        { accessorKey: 'commands', header: tr('common.command'), cell: ({ row }) => formatNumber(row.original.commands) },
+        { accessorKey: 'lastSeen', header: tr('common.recent'), cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.lastSeen)}</span> },
+        {
+            id: 'quickLinks',
+            header: tr('inspect.quickLinks'),
+            cell: ({ row: { original: u } }) => (
+                <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    {!u.isBot && (
+                        <Button asChild size="xs" variant="ghost" className="h-7 px-2 text-xs" title={tr('inspect.viewLevelsXp')}>
+                            <Link to="/servers/$guildId/levels" params={{ guildId }} search={{ q: u.userId }}>
+                                <Award className="size-3.5" />
+                            </Link>
+                        </Button>
+                    )}
+                    <Button asChild size="xs" variant="ghost" className="h-7 px-2 text-xs" title={tr('inspect.viewDiscordActivity')}>
+                        <Link to="/servers/$guildId/audit-logs" params={{ guildId }} search={{ source: 'discord', userId: u.userId }}>
+                            <FileSearch className="size-3.5" />
+                        </Link>
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+}
 
 // ไฮไลต์: ประโยคสั้นๆ ที่ไม่ซ้ำกับโพเดียม/รายการด้านล่าง (สมาชิกเพิ่ม-ลด + ช่วงที่คึกคักที่สุด) — คลิกเพื่อเจาะลึกได้
 function highlights(data: ActivityStats): { icon: typeof Crown; text: string; tone?: 'up' | 'down'; target: InspectTarget }[] {
@@ -188,6 +210,7 @@ function Podium({ users, onInspect }: { users: ActivityStats['topUsers']; onInsp
 }
 
 function Report({ data, onInspect }: { data: ActivityStats; onInspect: (target: InspectTarget) => void }) {
+    const guildId = useGuildId();
     const { summary } = data;
     const net = summary.serverJoin - summary.serverLeave;
     const empty = tr('overview.noDataInThisPeriodYet2');
@@ -390,59 +413,77 @@ function Report({ data, onInspect }: { data: ActivityStats; onInspect: (target: 
                         <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>
                     ) : (
                         data.topUsers.map((u, i) => (
-                            <button
+                            <div
                                 key={u.userId}
-                                type="button"
-                                onClick={() =>
-                                    onInspect({
-                                        kind: 'user',
-                                        userId: u.userId,
-                                        userName: u.userName,
-                                        avatarUrl: u.avatarUrl,
-                                        isBot: u.isBot,
-                                    })
-                                }
-                                className="w-full rounded-2xl border border-border/80 bg-card p-3 text-left transition-colors active:bg-accent"
+                                className="rounded-2xl border border-border/80 bg-card p-3 transition-colors"
                             >
-                                <div className="flex items-center gap-2.5">
-                                    <RankBadge rank={i + 1} />
-                                    <div className="min-w-0 flex-1">
-                                        <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
-                                            {u.userName}
-                                            {u.isBot && <Badge variant="secondary">BOT</Badge>}
-                                        </p>
-                                        <p className="truncate font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onInspect({
+                                            kind: 'user',
+                                            userId: u.userId,
+                                            userName: u.userName,
+                                            avatarUrl: u.avatarUrl,
+                                            isBot: u.isBot,
+                                        })
+                                    }
+                                    className="w-full text-left active:opacity-80"
+                                >
+                                    <div className="flex items-center gap-2.5">
+                                        <RankBadge rank={i + 1} />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+                                                {u.userName}
+                                                {u.isBot && <Badge variant="secondary">BOT</Badge>}
+                                            </p>
+                                            <p className="truncate font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+                                        </div>
+                                        <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-primary tabular-nums">
+                                            {formatNumber(u.total)}
+                                            <ArrowUpRight className="size-3.5" />
+                                        </span>
                                     </div>
-                                    <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-primary tabular-nums">
-                                        {formatNumber(u.total)}
-                                        <ArrowUpRight className="size-3.5" />
-                                    </span>
+                                    <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-[11px]">
+                                        <div>
+                                            <span className="text-muted-foreground">{tr('common.messages')}</span>
+                                            <p className="font-semibold tabular-nums">{formatNumber(u.messages)}</p>
+                                        </div>
+                                        <div>
+                                            <span className="text-muted-foreground">{tr('overview.voiceJoins')}</span>
+                                            <p className="font-semibold tabular-nums">{formatNumber(u.voiceJoins)}</p>
+                                        </div>
+                                        <div>
+                                            <span className="text-muted-foreground">{tr('common.command')}</span>
+                                            <p className="font-semibold tabular-nums">{formatNumber(u.commands)}</p>
+                                        </div>
+                                    </div>
+                                    <p className="mt-1.5 text-[10px] text-muted-foreground">
+                                        {tr('common.recent')}: {formatDateTime(u.lastSeen)}
+                                    </p>
+                                </button>
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+                                    {!u.isBot && (
+                                        <Button asChild size="xs" variant="outline" className="h-7 flex-1 text-[11px]">
+                                            <Link to="/servers/$guildId/levels" params={{ guildId }} search={{ q: u.userId }}>
+                                                <Award className="size-3" /> {tr('inspect.viewLevelsXp')}
+                                            </Link>
+                                        </Button>
+                                    )}
+                                    <Button asChild size="xs" variant="outline" className="h-7 flex-1 text-[11px]">
+                                        <Link to="/servers/$guildId/audit-logs" params={{ guildId }} search={{ source: 'discord', userId: u.userId }}>
+                                            <FileSearch className="size-3" /> {tr('inspect.viewDiscordActivity')}
+                                        </Link>
+                                    </Button>
                                 </div>
-                                <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-[11px]">
-                                    <div>
-                                        <span className="text-muted-foreground">{tr('common.messages')}</span>
-                                        <p className="font-semibold tabular-nums">{formatNumber(u.messages)}</p>
-                                    </div>
-                                    <div>
-                                        <span className="text-muted-foreground">{tr('overview.voiceJoins')}</span>
-                                        <p className="font-semibold tabular-nums">{formatNumber(u.voiceJoins)}</p>
-                                    </div>
-                                    <div>
-                                        <span className="text-muted-foreground">{tr('common.command')}</span>
-                                        <p className="font-semibold tabular-nums">{formatNumber(u.commands)}</p>
-                                    </div>
-                                </div>
-                                <p className="mt-1.5 text-[10px] text-muted-foreground">
-                                    {tr('common.recent')}: {formatDateTime(u.lastSeen)}
-                                </p>
-                            </button>
+                            </div>
                         ))
                     )}
                 </div>
                 <div className="hidden md:block">
                     <DataTable
                         label={tr('report.allActiveUsers')}
-                        columns={topUserColumns()}
+                        columns={buildTopUserColumns(guildId)}
                         data={data.topUsers.map((u, i) => ({ ...u, rank: i + 1 }))}
                         empty={empty}
                         onRowClick={(u) =>
