@@ -2,12 +2,6 @@ import { z } from 'zod';
 import { SNOWFLAKE_RE, optionalDate, optionalText } from './common';
 import type { PluginId } from './plugins';
 
-function sanitizeCsvCell(value: unknown): string {
-    const raw = String(value ?? '');
-    const noControls = raw.replace(/[\r\n\0]/g, ' ');
-    return /^[=+\-@]/.test(noControls) ? `'${noControls}` : noControls;
-}
-
 // ==========================================
 // 📊 CUSTOM LOG SUMMARY & REPORT BUILDER
 // ประเภทข้อมูลและ Schema ที่ใช้ร่วมกันระหว่าง Backend และ Frontend
