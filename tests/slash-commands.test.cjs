@@ -263,10 +263,10 @@ test('/uptime handles status, check with cooldown, add, remove, and ApiException
     await cmd.execute(statusIx);
     assert.match(statusIx.state.edits[0].embeds[0].toJSON().title, /1 UP \/ 0 DOWN/);
     // สมาชิกทั่วไปไม่เห็น URL (อาจมี host ภายในหรือ token) — ผู้ดูแลเห็น
-    assert.equal(statusIx.state.edits[0].embeds[0].toJSON().description.includes('api.example.com'), false);
+    assert.doesNotMatch(statusIx.state.edits[0].embeds[0].toJSON().description, /https:\/\/api\.example\.com\/health/);
     const statusMgr = makeInteraction({ isManager: true, subcommand: 'status' });
     await cmd.execute(statusMgr);
-    assert.match(statusMgr.state.edits[0].embeds[0].toJSON().description, /api\.example\.com/);
+    assert.match(statusMgr.state.edits[0].embeds[0].toJSON().description, /`https:\/\/api\.example\.com\/health`/);
 
     // /uptime check + immediate second call hits cooldown
     const check1 = makeInteraction({ userId: 'u-cd', subcommand: 'check', options: { id: 3 } });

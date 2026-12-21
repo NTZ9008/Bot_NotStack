@@ -28,7 +28,7 @@ function MobileCardList<T>({ rows, empty, render }: { rows: T[]; empty: string; 
     if (rows.length === 0) return <EmptyState className="md:hidden">{empty}</EmptyState>;
     return (
         <div className="space-y-2 md:hidden">
-            {rows.slice(0, limit).map(render)}
+            {rows.slice(0, limit).map((row, idx) => render(row, idx))}
             {rows.length > limit && (
                 <div className="flex flex-col items-center gap-1.5 pt-1">
                     <span className="text-[11px] text-muted-foreground">

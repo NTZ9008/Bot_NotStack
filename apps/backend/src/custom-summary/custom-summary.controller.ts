@@ -58,8 +58,8 @@ export class CustomSummaryController {
         @Body() body: CustomSummaryCsvRequestDto,
         @CurrentUser() user: User | undefined,
         @AuditCtx() audit: AuditContext,
-        @Res() res: Response,
-    ) {
+        @Res({ passthrough: true }) res: Response,
+    ): Promise<string> {
         const adminName = user?.displayName || user?.discordUsername || user?.username || 'ผู้ดูแลระบบ';
         const summary = await this.summaryService.buildSummary(guildId, body);
         const csv = buildCustomSummaryCsv(summary, {
@@ -81,7 +81,8 @@ export class CustomSummaryController {
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(utf8)}`);
         res.setHeader('Cache-Control', 'no-store');
-        res.send(csv);
+        // ส่งผ่าน Nest แบบเดียวกับ CSV ของกองทุน — Content-Type เป็น text/csv และ helmet ใส่ nosniff ให้ เบราว์เซอร์จึงไม่ render เป็น HTML
+        return csv;
     }
 
     @Post('pdf')

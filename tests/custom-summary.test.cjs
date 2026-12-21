@@ -1172,9 +1172,8 @@ describe('Custom Summary CSV export & Discord delivery', () => {
             { render: async () => Buffer.from('%PDF-1.4') },
         );
         const csvHeaders = {};
-        let csvBody = '';
         const csvAudit = {};
-        await ctrl.exportCsv(
+        const csvBody = await ctrl.exportCsv(
             'g1',
             {
                 title: 'CSV Test',
@@ -1191,9 +1190,6 @@ describe('Custom Summary CSV export & Discord delivery', () => {
             {
                 setHeader: (k, v) => {
                     csvHeaders[k] = v;
-                },
-                send: (b) => {
-                    csvBody = b;
                 },
             },
         );
