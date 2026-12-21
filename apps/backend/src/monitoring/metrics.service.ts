@@ -6,6 +6,7 @@ import { Events, type Interaction, type Message } from 'discord.js';
 import type { Request, Response, NextFunction } from 'express';
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from '@prometheus-io/client';
 import type { Env } from '../config/env.validation';
+import { getServerTimings } from '../common/utils/server-timing';
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -23,6 +24,13 @@ export class MetricsService {
         help: 'API and webhook response duration',
         labelNames: ['method', 'route', 'status_code'] as const,
         buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+        registers: [this.registry],
+    });
+    private readonly stageDuration = new Histogram({
+        name: 'notstack_http_stage_duration_seconds',
+        help: 'Duration of timed API stages recorded via Server-Timing',
+        labelNames: ['method', 'route', 'stage'] as const,
+        buckets: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
         registers: [this.registry],
     });
     private databaseProbe?: Promise<void>;
@@ -145,6 +153,16 @@ export class MetricsService {
                 const labels = { method, route, status_code: String(res.statusCode) };
                 this.requests.inc(labels);
                 this.duration.observe(labels, Number(process.hrtime.bigint() - started) / 1e9);
+                if (route !== 'unmatched') {
+                    const stages = getServerTimings(res);
+                    if (stages) {
+                        for (const [rawStage, ms] of stages) {
+                            if (!Number.isFinite(ms) || ms < 0) continue;
+                            const stage = /^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(rawStage) ? rawStage : 'other';
+                            this.stageDuration.observe({ method, route, stage }, ms / 1000);
+                        }
+                    }
+                }
             });
         }
         next();

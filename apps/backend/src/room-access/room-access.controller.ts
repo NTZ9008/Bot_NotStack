@@ -29,13 +29,13 @@ export class RoomAccessController {
     @Audit('room_access.change')
     @Post()
     @HttpCode(HttpStatus.OK)
-    change(@GuildId() guildId: string, @Body() body: GrantAccessDto): Promise<GrantAccessResponse> {
-        return this.rooms.change(guildId, body);
+    change(@GuildId() guildId: string, @Body() body: GrantAccessDto, @Res({ passthrough: true }) res?: Response): Promise<GrantAccessResponse> {
+        return res ? withServerTiming(res, () => this.rooms.change(guildId, body)) : this.rooms.change(guildId, body);
     }
 
     @Get('rooms')
-    listRooms(@GuildId() guildId: string): Promise<AccessRoom[]> {
-        return this.rooms.rooms(guildId);
+    listRooms(@GuildId() guildId: string, @Res({ passthrough: true }) res?: Response): Promise<AccessRoom[]> {
+        return res ? withServerTiming(res, () => this.rooms.rooms(guildId)) : this.rooms.rooms(guildId);
     }
 
     @Audit('room_access.room_add')

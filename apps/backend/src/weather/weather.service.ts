@@ -89,8 +89,8 @@ export class WeatherService {
         return toSettings(row);
     }
 
-    async updateSettings(guildId: string, data: WeatherSettingsPatch): Promise<StoredWeatherSettings> {
-        await this.getSettings(guildId); // สร้างแถวเริ่มต้นก่อน ถ้ายังไม่มี
+    async updateSettings(guildId: string, data: WeatherSettingsPatch, ensured = false): Promise<StoredWeatherSettings> {
+        if (!ensured) await this.getSettings(guildId); // สร้างแถวเริ่มต้นก่อน ถ้ายังไม่มี
         const { options, ...rest } = data;
         const row = await this.prisma.weatherSetting.update({
             where: { guildId },

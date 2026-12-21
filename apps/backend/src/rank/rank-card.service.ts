@@ -85,7 +85,7 @@ export class RankCardService {
 
     // XP + อันดับในเซิร์ฟเวอร์ (ยังไม่มี XP = เลเวล 0 ไม่มีอันดับ)
     async progress(guildId: string, userId: string): Promise<RankProgress & { rank: number | null }> {
-        const page = await timeOperation('db', () => this.levels.list(guildId, { page: 1, pageSize: 1, userId }));
+        const page = await this.levels.list(guildId, { page: 1, pageSize: 1, userId });
         const row = page.items[0];
         const xp = row?.xp ?? 0;
         const level = levelForXp(xp, page.settings);
@@ -111,7 +111,7 @@ export class RankCardService {
     // ตารางอันดับใช้ธีมของเซิร์ฟเวอร์ (ไม่ใช่การ์ดของคนใดคนหนึ่ง) — หน้าเกินจำนวนหน้าที่มี = หน้าสุดท้าย
     async renderLeaderboard(guildId: string, page: number, style?: RankCardStyle, sampleIfEmpty = false, compact = false): Promise<LeaderboardResult> {
         const useStyle = style ?? (await this.store.theme(guildId)).style;
-        let result = await timeOperation('db', () => this.levels.list(guildId, { page, pageSize: LEADERBOARD_PAGE_SIZE }));
+        let result = await this.levels.list(guildId, { page, pageSize: LEADERBOARD_PAGE_SIZE });
         const totalPages = Math.max(1, Math.ceil(result.total / LEADERBOARD_PAGE_SIZE));
         if (page > totalPages && result.total) result = await this.levels.list(guildId, { page: totalPages, pageSize: LEADERBOARD_PAGE_SIZE });
 

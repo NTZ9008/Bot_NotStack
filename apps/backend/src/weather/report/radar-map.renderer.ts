@@ -5,6 +5,7 @@ import type { WeatherLocation, WeatherOptions, WeatherRadarSource } from '@notst
 import { applyPalette, GIFEncoder, quantize } from 'gifenc';
 // ฟอนต์ไทย + emoji ชุดเดียวกับการ์ดต้อนรับ
 import { fontString } from '../../common/canvas/fonts';
+import { recordTiming, timeOperation } from '../../common/utils/server-timing';
 import { APP_VERSION } from '../../config/paths';
 import type { ReportFile } from '../interfaces/weather-data.interface';
 import { formatTime } from './weather-format';
@@ -485,14 +486,14 @@ function encodeGif(frames: Uint8ClampedArray[]): Buffer {
 
 // ภาพที่วาดแล้ว — หน้า Dashboard ขอตัวอย่างใหม่ทุกครั้งที่แก้ข้อความ จะได้ไม่วาด GIF ซ้ำ
 // (key เปลี่ยนเองเมื่อมีภาพเรดาร์ใหม่ทุก 10-15 นาที)
-const renders = lru<CacheEntry<ReportFile & { key: string; time: number }>>(6);
+const renders = lru<CacheEntry<ReportFile & { key: string; time: number }>>(16);
 
 /**
  * @param offset วินาทีที่ต่างจาก UTC ของสถานที่ (ใช้แสดงเวลาของภาพ)
  */
 export async function renderRadarMap(location: WeatherLocation, radar: RadarOptions, offset: number): Promise<ReportFile & { key: string; time: number }> {
     const source = SOURCES[radar.source];
-    const all = await radarFrames(radar.source);
+    const all = await timeOperation('radarFrames', () => radarFrames(radar.source));
     const latest = all[all.length - 1]!;
     if (Date.now() / 1000 - latest.time > STALE_S) {
         throw new Error(`${source.name} ไม่มีภาพเรดาร์ใหม่มาเกิน 3 ชั่วโมง (ภาพล่าสุด ${formatTime(latest.time, offset)} น.)`);
@@ -507,7 +508,10 @@ export async function renderRadarMap(location: WeatherLocation, radar: RadarOpti
     return cached(renders, key, Infinity, async () => {
         const theme = THEMES[radar.theme] || THEMES.light;
         const view = viewport(location.lat, location.lon, radar.zoom);
-        const [base, layers] = await Promise.all([basemap(view, radar.theme), Promise.all(frames.map((frame) => source.layer(view, frame)))]);
+        const [base, layers] = await Promise.all([
+            timeOperation('radarBasemap', () => basemap(view, radar.theme)),
+            timeOperation('radarLayers', () => Promise.all(frames.map((frame) => source.layer(view, frame)))),
+        ]);
 
         const canvas = createCanvas(WIDTH, HEIGHT);
         const ctx = canvas.getContext('2d');
@@ -515,7 +519,8 @@ export async function renderRadarMap(location: WeatherLocation, radar: RadarOpti
 
         if (!radar.animated) {
             drawFrame(ctx, base, layers[0]!, theme, source, overlay(0));
-            return { key, name: 'weather-radar.png', contentType: 'image/png', buffer: await canvas.encode('png'), time: latest.time };
+            const buffer = await timeOperation('radarEncode', () => canvas.encode('png'));
+            return { key, name: 'weather-radar.png', contentType: 'image/png', buffer, time: latest.time };
         }
 
         const small = createCanvas(GIF_WIDTH, GIF_HEIGHT);
@@ -525,7 +530,10 @@ export async function renderRadarMap(location: WeatherLocation, radar: RadarOpti
             smallCtx.drawImage(canvas, 0, 0, GIF_WIDTH, GIF_HEIGHT);
             return smallCtx.getImageData(0, 0, GIF_WIDTH, GIF_HEIGHT).data;
         });
-        return { key, name: 'weather-radar.gif', contentType: 'image/gif', buffer: encodeGif(pixels), time: latest.time };
+        const encodeStart = performance.now();
+        const buffer = encodeGif(pixels);
+        recordTiming('radarEncode', performance.now() - encodeStart);
+        return { key, name: 'weather-radar.gif', contentType: 'image/gif', buffer, time: latest.time };
     });
 }
 

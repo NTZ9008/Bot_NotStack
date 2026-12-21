@@ -98,12 +98,15 @@ export class WeatherController {
     }
 
     @Get('settings')
-    async settings(@GuildId() guildId: string): Promise<WeatherSettings> {
-        try {
-            return this.view(guildId, await this.weather.getSettings(guildId));
-        } catch (err) {
-            this.fail(err, 'โหลดการตั้งค่ารายงานสภาพอากาศไม่สำเร็จ');
-        }
+    async settings(@GuildId() guildId: string, @Res({ passthrough: true }) res?: Response): Promise<WeatherSettings> {
+        const load = async (): Promise<WeatherSettings> => {
+            try {
+                return this.view(guildId, await timeOperation('db', () => this.weather.getSettings(guildId)));
+            } catch (err) {
+                this.fail(err, 'โหลดการตั้งค่ารายงานสภาพอากาศไม่สำเร็จ');
+            }
+        };
+        return res ? withServerTiming(res, load) : load();
     }
 
     @Audit('weather.settings_update')
@@ -117,7 +120,7 @@ export class WeatherController {
             const current = await this.weather.getSettings(guildId);
             this.assertValid({ ...current, ...data });
 
-            const settings = await this.weather.updateSettings(guildId, data);
+            const settings = await this.weather.updateSettings(guildId, data, true);
             this.scheduler.schedule(guildId, settings);
 
             // เตือน (แต่ไม่ห้ามบันทึก) ถ้าห้องที่เลือกบอทส่งเข้าไปไม่ได้ — แอดมินอาจไปแก้สิทธิ์ใน Discord ทีหลัง
@@ -135,12 +138,15 @@ export class WeatherController {
     }
 
     @Get('locations')
-    async locations(@Query('q') q: unknown): Promise<WeatherPlace[]> {
-        try {
-            return await this.owm.searchLocations(String(q ?? '').slice(0, 100));
-        } catch (err) {
-            this.fail(err, 'ค้นหาสถานที่ไม่สำเร็จ');
-        }
+    async locations(@Query('q') q: unknown, @Res({ passthrough: true }) res?: Response): Promise<WeatherPlace[]> {
+        const load = async (): Promise<WeatherPlace[]> => {
+            try {
+                return await timeOperation('owm', () => this.owm.searchLocations(String(q ?? '').slice(0, 100)));
+            } catch (err) {
+                this.fail(err, 'ค้นหาสถานที่ไม่สำเร็จ');
+            }
+        };
+        return res ? withServerTiming(res, load) : load();
     }
 
     // POST ที่แค่สร้างตัวอย่าง ไม่ได้แก้ข้อมูล — ไม่ต้องลง audit log (ถูกเรียกทุกครั้งที่แก้ค่าในฟอร์ม)
@@ -212,7 +218,9 @@ export class WeatherController {
 
     @Get('radar/:key')
     async radar(@Param('key') key: string, @Res() res: Response): Promise<void> {
-        const map = /^[0-9a-f]{16}$/.test(key) ? await getRenderedRadar(key) : null;
+        const map = await withServerTiming(res, () =>
+            timeOperation('radarCache', async () => (/^[0-9a-f]{16}$/.test(key) ? await getRenderedRadar(key) : null)),
+        );
         if (!map) throw notFound('ไม่พบภาพเรดาร์นี้ (หมดอายุแล้ว) — แก้ค่าใดๆ เพื่อสร้างตัวอย่างใหม่');
         res.set('Cache-Control', 'private, max-age=600').type(map.contentType).send(map.buffer);
     }

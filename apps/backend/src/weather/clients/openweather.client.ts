@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { WeatherPlace } from '@notstack/shared';
+import { ResultCache } from '../../common/utils/result-cache';
 import type { Env } from '../../config/env.validation';
 import { weatherApiError } from '../exceptions/weather.exception';
 import type { WeatherData } from '../interfaces/weather-data.interface';
@@ -104,6 +105,7 @@ export class OpenWeatherClient {
     private readonly logger = new Logger('Weather');
     private readonly apiKey: string | undefined;
     private readonly cache = new Map<string, { at: number; promise: Promise<WeatherData> }>();
+    private readonly locationCache = new ResultCache<WeatherPlace[]>(CACHE_MS, 128, 512 * 1024, (rows) => rows.length * 256);
 
     constructor(config: ConfigService<Env, true>) {
         this.apiKey = config.get('OPENWEATHER_KEY', { infer: true });
@@ -137,28 +139,33 @@ export class OpenWeatherClient {
     async searchLocations(query: string): Promise<WeatherPlace[]> {
         const q = String(query || '').trim();
         if (!q) return [];
+        const cacheKey = q.toLowerCase();
 
-        const coords = q.match(COORDS);
-        if (coords) {
-            const lat = Number(coords[1]);
-            const lon = Number(coords[2]);
-            if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return [];
-            const rows = await this.request<OwmGeo[]>('/geo/1.0/reverse', { lat, lon, limit: 1 });
-            const place = rows?.[0] ? toPlace(rows[0]) : { name: '', nameEn: '', state: '', country: '' };
-            // ใช้พิกัดที่ผู้ใช้วางมาตรงๆ (reverse geocoding ใช้แค่หาชื่อ)
-            return [{ ...place, name: place.name || q, lat, lon }];
-        }
+        return this.locationCache.get(cacheKey, async () => {
+            const coords = q.match(COORDS);
+            if (coords) {
+                const lat = Number(coords[1]);
+                const lon = Number(coords[2]);
+                if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return [];
+                const rows = await this.request<OwmGeo[]>('/geo/1.0/reverse', { lat, lon, limit: 1 });
+                const place = rows?.[0] ? toPlace(rows[0]) : { name: '', nameEn: '', state: '', country: '' };
+                // ใช้พิกัดที่ผู้ใช้วางมาตรงๆ (reverse geocoding ใช้แค่หาชื่อ)
+                return [{ ...place, name: place.name || q, lat, lon }];
+            }
 
-        const rows = await this.request<OwmGeo[]>('/geo/1.0/direct', { q, limit: 5 });
-        if (rows?.length) return rows.map(toPlace);
+            const rows = await this.request<OwmGeo[]>('/geo/1.0/direct', { q, limit: 5 });
+            if (rows?.length) return rows.map(toPlace);
 
-        // บางชื่อ (เช่น "Salaya,TH") ไม่มีในฐานข้อมูล geocoding แต่มีในรายชื่อเมืองของ API อากาศ
-        try {
-            const data = await this.request<OwmCurrent>('/data/2.5/weather', { q, lang: 'th' });
-            return [{ name: data.name ?? q, nameEn: data.name ?? q, state: '', country: data.sys?.country || '', lat: data.coord.lat, lon: data.coord.lon }];
-        } catch {
-            return [];
-        }
+            // บางชื่อ (เช่น "Salaya,TH") ไม่มีในฐานข้อมูล geocoding แต่มีในรายชื่อเมืองของ API อากาศ
+            try {
+                const data = await this.request<OwmCurrent>('/data/2.5/weather', { q, lang: 'th' });
+                return [
+                    { name: data.name ?? q, nameEn: data.name ?? q, state: '', country: data.sys?.country || '', lat: data.coord.lat, lon: data.coord.lon },
+                ];
+            } catch {
+                return [];
+            }
+        });
     }
 
     /**
