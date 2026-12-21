@@ -899,4 +899,21 @@ test('overview inspect helpers compute clamped bucket ranges, deltas, CSV export
     for (const key of inspectKeys) {
         assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
     }
+
+    const newFeatureKeys = [
+        'data.exportSummaryReportAsCsv',
+        'data.sendSummaryReportToDiscord',
+        'customSummary.exportCsv',
+        'customSummary.sendToDiscordBtn',
+        'inspect.viewLevelsXp',
+        'inspect.viewDashboardAudit',
+        'roomAccess.colUser',
+        'roomAccess.colTimeLeft',
+        'funds.mobileTopicLabel',
+        'relations.showLegend',
+    ];
+    for (const key of newFeatureKeys) {
+        assert.ok(typeof th[key] === 'string' && th[key].length > 0, `missing th key: ${key}`);
+        assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
+    }
 });
