@@ -16,7 +16,6 @@ const { relationPresenceLine, relationPresenceQuerySchema, relationScore, relati
 const {
     CARD_HEIGHT,
     CARD_WIDTH,
-    assignGroups,
     compactVoiceTime,
     computeGroupedLayout,
     computeLayout,
@@ -28,6 +27,8 @@ const {
     zoneRect,
     zoomAt,
 } = require('../apps/frontend/src/features/relations/layout.ts');
+const { findCircles, groupByCircle, groupByRole, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
+const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 
 const MIN = 60_000;
 const voice = (eventKey, userId, minute, channelId = 'v1') => ({ eventKey, userId, channelId, channelName: channelId, at: minute * MIN });
@@ -194,7 +195,7 @@ test('each person joins only their highest selected role, and people who left ge
         { userId: 'c', status: 'member', roleIds: [] },
         { userId: 'd', status: 'left', roleIds: [] },
     ];
-    const summary = (excluded) => assignGroups(people, roles, new Set(excluded)).map((group) => [group.id, group.members.join()]);
+    const summary = (excluded) => groupByRole(people, roles, new Set(excluded)).map((group) => [group.id, group.members.join()]);
     assert.deepEqual(summary([]), [
         ['admin', 'a'],
         ['mod', 'b'],
@@ -319,4 +320,140 @@ test('a voice session is split at Thai midnight and at each part of the day', ()
             ['2026-11-02', 0, 0, 15],
         ],
     );
+});
+
+// เซิร์ฟเวอร์จำลองแบบกำหนดผลได้ — ในวงคู่ละ 200-500 คะแนน ข้ามวงเส้นเดียวต่อวงที่ 40
+function servers(people, circles) {
+    const ids = Array.from({ length: people }, (_, i) => `u${String(i).padStart(3, '0')}`);
+    const truth = Array.from({ length: circles }, (_, c) => ids.filter((_, i) => i % circles === c));
+    const link = (a, b, score) => ({ a, b, score, tier: 1 + [30, 120, 480].filter((min) => score >= min).length });
+    const links = truth.flatMap((circle) => circle.flatMap((a, i) => circle.slice(i + 1).map((b, j) => link(a, b, 200 + ((i * 37 + j * 91) % 301)))));
+    if (circles > 1) truth.forEach((circle, c) => links.push(link(circle[0], truth[(c + 1) % circles][1], 40)));
+    return { ids, links, truth };
+}
+const members = (ids) => ids.map((userId) => ({ userId, status: 'member', roleIds: [] }));
+const closest = (points) => Math.min(Infinity, ...points.flatMap((p, i) => points.slice(i + 1).map((q) => Math.hypot(p.x - q.x, p.y - q.y))));
+
+test('friend circles are found, stable and lose nobody', () => {
+    const { ids, links, truth } = servers(30, 3);
+    const found = findCircles(ids, links);
+    assert.deepEqual(found.circles.map((c) => [...c].sort()).sort(), truth.map((c) => [...c].sort()).sort());
+    assert.deepEqual(findCircles([...ids].reverse(), [...links].reverse()), found);
+    assert.deepEqual(findCircles([...ids, 'alone'], links).loners, ['alone']);
+    const groups = groupByCircle(members([...ids, 'alone']), links);
+    assert.deepEqual(
+        groups.map((g) => [g.kind, g.id, g.members.length]),
+        [
+            ['circle', 'u000', 10],
+            ['circle', 'u001', 10],
+            ['circle', 'u002', 10],
+            ['loners', 'loners', 1],
+        ],
+    );
+});
+
+test('a server where everyone shares one room is one circle', () => {
+    const { ids, links } = servers(25, 1);
+    assert.equal(findCircles(ids, links).circles.length, 1);
+});
+
+test('tiny servers do not break the board', () => {
+    for (const ids of [[], ['a'], ['a', 'b']]) {
+        assert.deepEqual(findCircles(ids, []), { circles: [], loners: ids });
+        assert.doesNotThrow(() => layoutMap(groupByCircle(members(ids), []), []));
+        assert.deepEqual(layoutRings([], 'a', false), { placed: [], rest: [] });
+    }
+});
+
+test('faint links never pull people into a circle', () => {
+    assert.deepEqual(findCircles(['a', 'b'], [{ a: 'a', b: 'b', score: 20, tier: 1 }]).loners, ['a', 'b']);
+});
+
+function checkMap(groups, links, first) {
+    const map = layoutMap(groups, links, first);
+    const faces = map.groups.flatMap((g) => g.shown);
+    assert.ok(map.groups.filter((g) => g.id !== 'loners').length <= 6);
+    assert.ok(faces.length <= 28);
+    assert.equal(map.at.size, faces.length);
+    for (const g of map.groups) {
+        const size = groups.find((x) => x.id === g.id).members.length;
+        assert.equal(g.shown.length + g.more, size);
+        assert.equal(g.chip !== null, g.more > 0);
+        if (size <= 4) assert.equal(g.more, 0);
+        assert.match(g.outline, /^M.*Z$/);
+    }
+    const points = [...map.at.values(), ...map.groups.flatMap((g) => (g.chip ? [g.chip] : []))];
+    assert.ok(closest(points) >= 76, `closest ${closest(points)}`);
+    for (const p of points) assert.ok(p.x >= 0 && p.x <= MAP_WIDTH && p.y >= 0 && p.y <= MAP_HEIGHT);
+    assert.deepEqual(layoutMap(groups, links, first), map);
+    return map;
+}
+
+test('the map stays readable on big servers and keeps the required people', () => {
+    for (const [people, circles] of [
+        [200, 12],
+        [60, 1],
+        [30, 3],
+        [28, 7],
+        [16, 4],
+    ]) {
+        const { ids, links } = servers(people, circles);
+        checkMap(groupByCircle(members(ids), links), links);
+    }
+    const { ids, links, truth } = servers(200, 12);
+    const groups = groupByCircle(members(ids), links);
+    const last = groups[groups.length - 1];
+    const first = new Set([last.members.at(-1), last.members.at(-2), last.members.at(-3), last.members.at(-4), truth[0].at(-1)]);
+    const map = checkMap(groups, links, first);
+    for (const id of first) assert.ok(map.at.has(id), id);
+});
+
+test('leftover people are on the map only on small servers', () => {
+    const small = servers(27, 3);
+    const on = (ids, links) => layoutMap(groupByCircle(members(ids), links), links).groups.some((g) => g.id === 'loners');
+    assert.ok(on([...small.ids, 'alone'], small.links));
+    assert.ok(!on([...small.ids, 'alone', 'also'], small.links));
+});
+
+test('only the two strongest lines of each shown person are drawn', () => {
+    const { ids, links } = servers(30, 3);
+    const shown = new Set(ids.slice(0, 20));
+    const lines = strongestLinks([...links, { a: ids[0], b: ids[1], score: 9, tier: 1 }], shown);
+    assert.ok(lines.length > 0 && lines.length <= 2 * shown.size);
+    assert.ok(lines.every((l) => l.tier > 1 && shown.has(l.a) && shown.has(l.b)));
+    const best = (id) =>
+        links
+            .filter((l) => (l.a === id || l.b === id) && shown.has(l.a) && shown.has(l.b))
+            .sort((x, y) => y.score - x.score)
+            .slice(0, 2);
+    for (const line of lines) assert.ok(best(line.a).includes(line) || best(line.b).includes(line));
+    for (const id of shown) for (const line of best(id)) assert.ok(lines.includes(line));
+});
+
+test('rings never crowd faces for any mix of tiers and report everyone else', () => {
+    const tie = (i, tier) => ({ a: 'me', b: `p${String(i).padStart(2, '0')}`, score: tier * 1000 - i, tier });
+    for (const [compact, cap, inner, gap] of [
+        [false, 12, 7, 76],
+        [true, 6, 4, 62],
+    ]) {
+        for (let four = 0; four <= cap + 1; four++) {
+            for (let three = 0; three <= cap; three++) {
+                for (let two = 0; two <= cap; two++) {
+                    const tiers = [...Array(four).fill(4), ...Array(three).fill(3), ...Array(two).fill(2), 1];
+                    const { placed, rest } = layoutRings(
+                        tiers.map((tier, i) => tie(i, tier)),
+                        'me',
+                        compact,
+                    );
+                    assert.equal(placed.length, Math.min(cap, Math.min(four, inner) + three + two));
+                    assert.ok(placed.filter((p) => p.tier === 4).length <= inner);
+                    assert.equal(placed.length + rest.length, tiers.length);
+                    assert.ok(rest.includes(tie(tiers.length - 1, 1).b));
+                    assert.deepEqual(rest, [...rest].sort());
+                    assert.ok(closest(placed) >= gap, `${four}/${three}/${two} ${closest(placed)}`);
+                    for (const p of placed) assert.ok(Math.abs(Math.hypot(p.x, p.y) - RINGS[compact ? 'compact' : 'wide'][p.tier]) < 1e-6);
+                }
+            }
+        }
+    }
 });
