@@ -243,6 +243,27 @@ function drawFireworkSeparator(ctx: SKRSContext2D, y: number): void {
     ctx.restore();
 }
 
+// กรอบแถวสมาชิก (ใช้ทั้งแถวเต็มและแถวย่อ) + สี/ข้อความตามสถานะ
+const ROW_STYLE = {
+    paid: { statusColor: X.emeraldText, border: rgba(X.emeraldText, 0.3), statusText: 'จ่ายครบ', fillBar: '#2FA682' },
+    partial: { statusColor: X.gold, border: rgba(X.gold, 0.35), statusText: 'บางส่วน', fillBar: X.gold },
+    unpaid: { statusColor: '#FCA5A5', border: rgba(X.magenta, 0.42), statusText: 'ยังไม่จ่าย', fillBar: X.magenta },
+};
+
+function drawRowFrame(ctx: SKRSContext2D, status: FundReportMemberRow['status'], x: number, y: number, w: number, h: number) {
+    const style = ROW_STYLE[status];
+    ctx.save();
+    ctx.fillStyle = X.ink;
+    ctx.strokeStyle = style.border;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return style;
+}
+
 function drawMemberStatusIcon(ctx: SKRSContext2D, cx: number, cy: number, status: FundReportMemberRow['status']): void {
     ctx.save();
     if (status === 'paid') {
@@ -611,19 +632,7 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
             const colW = (rw - colGap) / 2;
 
             const drawSingleRow = (m: FundReportMemberRow, rx0: number, mw: number, top: number) => {
-                const statusColor = m.status === 'paid' ? X.emeraldText : m.status === 'partial' ? X.gold : '#FCA5A5';
-                const borderColor = m.status === 'paid' ? rgba(X.emeraldText, 0.3) : m.status === 'partial' ? rgba(X.gold, 0.35) : rgba(X.magenta, 0.42);
-                const statusText = m.status === 'paid' ? 'จ่ายครบ' : m.status === 'partial' ? 'บางส่วน' : 'ยังไม่จ่าย';
-
-                ctx.save();
-                ctx.fillStyle = X.ink;
-                ctx.strokeStyle = borderColor;
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                ctx.roundRect(rx0, top + 4, mw, ROW_H - 8, 12);
-                ctx.fill();
-                ctx.stroke();
-                ctx.restore();
+                const { statusColor, statusText, fillBar } = drawRowFrame(ctx, m.status, rx0, top + 4, mw, ROW_H - 8);
 
                 const cy = top + ROW_H / 2;
                 drawMemberStatusIcon(ctx, rx0 + 22, cy, m.status);
@@ -641,7 +650,6 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
                 ctx.fillText(truncateText(ctx, m.displayName, nameW), rx0 + 40, cy + 1);
 
                 const barX = rx0 + 40 + nameW + 12;
-                const fillBar = m.status === 'paid' ? '#2FA682' : m.status === 'partial' ? X.gold : X.magenta;
                 drawProgressTrack(ctx, barX, cy - 4, barW - 42, 7, m.progressRatio, '#06030F', fillBar, 3.5);
                 ctx.textAlign = 'right';
                 ctx.fillStyle = X.muted;
@@ -670,19 +678,7 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
             };
 
             const drawCompactRow = (m: FundReportMemberRow, rx0: number, mw: number, top: number) => {
-                const statusColor = m.status === 'paid' ? X.emeraldText : m.status === 'partial' ? X.gold : '#FCA5A5';
-                const borderColor = m.status === 'paid' ? rgba(X.emeraldText, 0.3) : m.status === 'partial' ? rgba(X.gold, 0.35) : rgba(X.magenta, 0.42);
-                const statusText = m.status === 'paid' ? 'จ่ายครบ' : m.status === 'partial' ? 'บางส่วน' : 'ยังไม่จ่าย';
-
-                ctx.save();
-                ctx.fillStyle = X.ink;
-                ctx.strokeStyle = borderColor;
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                ctx.roundRect(rx0, top + 4, mw, ROW_H - 8, 12);
-                ctx.fill();
-                ctx.stroke();
-                ctx.restore();
+                const { statusColor, statusText, fillBar } = drawRowFrame(ctx, m.status, rx0, top + 4, mw, ROW_H - 8);
 
                 drawMemberStatusIcon(ctx, rx0 + 20, top + 24, m.status);
 
@@ -703,7 +699,6 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
 
                 const barX = rx0 + 14;
                 const barW = 90;
-                const fillBar = m.status === 'paid' ? '#2FA682' : m.status === 'partial' ? X.gold : X.magenta;
                 drawProgressTrack(ctx, barX, top + 49, barW, 6, m.progressRatio, '#06030F', fillBar, 3);
 
                 ctx.fillStyle = X.muted;
