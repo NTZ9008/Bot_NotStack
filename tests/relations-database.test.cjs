@@ -169,6 +169,9 @@ test('link detail lists days oldest first, channels busiest first and admin acti
         ]);
     await prisma.activityEvent.createMany({
         data: [
+            // แชทเก่ากว่าทุกรอบเสียง วันของมันจึงถูกเพิ่มเข้าไปทีหลังสุด ถ้าไม่เรียงจะอยู่ท้าย
+            chat('10001', 5 * DAY),
+            chat('10002', 5 * DAY - 1),
             ...session(2 * DAY, 20, '30001', 'Quiet'),
             ...session(DAY, 90, '30002', 'Busy'),
             row('memberTimeout', '10002', 50, { executorId: '10001', executorName: 'Boat', summary: 'older' }),
@@ -178,7 +181,7 @@ test('link detail lists days oldest first, channels busiest first and admin acti
     const detail = await relations.linkDetail('g1', '10001', '10002', 30);
     // รอบที่คร่อมเที่ยงคืนไทยจะได้มากกว่าสองวัน จึงเช็คแค่ลำดับ
     const dates = detail.perDay.map((day) => day.date);
-    assert.ok(dates.length >= 2);
+    assert.ok(dates.length >= 3);
     assert.deepEqual(dates, [...dates].sort());
     assert.deepEqual(
         detail.channels.map((channel) => channel.name),

@@ -13,7 +13,15 @@ const {
     toRelationPresence,
 } = require('../apps/backend/dist/relations/relations.util');
 const { relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
-const { findCircles, groupByCircle, groupByRole, linksOf, mutualFriends, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
+const {
+    findCircles,
+    groupByCircle,
+    groupByRole,
+    linksOf,
+    mutualFriends,
+    pairsCut,
+    strongestLinks,
+} = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RING_BOXES, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
 const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
@@ -313,6 +321,23 @@ test('the map stays readable on big servers and keeps the required people', () =
     for (const id of first) assert.ok(map.at.has(id), id);
 });
 
+test('faint links do not decide who gets a seat on the map', () => {
+    // วงเดียว 40 คน ที่นั่ง 28 ทุกคนแน่นกับเพื่อนข้างๆ เท่ากัน ส่วน z มีแต่เส้นบางรวมกันคะแนนสูง
+    const ids = Array.from({ length: 39 }, (_, i) => `p${String(i).padStart(2, '0')}`);
+    const links = [...ids.map((a, i) => ({ a, b: ids[(i + 1) % ids.length], score: 100, tier: 2 })), ...ids.map((b) => ({ a: 'z', b, score: 29, tier: 1 }))];
+    const map = layoutMap([{ id: 'c', kind: 'circle', name: null, color: null, members: [...ids, 'z'] }], links);
+    assert.equal(map.at.size, 28);
+    assert.ok(!map.at.has('z'));
+});
+
+test('the pair count gets a plus only when counted pairs may be cut off', () => {
+    const links = (length, tier) => Array.from({ length }, () => ({ tier }));
+    assert.equal(pairsCut(links(500, 2), false), true);
+    assert.equal(pairsCut(links(500, 1), false), false);
+    assert.equal(pairsCut(links(500, 1), true), true);
+    assert.equal(pairsCut(links(499, 2), true), false);
+});
+
 test('leftover people are on the map only on small servers', () => {
     const small = servers(27, 3);
     const on = (ids, links) => layoutMap(groupByCircle(members(ids), links), links).groups.some((g) => g.id === 'loners');
@@ -345,10 +370,11 @@ test('only the two strongest lines of each shown person are drawn', () => {
     for (const id of shown) for (const line of best(id)) assert.ok(lines.includes(line));
 
     // คะแนนเท่ากันต้องได้เส้นชุดเดิมไม่ว่าข้อมูลเรียงมาอย่างไร
-    const even = ['b', 'c', 'd', 'e'].map((b) => ({ a: 'a', b, score: 200, tier: 3 }));
+    const four = ['a', 'b', 'c', 'd'];
+    const even = four.flatMap((a, i) => four.slice(i + 1).map((b) => ({ a, b, score: 200, tier: 3 })));
     const pick = (list) =>
-        strongestLinks(list, new Set(['a', 'b', 'c', 'd', 'e']))
-            .map((l) => l.b)
+        strongestLinks(list, new Set(four))
+            .map((l) => l.a + l.b)
             .sort();
     assert.deepEqual(pick([...even].reverse()), pick(even));
 });

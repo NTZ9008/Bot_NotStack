@@ -1,4 +1,4 @@
-import type { RelationLink, RelationPerson, RelationRole } from '@notstack/shared';
+import { RELATION_BOARD_MAX_LINKS, type RelationLink, type RelationPerson, type RelationRole } from '@notstack/shared';
 
 // แบ่งวงเพื่อน จัดกลุ่มตามยศ และเลือกเส้นที่วาด (ไม่พึ่ง React เพื่อให้ทดสอบได้)
 export type CircleLink = Pick<RelationLink, 'a' | 'b' | 'score' | 'tier'>;
@@ -129,4 +129,9 @@ export function mutualFriends(links: readonly CircleLink[], a: string, b: string
     const knownTo = (id: string) => linksOf(links, id, shown).flatMap((link) => (link.tier > 1 ? [link.a === id ? link.b : link.a] : []));
     const second = new Set(knownTo(b));
     return knownTo(a).filter((id) => second.has(id));
+}
+
+// กระดานเต็มแล้วยังมีคู่ที่ไม่ได้ส่งมา จำนวนที่นับได้จึงเป็นแค่ขั้นต่ำ เว้นแต่ที่ถูกตัดมีแต่เส้นบางซึ่งไม่ได้นับอยู่แล้ว (links เรียงคะแนนมากไปน้อย)
+export function pairsCut(links: readonly Pick<CircleLink, 'tier'>[], allLines: boolean): boolean {
+    return links.length >= RELATION_BOARD_MAX_LINKS && (allLines || links.at(-1)!.tier > 1);
 }
