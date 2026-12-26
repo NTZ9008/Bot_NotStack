@@ -186,12 +186,12 @@ export function ChartSkeleton({ className = 'h-64' }: { className?: string }) {
     );
 }
 
-// แถบแท็บ แบบ <TabsList> (h-8 พื้นจาง)
+// แถบแท็บ แบบ <TabsList> (แถวเส้นใต้ สูง 44px)
 export function TabsBone({ count, className, fill = false }: { count: number; className?: string; fill?: boolean }) {
     return (
-        <div className={cn('inline-flex h-8 items-center gap-1 rounded-lg bg-muted/60 p-[3px]', fill && 'flex w-full', className)}>
+        <div className={cn('flex h-11 w-full items-center gap-3 border-b', className)}>
             {Array.from({ length: count }, (_, i) => (
-                <Skeleton key={i} className={cn('h-full rounded-md bg-muted', fill ? 'flex-1' : 'w-24', i === 0 && 'bg-background/70')} />
+                <Skeleton key={i} className={cn('h-5', fill ? 'flex-1' : 'w-20')} />
             ))}
         </div>
     );
@@ -200,11 +200,11 @@ export function TabsBone({ count, className, fill = false }: { count: number; cl
 // กลุ่มปุ่มสลับ แบบ <ToggleGroup variant="outline">
 export function ToggleGroupBone({ count, className }: { count: number; className?: string }) {
     return (
-        <div className={cn('flex flex-wrap', className)}>
+        <div className={cn('flex flex-wrap gap-2', className)}>
             {Array.from({ length: count }, (_, i) => (
                 <Skeleton
                     key={i}
-                    className={cn('h-8 w-20 rounded-none border-r border-background', i === 0 && 'rounded-l-lg', i === count - 1 && 'rounded-r-lg border-r-0')}
+                    className={cn('h-8 w-20 rounded-lg')}
                 />
             ))}
         </div>

@@ -978,3 +978,42 @@ test('overview inspect helpers compute clamped bucket ranges, deltas, CSV export
         assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
     }
 });
+
+test('pointer glow: mouse position reaches every hovered glow surface once per frame, touch is ignored, cleanup detaches', (t) => {
+    const { trackPointerGlow } = require('../apps/frontend/src/lib/pointer-glow.ts');
+    const surface = (left, top, parent = null) => {
+        const vars = {};
+        const node = {
+            vars,
+            parentElement: parent,
+            closest: () => node,
+            getBoundingClientRect: () => ({ left, top }),
+            style: { setProperty: (name, value) => (vars[name] = value) },
+        };
+        return node;
+    };
+    const frames = [];
+    globalThis.requestAnimationFrame = (run) => frames.push(run);
+    globalThis.cancelAnimationFrame = () => frames.splice(0);
+    t.after(() => {
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
+    });
+    const listeners = {};
+    const doc = { addEventListener: (type, run) => (listeners[type] = run), removeEventListener: (type) => delete listeners[type] };
+    const stop = trackPointerGlow(doc);
+    const card = surface(100, 50);
+    const button = surface(140, 80, card);
+    const move = (clientX, clientY, pointerType = 'mouse') => listeners.pointermove({ target: button, clientX, clientY, pointerType });
+
+    move(150, 90, 'touch');
+    assert.equal(frames.length, 0);
+    move(150, 90);
+    move(160, 100);
+    assert.equal(frames.length, 1); // two moves, one frame
+    frames.shift()();
+    assert.deepEqual(button.vars, { '--mx': '20px', '--my': '20px' });
+    assert.deepEqual(card.vars, { '--mx': '60px', '--my': '50px' });
+    stop();
+    assert.equal(listeners.pointermove, undefined);
+});

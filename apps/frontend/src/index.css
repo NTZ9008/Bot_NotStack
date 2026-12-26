@@ -7,7 +7,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ==========================================
-   🎨 THEME — สีเดียวกับหน้า landing: น้ำเงินไฟฟ้า #2a45ff บนพื้นขาวอมฟ้า (:root) / กรมท่าเข้ม #060818 (.dark)
+   🎨 THEME — พื้นเทา/ขาว/ดำเรียบๆ ให้เนื้อหาเด่น + น้ำเงิน NotStack #2a45ff เป็นสีเน้น
+   radius: chip/ช่องกรอก 8px (lg) · การ์ด/เมนู 12px (2xl) · dialog 16px (3xl) · ปุ่มทรงแคปซูล
    ========================================== */
 :root {
     color-scheme: light;
@@ -51,23 +52,23 @@
         1
     );
 
-    --background: oklch(0.975 0.008 272); /* #f5f6fd */
-    --foreground: oklch(0.2 0.03 270);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.2 0.03 270);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.2 0.03 270);
+    --background: #f9f9f9;
+    --foreground: #0f0f0f;
+    --card: #ffffff;
+    --card-foreground: #0f0f0f;
+    --popover: #ffffff;
+    --popover-foreground: #0f0f0f;
     --primary: oklch(0.52 0.27 268); /* #2a45ff */
     --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.955 0.012 272);
-    --secondary-foreground: oklch(0.25 0.04 270);
-    --muted: oklch(0.955 0.01 272);
-    --muted-foreground: oklch(0.44 0.03 270);
+    --secondary: #f0f0f0;
+    --secondary-foreground: #0f0f0f;
+    --muted: #f2f2f2;
+    --muted-foreground: #5c5c5c;
     --accent: oklch(0.52 0.27 268 / 8%);
     --accent-foreground: oklch(0.43 0.25 268);
     --destructive: oklch(0.53 0.21 25);
-    --border: oklch(0.9 0.014 272);
-    --input: oklch(0.85 0.016 272);
+    --border: rgb(0 0 0 / 10%);
+    --input: rgb(0 0 0 / 20%);
     --ring: oklch(0.52 0.27 268);
     --brand: oklch(0.52 0.27 268);
     --ink: oklch(0.45 0.25 268); /* สีตัวหนังสือโทนน้ำเงิน (คอนทราสต์พอบนพื้นขาว) */
@@ -86,44 +87,45 @@
     /* สีเน้น (ไอคอน/ป้าย/ข้อความเด่น) */
     --highlight: oklch(0.45 0.25 268);
 
-    --radius: 0.75rem;
-    /* เงานุ่มๆ ของการ์ด/แถบลอย */
-    --soft-shadow: 0 1px 2px oklch(0.3 0.08 270 / 5%), 0 12px 32px -16px oklch(0.4 0.2 268 / 18%);
+    --radius: 0.5rem;
+    /* เงาของชิ้นที่ลอย (เมนู / dialog) — การ์ดไม่มีเงา ใช้เส้นขอบ */
+    --soft-shadow: 0 4px 32px rgb(0 0 0 / 12%);
 
-    --sidebar: oklch(1 0 0);
-    --sidebar-foreground: oklch(0.3 0.03 270);
+    --sidebar: #f9f9f9;
+    --sidebar-foreground: #0f0f0f;
     --sidebar-primary: oklch(0.52 0.27 268);
     --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.52 0.27 268 / 8%);
-    --sidebar-accent-foreground: oklch(0.45 0.25 268);
-    --sidebar-border: oklch(0.92 0.012 272);
+    --sidebar-accent: rgb(0 0 0 / 7%);
+    --sidebar-accent-foreground: #0f0f0f;
+    --sidebar-border: rgb(0 0 0 / 8%);
     --sidebar-ring: oklch(0.52 0.27 268);
+    --glow: 42 69 255;
 }
 
 .dark {
     color-scheme: dark;
 
-    --background: oklch(0.14 0.04 272); /* #060818 */
-    --foreground: oklch(0.96 0.01 272);
-    --card: oklch(0.19 0.06 272); /* #0b1030 */
-    --card-foreground: oklch(0.96 0.01 272);
-    --popover: oklch(0.22 0.07 272);
-    --popover-foreground: oklch(0.96 0.01 272);
+    --background: #0f0f0f;
+    --foreground: #f1f1f1;
+    --card: #1f1f1f;
+    --card-foreground: #f1f1f1;
+    --popover: #282828;
+    --popover-foreground: #f1f1f1;
     --primary: oklch(0.52 0.27 268); /* ปุ่มยังเป็น #2a45ff ตัวหนังสือขาวบนน้ำเงินคอนทราสต์ผ่าน */
     --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.25 0.06 272);
-    --secondary-foreground: oklch(0.96 0.01 272);
-    --muted: oklch(0.23 0.05 272);
-    --muted-foreground: oklch(0.76 0.035 272);
+    --secondary: #303030;
+    --secondary-foreground: #f1f1f1;
+    --muted: #2a2a2a;
+    --muted-foreground: #aaaaaa;
     --accent: oklch(0.52 0.27 268 / 18%);
     --accent-foreground: oklch(0.8 0.12 272);
     --destructive: oklch(0.71 0.17 22); /* แดงอ่อนลงให้อ่านออกบนพื้นเข้ม */
-    --border: oklch(0.82 0.07 272 / 14%);
-    --input: oklch(0.82 0.07 272 / 20%);
+    --border: rgb(255 255 255 / 10%);
+    --input: rgb(255 255 255 / 20%);
     --ring: oklch(0.68 0.17 272);
     --brand: oklch(0.68 0.17 272);
     --ink: oklch(0.76 0.13 272); /* #8a9bff แบบ landing */
-    --soft-shadow: 0 1px 2px oklch(0 0 0 / 30%), 0 16px 40px -20px oklch(0.52 0.27 268 / 35%);
+    --soft-shadow: 0 4px 32px rgb(0 0 0 / 50%);
 
     --success: oklch(0.72 0.16 162);
     --warning: oklch(0.78 0.16 70);
@@ -136,14 +138,15 @@
     --chart-5: oklch(0.74 0.12 220);
     --highlight: oklch(0.76 0.13 272);
 
-    --sidebar: oklch(0.19 0.06 272);
-    --sidebar-foreground: oklch(0.88 0.03 272);
+    --sidebar: #0f0f0f;
+    --sidebar-foreground: #f1f1f1;
     --sidebar-primary: oklch(0.52 0.27 268);
     --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.52 0.27 268 / 18%);
-    --sidebar-accent-foreground: oklch(0.8 0.11 272);
-    --sidebar-border: oklch(0.8 0.08 272 / 10%);
+    --sidebar-accent: rgb(255 255 255 / 11%);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(255 255 255 / 10%);
     --sidebar-ring: oklch(0.68 0.17 272);
+    --glow: 138 155 255;
 }
 
 /* ธีม "สีเดิม" — สีของ Dashboard เดิมจริงๆ (ก่อน redesign): พื้น slate เข้ม #0f172a + สีหลัก indigo #6366f1 */
@@ -191,6 +194,7 @@
     --sidebar-accent-foreground: oklch(0.87 0.065 274.039); /* indigo-200 */
     --sidebar-border: oklch(1 0 0 / 8%);
     --sidebar-ring: oklch(0.585 0.233 277.117);
+    --glow: 129 140 248;
 }
 
 /* 🎆 ธีมปีใหม่ 2027 (ชั่วคราวช่วงเทศกาล — ลบ block นี้กับ .newyear ด้านล่างได้หลังเทศกาล)
@@ -331,13 +335,13 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
+    --radius-sm: 4px;
+    --radius-md: 6px;
     --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-xl: 10px;
+    --radius-2xl: 12px;
+    --radius-3xl: 16px;
+    --radius-4xl: 24px;
 }
 
 @layer base {
@@ -350,18 +354,13 @@
     body {
         @apply bg-background text-foreground;
     }
-    /* แสงน้ำเงินจางๆ ด้านบนแบบเวทีของหน้า landing */
+    /* แสงฟุ้งจางๆ ด้านบน สีตามธีม (ambient) */
     body {
-        background-image: radial-gradient(60rem 28rem at 50% -8rem, oklch(0.52 0.27 268 / 7%), transparent 70%);
+        background-image: radial-gradient(60rem 24rem at 50% -8rem, rgb(var(--glow) / 7%), transparent 70%);
         background-attachment: fixed;
     }
     .dark body {
-        background-image: radial-gradient(60rem 30rem at 50% -10rem, oklch(0.52 0.27 268 / 22%), transparent 70%);
-    }
-    /* ธีมสีเดิม: แสงสี indigo จางๆ มุมซ้ายบนแบบหน้าเดิม */
-    .classic body {
-        background-image: radial-gradient(circle at 10% 10%, oklch(0.585 0.233 277.117 / 8%) 0%, transparent 50%);
-        background-attachment: fixed;
+        background-image: radial-gradient(60rem 26rem at 50% -10rem, rgb(var(--glow) / 12%), transparent 70%);
     }
     button:not(:disabled),
     [role='button']:not(:disabled) {
@@ -425,31 +424,6 @@
     animation: dash-page-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-/* ลายน้ำพื้นหลังแบบนิ่งและจางมาก — ไม่เลื่อนตลอดเวลา เพื่อลดความล้าสายตาและเพิ่ม figure-ground contrast */
-.dash-wordmark {
-    display: flex;
-    width: max-content;
-    font-size: clamp(4.5rem, 13vw, 12rem);
-    font-weight: 900;
-    line-height: 1;
-    letter-spacing: -0.04em;
-    white-space: nowrap;
-    color: transparent;
-    -webkit-text-stroke: 1.5px var(--wordmark);
-}
-
-.dash-wordmark-reverse {
-    transform: translateX(-14%);
-}
-
-:root {
-    --wordmark: oklch(0.52 0.27 268 / 3.5%);
-}
-
-.dark {
-    --wordmark: oklch(0.8 0.1 272 / 3.5%);
-}
-
 /* ไฮไลต์ที่เลื่อนตามเมาส์ (useGlide ใน components/report.tsx) — สปริงนิดๆ ตอนย้ายรายการ */
 .dash-glide {
     position: absolute;
@@ -479,26 +453,91 @@
     transition: opacity 200ms ease;
 }
 
-/* แสงจางๆ บนการ์ดที่ตามตำแหน่งเมาส์ (spotlight ใน components/report.tsx) */
-.dash-spot {
-    position: relative;
-    isolation: isolate;
+/* ==========================================
+   ✨ แสงตามเมาส์ — ตำแหน่ง --mx/--my มาจาก lib/pointer-glow.ts ; สีมาจาก --glow ของแต่ละธีม
+   ::before = แสงบนพื้น, ::after = แสงที่ขอบ ; อยู่ใน layer components ให้ utility (sticky, bg-*) ชนะได้
+   ========================================== */
+@property --glow-size {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
 }
 
-.dash-spot::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: radial-gradient(24rem circle at var(--mx, 50%) var(--my, 0%), oklch(0.52 0.27 268 / 9%), transparent 60%);
-    opacity: 0;
-    transition: opacity 300ms ease;
-    pointer-events: none;
-}
+@layer components {
+    [data-slot='card'],
+    .dash-spot {
+        position: relative;
+        isolation: isolate;
+    }
 
-.dash-spot:hover::before {
-    opacity: 1;
+    @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+        [data-slot='card']::before,
+        [data-slot='card']::after,
+        .dash-spot::before,
+        .dash-spot::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            opacity: 0;
+            transition: opacity 300ms ease;
+            pointer-events: none;
+        }
+        [data-slot='card']::before,
+        .dash-spot::before {
+            z-index: -1;
+            background: radial-gradient(26rem circle at var(--mx, 50%) var(--my, 0%), rgb(var(--glow) / 10%), transparent 65%);
+        }
+        [data-slot='card']::after,
+        .dash-spot::after {
+            z-index: 3;
+            padding: 1px;
+            background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 0%), rgb(var(--glow) / 75%), transparent 70%);
+            mask:
+                linear-gradient(#000 0 0) content-box exclude,
+                linear-gradient(#000 0 0);
+        }
+        [data-slot='card']:hover::before,
+        [data-slot='card']:hover::after,
+        .dash-spot:hover::before,
+        .dash-spot:hover::after {
+            opacity: 1;
+        }
+
+        .group\/button:not([data-variant='link']),
+        [data-sidebar='menu-button'] {
+            --glow-ink: rgb(var(--glow) / 22%);
+            background-image: radial-gradient(var(--glow-size) circle at var(--mx, 50%) var(--my, 50%), var(--glow-ink), transparent);
+            transition:
+                --glow-size 300ms ease,
+                color 200ms ease,
+                background-color 200ms ease,
+                border-color 200ms ease,
+                scale 200ms ease;
+        }
+        .group\/button[data-variant='default'] {
+            --glow-ink: rgb(255 255 255 / 32%);
+        }
+        .group\/button:not([data-variant='link']):hover,
+        [data-sidebar='menu-button']:hover {
+            --glow-size: 6rem;
+        }
+    }
+
+    /* จอสัมผัส: เป้ากดสูงอย่างน้อย 40px โดยไม่ต้องไล่แก้ทีละปุ่ม (ปุ่มจิ๋วในช่องกรอก xs ไม่นับ) */
+    @media (pointer: coarse) {
+        .group\/button:not([data-size^='xs'], [data-size='icon-xs']),
+        [data-slot='input'],
+        [data-slot='select-trigger'],
+        [data-slot='native-select'],
+        [data-slot='tabs-trigger'],
+        [data-slot='toggle-group-item'] {
+            min-height: 2.5rem;
+        }
+        .group\/button[data-size^='icon']:not([data-size='icon-xs']) {
+            min-width: 2.5rem;
+        }
+    }
 }
 
 /* โพเดียม: แท่นยกขึ้นจากพื้น แล้วรูป/ชื่อเด้งโผล่ */
@@ -569,7 +608,6 @@
     .dash-rise,
     .dash-pop,
     .dash-float,
-    .dash-wordmark,
     .dash-bar-in,
     .dash-page-in,
     .dash-page-in > * {

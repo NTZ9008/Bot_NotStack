@@ -7,7 +7,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bot, Headphones, LayoutGrid, MessageSquare, Plus, RefreshCw, RotateCcw, ShieldCheck, Trophy, Users } from '@/components/icons';
 import { activityStatsQuery } from '@/api/admin';
-import { KpiStrip, PillTabs, Sparkline, spotlight } from '@/components/report';
+import { KpiStrip, PillTabs, Sparkline } from '@/components/report';
 import { guildsQuery } from '@/api/guilds';
 import { DiscordIcon } from '@/components/discord-icon';
 import { LiveGlobe } from '@/features/live/live-globe';
@@ -64,8 +64,7 @@ function GuildCard({ guild }: { guild: GuildSummary }) {
     const manage = guild.access === 'manage';
     return (
         <article
-            onPointerMove={spotlight}
-            className="dash-spot group flex flex-col gap-4 rounded-2xl bg-card p-5 shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-700 ease-spring-soft hover:-translate-y-1 hover:ring-primary/40"
+            className="dash-spot group flex flex-col gap-4 rounded-2xl border bg-card p-4 transition-colors sm:p-5"
         >
             <div className="flex items-center gap-3.5">
                 <GuildIcon guild={guild} className="size-12 text-base" />
