@@ -25,8 +25,8 @@
     fill: #150b2b;
 }
 
+/* เลข 2027 หลังมาสคอต (แทนลายน้ำ NotStack) */
 .ny-year {
-    font-size: min(58cqh, 38cqw);
     color: transparent;
     background: linear-gradient(#fff1c2, #ffd166 45%, #d9862b);
     background-clip: text;

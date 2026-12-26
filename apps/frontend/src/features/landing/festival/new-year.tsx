@@ -74,7 +74,6 @@ export function NewYearSky() {
                     <rect key={`${x}-${y}`} x={x} y={y} width="5" height="6" fill="#ffd166" opacity="0.55" />
                 ))}
             </svg>
-            <p className="ny-year absolute inset-x-0 top-[4%] text-center leading-none font-black tracking-[-0.06em] select-none">2027</p>
             {CONFETTI.map((piece, index) => (
                 <span
                     key={index}

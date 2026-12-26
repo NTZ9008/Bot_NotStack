@@ -65,7 +65,7 @@ function GuildCard({ guild }: { guild: GuildSummary }) {
     return (
         <article
             onPointerMove={spotlight}
-            className="dash-spot group flex flex-col gap-4 rounded-2xl bg-card p-5 shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-700 ease-spring-soft hover:-translate-y-1 hover:ring-primary/40"
+            className="dash-spot group flex min-w-0 flex-col gap-4 rounded-2xl bg-card p-5 shadow-soft ring-1 ring-border transition-[transform,box-shadow] duration-700 ease-spring-soft hover:-translate-y-1 hover:ring-primary/40"
         >
             <div className="flex items-center gap-3.5">
                 <GuildIcon guild={guild} className="size-12 text-base" />

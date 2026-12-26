@@ -448,9 +448,9 @@ function Hero({ inviteUrl }: { inviteUrl?: string | null }) {
             <div className="relative mx-auto mt-2 flex min-h-[18rem] w-full max-w-6xl flex-1 items-end justify-center px-4 md:min-h-[30rem]">
                 <p
                     aria-hidden
-                    className="landing-watermark absolute inset-x-0 top-[6%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
+                    className={`${newYearTheme() ? 'ny-year' : 'landing-watermark'} absolute inset-x-0 top-[6%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none`}
                 >
-                    NotStack
+                    {newYearTheme() ? '2027' : 'NotStack'}
                 </p>
                 {/* วงไฟใต้เท้า */}
                 <div
