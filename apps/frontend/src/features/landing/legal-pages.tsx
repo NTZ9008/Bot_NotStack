@@ -6,6 +6,7 @@ import { appInfoQuery, DEFAULT_BOT } from '@/api/app';
 import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/hooks/use-page-meta';
 import { splitRichText, tr, type MessageKey } from '@/lib/i18n';
+import { NewYearSky } from './festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่
 
 function LegalLayout({
     active,
@@ -28,7 +29,10 @@ function LegalLayout({
     }, [active]);
 
     return (
-        <div className="min-h-svh bg-background text-foreground">
+        <div className="isolate min-h-svh bg-background text-foreground">
+            <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
+                <NewYearSky calm />
+            </div>
             <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
                 <div className="mx-auto flex h-14 max-w-4xl items-center gap-4 px-4">
                     <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold">
@@ -36,10 +40,10 @@ function LegalLayout({
                         <span className="truncate">{bot.name}</span>
                     </Link>
                     <nav className="ml-auto flex items-center gap-4 text-sm">
-                        <Link to="/privacy" className={active === 'privacy' ? 'font-medium text-indigo-300' : 'text-muted-foreground hover:text-foreground'}>
+                        <Link to="/privacy" className={active === 'privacy' ? 'font-medium text-ink' : 'text-muted-foreground hover:text-foreground'}>
                             Privacy Policy
                         </Link>
-                        <Link to="/terms" className={active === 'terms' ? 'font-medium text-indigo-300' : 'text-muted-foreground hover:text-foreground'}>
+                        <Link to="/terms" className={active === 'terms' ? 'font-medium text-ink' : 'text-muted-foreground hover:text-foreground'}>
                             Terms of Service
                         </Link>
                         <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex">
@@ -55,7 +59,7 @@ function LegalLayout({
                 </Link>
 
                 <div className="mt-6 border-b pb-8">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-ink/30 bg-accent px-3 py-1 text-xs font-medium text-ink">
                         {icon}
                         <span>{tr('legal.lastUpdated', { 0: tr('legal.lastUpdatedDate') })}</span>
                     </div>
@@ -63,7 +67,7 @@ function LegalLayout({
                     <p className="mt-2 text-pretty text-muted-foreground">{subtitle}</p>
                 </div>
 
-                <div className="mt-10 space-y-8 text-sm leading-relaxed text-slate-300">{children}</div>
+                <div className="mt-10 space-y-8 text-sm leading-relaxed text-foreground/85">{children}</div>
             </main>
 
             <footer className="border-t">
@@ -96,10 +100,10 @@ function SectionBlock({ number, title, children }: { number: string; title: stri
     return (
         <section className="space-y-3 rounded-xl border bg-card/40 p-6">
             <h2 className="flex items-baseline gap-2.5 text-lg font-semibold text-foreground">
-                <span className="font-mono text-xs text-indigo-300">{number}</span>
+                <span className="font-mono text-xs text-ink">{number}</span>
                 <span>{title}</span>
             </h2>
-            <div className="space-y-2.5 text-slate-300">{children}</div>
+            <div className="space-y-2.5 text-foreground/85">{children}</div>
         </section>
     );
 }
@@ -130,7 +134,7 @@ const List = ({ items }: { items: MessageKey[] }) => (
 );
 
 const externalLink = (href: string, label: string) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-4 hover:text-indigo-200">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-ink underline underline-offset-4 hover:text-ink">
         {label}
     </a>
 );

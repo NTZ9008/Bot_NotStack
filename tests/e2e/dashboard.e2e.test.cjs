@@ -5,7 +5,7 @@ const { createRequire } = require('node:module');
 const path = require('node:path');
 const { findBrowserExecutable, getPdfBrowser } = require('../../apps/backend/dist/custom-summary/pdf-browser.manager');
 const { startFrontendGateway } = require('../helpers/frontend-gateway.cjs');
-const { getFreePort, REPO_ROOT, sleep, startSystemServer } = require('../helpers/system-server.cjs');
+const { getFreePort, REPO_ROOT, startSystemServer } = require('../helpers/system-server.cjs');
 
 const reqBackend = createRequire(path.join(REPO_ROOT, 'apps', 'backend', 'package.json'));
 const puppeteer = reqBackend('puppeteer-core');
@@ -196,8 +196,8 @@ test('E2E [2/5]: login error handling, Admin authentication, session persistence
         // Wrong password keeps user on /login and shows error feedback
         await fillInput(page, '#username', server.adminUsername);
         await fillInput(page, '#password', 'WrongE2ePassword!123');
-        await page.click('button[type="submit"]');
-        await sleep(400);
+        await Promise.all([page.waitForResponse((res) => res.url().endsWith('/api/auth/login')), page.click('button[type="submit"]')]);
+        await page.waitForSelector('button[type="submit"]:not([disabled])'); // ปุ่มล็อกระหว่างรอคำตอบ คลิกก่อนหน้านั้นจะหาย
         assert.equal(new URL(page.url()).pathname, '/login');
 
         // Correct password logs in and redirects to /servers showing the seeded guild card
