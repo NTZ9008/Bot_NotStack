@@ -43,7 +43,7 @@ function CopyExample({ text }: { text: string }) {
 function CommandDetail({ command }: { command: Command }) {
     return (
         <div className="space-y-4 border-t border-dashed px-4 pt-4 pb-5 text-sm sm:pl-[calc(1.75rem+11rem)]">
-            <p className="text-slate-300">{command.detail}</p>
+            <p className="text-foreground">{command.detail}</p>
 
             {command.options && (
                 <div>
@@ -51,11 +51,11 @@ function CommandDetail({ command }: { command: Command }) {
                     <ul className="space-y-1">
                         {command.options.map((option) => (
                             <li key={option.name} className="flex flex-wrap gap-x-2">
-                                <code className="font-mono text-indigo-200">{option.name}</code>
+                                <code className="font-mono text-[var(--ld-blue-ink)]">{option.name}</code>
                                 <span className="text-xs leading-5 text-muted-foreground">
                                     {option.required ? tr('landing.required') : tr('landing.optional')}
                                 </span>
-                                <span className="basis-full text-slate-400 sm:basis-auto">— {option.description}</span>
+                                <span className="basis-full text-muted-foreground sm:basis-auto">— {option.description}</span>
                             </li>
                         ))}
                     </ul>
@@ -66,7 +66,7 @@ function CommandDetail({ command }: { command: Command }) {
                 <div>
                     <p className="mb-1.5 text-xs text-muted-foreground">{tr('landing.example')}</p>
                     <div className="flex items-center justify-between gap-2 rounded-md bg-[#2b2d31] py-1.5 pr-1.5 pl-3">
-                        <code className="min-w-0 truncate font-mono text-slate-200">{command.example}</code>
+                        <code className="min-w-0 truncate font-mono text-foreground">{command.example}</code>
                         <CopyExample text={command.example} />
                     </div>
                 </div>
@@ -121,6 +121,7 @@ export function CommandSearch() {
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                     <input
                         ref={inputRef}
+                        id="command-search"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         onKeyDown={(event) => {
@@ -128,7 +129,7 @@ export function CommandSearch() {
                             if (event.key === 'Enter' && results[0]) setOpen(results[0].name);
                         }}
                         placeholder={tr('landing.searchCommandsPlaceholder')}
-                        className="h-11 w-full rounded-lg border bg-background pr-16 pl-9 text-sm outline-none placeholder:text-muted-foreground/70 focus:border-indigo-400/60 focus:ring-3 focus:ring-indigo-500/20"
+                        className="h-11 w-full rounded-lg border bg-background pr-16 pl-9 text-sm outline-none placeholder:text-muted-foreground/70 focus:border-ring focus:ring-3 focus:ring-ring/30"
                     />
                     {query ? (
                         <button
@@ -178,8 +179,8 @@ export function CommandSearch() {
                                         className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-card"
                                     >
                                         <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-                                            <code className="block truncate font-mono text-sm text-indigo-200 sm:w-44 sm:shrink-0">{usage(command)}</code>
-                                            <span className="block truncate text-sm text-slate-300">{command.summary}</span>
+                                            <code className="block truncate font-mono text-sm text-[var(--ld-blue-ink)] sm:w-44 sm:shrink-0">{usage(command)}</code>
+                                            <span className="block truncate text-sm text-foreground">{command.summary}</span>
                                         </span>
                                         {command.category === 'home' && (
                                             <span className="hidden shrink-0 text-xs text-amber-300/80 sm:inline">{CATEGORY_LABEL().home}</span>

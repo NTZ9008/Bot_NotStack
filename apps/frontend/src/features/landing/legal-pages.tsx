@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, FileText, ShieldCheck } from '@/components/icons';
+import { FileText, ShieldCheck } from '@/components/icons';
 import { Fragment, useEffect, type ReactNode } from 'react';
 import { appInfoQuery, DEFAULT_BOT } from '@/api/app';
 import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/hooks/use-page-meta';
 import { splitRichText, tr, type MessageKey } from '@/lib/i18n';
+import { chipClass, PublicFooter, PublicHeader, PublicShell } from './public-shell';
 
 function LegalLayout({
     active,
@@ -28,78 +29,52 @@ function LegalLayout({
     }, [active]);
 
     return (
-        <div className="min-h-svh bg-background text-foreground">
-            <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-                <div className="mx-auto flex h-14 max-w-4xl items-center gap-4 px-4">
-                    <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold">
-                        <img src={bot.avatar} alt={bot.name} className="size-7 rounded-full" />
-                        <span className="truncate">{bot.name}</span>
-                    </Link>
-                    <nav className="ml-auto flex items-center gap-4 text-sm">
-                        <Link to="/privacy" className={active === 'privacy' ? 'font-medium text-indigo-300' : 'text-muted-foreground hover:text-foreground'}>
-                            Privacy Policy
-                        </Link>
-                        <Link to="/terms" className={active === 'terms' ? 'font-medium text-indigo-300' : 'text-muted-foreground hover:text-foreground'}>
-                            Terms of Service
-                        </Link>
-                        <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex">
-                            <Link to="/dashboard">Dashboard</Link>
-                        </Button>
-                    </nav>
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16">
-                <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-                    <ArrowLeft className="size-4" /> {tr('login.backToHome')}
-                </Link>
-
-                <div className="mt-6 border-b pb-8">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-                        {icon}
-                        <span>{tr('legal.lastUpdated', { 0: tr('legal.lastUpdatedDate') })}</span>
-                    </div>
-                    <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
-                    <p className="mt-2 text-pretty text-muted-foreground">{subtitle}</p>
-                </div>
-
-                <div className="mt-10 space-y-8 text-sm leading-relaxed text-slate-300">{children}</div>
-            </main>
-
-            <footer className="border-t">
-                <div className="mx-auto flex max-w-4xl flex-col gap-3 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-                    <p>
-                        {bot.name}
-                        {info?.version ? ` v${info.version}` : ''} {tr('landing.footerBuiltBy')}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-4">
-                        <Link to="/" className="hover:text-foreground">
+        <PublicShell>
+            <PublicHeader
+                botName={bot.name}
+                actions={
+                    <Button variant="outline" asChild>
+                        <Link to="/dashboard">Dashboard</Link>
+                    </Button>
+                }
+                chips={
+                    <nav className="flex gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:px-6 md:pb-3">
+                        <Link to="/" className={chipClass(false)}>
                             {tr('layout.home')}
                         </Link>
-                        <Link to="/privacy" className="hover:text-foreground">
+                        <Link to="/privacy" className={chipClass(active === 'privacy')}>
                             {tr('login.privacyPolicy')}
                         </Link>
-                        <Link to="/terms" className="hover:text-foreground">
+                        <Link to="/terms" className={chipClass(active === 'terms')}>
                             {tr('login.termsOfService')}
                         </Link>
-                        <Link to="/dashboard" className="hover:text-foreground">
-                            Dashboard →
-                        </Link>
-                    </div>
-                </div>
-            </footer>
-        </div>
+                    </nav>
+                }
+            />
+
+            <main className="mx-auto w-full max-w-4xl px-3 py-8 md:px-6 md:py-12">
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    {icon}
+                    {tr('legal.lastUpdated', { 0: tr('legal.lastUpdatedDate') })}
+                </p>
+                <h1 className="mt-2 text-2xl font-bold tracking-tight md:text-4xl">{title}</h1>
+                <p className="mt-2 text-pretty text-muted-foreground">{subtitle}</p>
+                <div className="mt-8 space-y-4 leading-relaxed">{children}</div>
+            </main>
+
+            <PublicFooter botName={bot.name} version={info?.version} />
+        </PublicShell>
     );
 }
 
 function SectionBlock({ number, title, children }: { number: string; title: string; children: ReactNode }) {
     return (
-        <section className="space-y-3 rounded-xl border bg-card/40 p-6">
+        <section className="dash-spot space-y-3 rounded-xl border bg-card p-4 md:p-6">
             <h2 className="flex items-baseline gap-2.5 text-lg font-semibold text-foreground">
-                <span className="font-mono text-xs text-indigo-300">{number}</span>
+                <span className="text-sm text-[var(--ld-blue-ink)] tabular-nums">{number}</span>
                 <span>{title}</span>
             </h2>
-            <div className="space-y-2.5 text-slate-300">{children}</div>
+            <div className="space-y-2.5 text-foreground/85">{children}</div>
         </section>
     );
 }
@@ -130,7 +105,7 @@ const List = ({ items }: { items: MessageKey[] }) => (
 );
 
 const externalLink = (href: string, label: string) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-4 hover:text-indigo-200">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--ld-blue-ink)] underline underline-offset-4 hover:text-foreground">
         {label}
     </a>
 );

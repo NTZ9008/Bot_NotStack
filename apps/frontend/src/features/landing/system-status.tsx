@@ -87,8 +87,8 @@ export function SystemStatus() {
                             <span className="text-4xl font-semibold text-foreground sm:text-5xl">{uptime.days}</span>
                             <span className="ml-1.5 text-sm text-muted-foreground">{tr('common.days')}</span>
                         </span>
-                        <span className="text-3xl text-slate-300 sm:text-4xl">
-                            {pad(uptime.hours)}:{pad(uptime.minutes)}:<span className="text-slate-500">{pad(uptime.seconds)}</span>
+                        <span className="text-3xl text-foreground sm:text-4xl">
+                            {pad(uptime.hours)}:{pad(uptime.minutes)}:<span className="text-muted-foreground">{pad(uptime.seconds)}</span>
                         </span>
                     </div>
                 ) : (

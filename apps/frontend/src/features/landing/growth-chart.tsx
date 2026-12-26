@@ -98,7 +98,7 @@ function Chart({ points, metric, active }: { points: GrowthPoint[]; metric: Metr
                 {/* เส้นตารางแนวนอน + ค่าบนแกน y */}
                 {[0.25, 0.5, 0.75, 1].map((r) => (
                     <div key={r} className="absolute inset-x-0 border-t border-dashed border-white/5" style={{ bottom: `${r * ((H - 16) / H) * 100}%` }}>
-                        <span className="absolute -top-2.5 left-0 bg-background pr-1 font-mono text-[10px] text-slate-500">
+                        <span className="absolute -top-2.5 left-0 bg-background pr-1 font-mono text-[10px] text-muted-foreground">
                             {formatNumber(Math.round(max * r))}
                         </span>
                     </div>
@@ -164,7 +164,7 @@ function Chart({ points, metric, active }: { points: GrowthPoint[]; metric: Metr
                 )}
             </div>
             {/* แกน x */}
-            <div className="relative mt-2 h-4 text-[11px] text-slate-500">
+            <div className="relative mt-2 h-4 text-[11px] text-muted-foreground">
                 {months.map((m) => (
                     <span key={m.label + m.left} className="absolute -translate-x-1/2 first:translate-x-0" style={{ left: `${m.left}%` }}>
                         {m.label}

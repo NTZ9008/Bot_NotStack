@@ -1564,7 +1564,6 @@
     "jira.youHaveUnsavedChangesPressSave": "มีการแก้ไขที่ยังไม่บันทึก — กด \"บันทึก\" ก่อน",
     "landing.addToDiscord": "เพิ่มเข้า Discord",
     "landing.allCategories": "ทั้งหมด",
-    "landing.allFeatures": "ความสามารถทั้งหมด",
     "landing.botOffline": "บอทยังไม่ออนไลน์ ลองใหม่อีกครั้งภายหลัง",
     "landing.cardLevels": "🏆 เลเวล & XP",
     "landing.cardWeather": "☀️ รายงานอากาศ",
@@ -1575,7 +1574,6 @@
     "landing.catTool": "ของใช้",
     "landing.chooseChartData": "เลือกข้อมูลในกราฟ",
     "landing.clearSearch": "ล้างคำค้นหา",
-    "landing.closeMenu": "ปิดเมนู",
     "landing.cmdAddrolesDetail": "รับยศพิเศษ (บัตร VIP) ด้วยรหัสผ่าน ถ้ามียศอยู่แล้ว ใส่รหัสอีกรอบจะเป็นการถอดยศออก",
     "landing.cmdAddrolesSummary": "รับยศพิเศษด้วยรหัสผ่าน",
     "landing.cmdAdmininfoDetail": "แสดงข้อมูลของผู้สร้างบอท",
@@ -1706,8 +1704,6 @@
     "landing.oauthNoSignup": "ใช้บัญชี Discord เดิม ไม่ต้องสมัครใหม่",
     "landing.oauthWantsToJoin": "ต้องการเข้าร่วมเซิร์ฟของคุณ",
     "landing.openDashboard": "เข้า Dashboard",
-    "landing.openDashboardArrow": "เข้า Dashboard →",
-    "landing.openMenu": "เปิดเมนู",
     "landing.optPage": "หน้าที่อยากเปิด (เริ่มที่ 1)",
     "landing.optPollChoices": "ตัวเลือก 2–5 ข้อ คั่นด้วยจุลภาค",
     "landing.optPollQuestion": "คำถาม (ไม่เกิน 200 ตัวอักษร)",
@@ -3553,5 +3549,7 @@
     "landing.newYearIn": "ปีใหม่ 2027 ในอีก",
     "landing.newYearDays": "{days} วัน",
     "app.menu": "เมนู",
-    "app.quickNav": "เมนูด่วน"
+    "app.quickNav": "เมนูด่วน",
+    "landing.upNext": "ถัดไป",
+    "landing.yearProgress": "{year} ผ่านไปแล้ว {percent}%"
 }

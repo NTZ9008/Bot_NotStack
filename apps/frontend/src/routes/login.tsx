@@ -18,9 +18,7 @@ import { DiscordIcon } from '@/components/discord-icon';
 import { usePageMeta } from '@/hooks/use-page-meta';
 import { apiUrl, errorMessage } from '@/lib/api';
 import { SplashScreen } from '@/components/splash-screen';
-import { LanguageToggle } from '@/features/landing/language-toggle';
-import '@/features/landing/landing.css';
-import headWhite from '@/features/landing/mascot/head-white.webp';
+import { PublicHeader, PublicShell, Stage } from '@/features/landing/public-shell';
 import mascotLaptop from '@/features/landing/mascot/laptop.webp';
 
 export const Route = createFileRoute('/login')({
@@ -74,77 +72,39 @@ function LoginPage() {
     const botName = info?.bot?.name ?? DEFAULT_BOT.name;
 
     return (
-        <div className="landing dark landing-grain relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground">
-            {/* ฉากเดียวกับ hero หน้า landing: ไฟส่อง + พื้นเวทีเส้นตาราง + ตัวหนังสือลายน้ำ */}
-            <div aria-hidden className="landing-stage-light absolute inset-0 -z-10" />
-            <div aria-hidden className="landing-stage-floor absolute -inset-x-1/2 bottom-0 -z-10 h-[40%]" />
-            <p
-                aria-hidden
-                className="landing-watermark absolute inset-x-0 top-[14%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
-            >
-                Login
-            </p>
+        <PublicShell>
+            <PublicHeader
+                botName={botName}
+                actions={
+                    <Button variant="outline" asChild>
+                        <Link to="/" viewTransition>
+                            <ArrowLeft aria-hidden="true" />
+                            <span className="sr-only sm:not-sr-only">{tr('login.backToHome')}</span>
+                        </Link>
+                    </Button>
+                }
+            />
 
-            <header className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-3 pt-3 sm:px-6">
-                <Link to="/" viewTransition className="landing-brand group flex min-w-0 items-center gap-2.5 rounded-xl pr-2">
-                    <span className="grid size-11 shrink-0 place-items-end overflow-hidden rounded-xl bg-gradient-to-br from-[#3a55ff] to-[#1c2fd6] ring-1 ring-white/20">
+            <main className="mx-auto grid w-full max-w-6xl flex-1 content-start items-center gap-6 px-3 py-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:content-center lg:gap-10 lg:py-10">
+                {/* เวทีเดียวกับ hero หน้า landing + มาสคอตถือโน้ตบุ๊ก (ท่าเดียวกับขั้น Login) */}
+                <Stage className="aspect-[2/1] sm:aspect-[5/2] lg:aspect-[4/3]">
+                    <div className="absolute inset-x-0 bottom-0 flex h-full items-end justify-center gap-4 px-4">
                         <img
-                            src={headWhite}
+                            src={mascotLaptop}
                             alt=""
-                            className="size-11 translate-y-1 transition-transform duration-300 group-hover:translate-y-0 group-hover:scale-110"
+                            width={505}
+                            height={1088}
+                            draggable={false}
+                            className="landing-mascot landing-mascot-bob h-[86cqh] w-auto shrink-0 lg:h-[78cqh]"
                         />
-                    </span>
-                    <span className="min-w-0 leading-none">
-                        <span className="block truncate text-[15px] font-black tracking-tight">{botName}</span>
-                        <span className="mt-1 block font-mono text-[10px] tracking-[0.25em] text-[var(--ld-blue-ink)] uppercase">Discord bot</span>
-                    </span>
-                </Link>
-                <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                    <LanguageToggle />
-                    <Link
-                        to="/"
-                        viewTransition
-                        className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/20 px-4 text-sm font-semibold transition-colors hover:border-white hover:bg-white hover:text-slate-950"
-                    >
-                        <ArrowLeft className="size-4" aria-hidden="true" />
-                        <span className="hidden sm:inline">{tr('login.backToHome')}</span>
-                        <span className="sr-only sm:hidden">{tr('login.backToHome')}</span>
-                    </Link>
-                </div>
-            </header>
-
-            <main className="mx-auto grid w-full max-w-5xl flex-1 content-center items-center gap-8 px-4 py-10 lg:grid-cols-[1fr_26rem] lg:gap-14">
-                {/* มาสคอตถือโน้ตบุ๊ก (ท่าเดียวกับขั้น Login ในหน้า landing) + กล่องคำพูด */}
-                <div className="flex items-end gap-3 sm:gap-6">
-                    <img
-                        src={mascotLaptop}
-                        alt=""
-                        aria-hidden
-                        draggable={false}
-                        className="landing-mascot landing-mascot-bob h-36 w-auto shrink-0 sm:h-48 lg:h-80"
-                    />
-                    <div className="min-w-0 pb-3">
-                        <p className="landing-bubble relative inline-block max-w-xs rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-xl shadow-black/30 sm:text-base">
-                            {tr('login.mascotSay')}
-                        </p>
-                        <p className="mt-5 font-mono text-xs tracking-[0.3em] text-[var(--ld-blue-ink)] uppercase">Dashboard</p>
-                        <h1 className="mt-1.5 text-[clamp(1.9rem,4.5vw,3.25rem)] leading-tight font-black tracking-tight">
-                            {botName} <span className="text-[var(--ld-blue-ink)]">Dashboard</span>
-                        </h1>
-                        <p className="mt-2 max-w-sm text-pretty text-slate-300">{tr('login.logInToManageTheBot')}</p>
+                        <p className="landing-bubble relative mb-[10cqh] lg:mb-[34cqh] max-w-56 rounded-xl bg-secondary px-3 py-2 text-sm">{tr('login.mascotSay')}</p>
                     </div>
-                </div>
+                </Stage>
 
-                <div className="landing-login-card relative isolate mt-10 lg:mt-0">
-                    {/* วงคลื่นรอบการ์ด (ชุดเดียวกับรอบมาสคอตใน hero) + แสงเรือง */}
-                    <div aria-hidden className="landing-stage-rings absolute top-1/2 left-1/2 -z-10 aspect-square w-[150%] -translate-x-1/2 -translate-y-1/2" />
-                    <div aria-hidden className="absolute -inset-6 -z-10 rounded-full bg-[var(--ld-blue)]/25 blur-3xl" />
-                    {/* การ์ดหัวโดม (โค้งแบบเดียวกับ footer ของ landing) */}
-                    <div className="relative rounded-[50%_50%_2.5rem_2.5rem/6rem_6rem_2.5rem_2.5rem] border border-white/12 bg-[var(--ld-card)]/85 px-6 pt-14 pb-7 shadow-2xl shadow-black/50 backdrop-blur-xl sm:px-9">
-                        <span className="absolute top-0 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-end overflow-hidden rounded-full bg-gradient-to-br from-[#3a55ff] to-[#1c2fd6] shadow-xl shadow-[#2a45ff]/40 ring-4 ring-[var(--ld-bg)]">
-                            <img src={headWhite} alt="" className="size-20 translate-y-1.5" />
-                        </span>
-                        <h2 className="text-center text-2xl font-black tracking-tight">Login</h2>
+                <div className="landing-login-card">
+                    <div className="rounded-2xl border bg-card p-5 sm:p-8">
+                        <h1 className="text-2xl font-bold tracking-tight">{botName} Dashboard</h1>
+                        <p className="mt-1 text-sm text-pretty text-muted-foreground">{tr('login.logInToManageTheBot')}</p>
                         <form
                             className="mt-5 space-y-4"
                             onSubmit={(e) => {
@@ -154,12 +114,12 @@ function LoginPage() {
                         >
                             <form.Field name="username">
                                 {(field) => (
-                                    <Field className="[&>label]:pl-5" label="Username" htmlFor={field.name} error={field.state.meta.errors[0]?.message}>
+                                    <Field label="Username" htmlFor={field.name} error={field.state.meta.errors[0]?.message}>
                                         <Input
                                             id={field.name}
                                             autoComplete="username"
                                             autoFocus
-                                            className="h-12 rounded-full border-white/12 bg-white/[0.04] px-5"
+                                            className="h-11"
                                             value={field.state.value}
                                             onBlur={field.handleBlur}
                                             onChange={(e) => field.handleChange(e.target.value)}
@@ -169,12 +129,12 @@ function LoginPage() {
                             </form.Field>
                             <form.Field name="password">
                                 {(field) => (
-                                    <Field className="[&>label]:pl-5" label="Password" htmlFor={field.name} error={field.state.meta.errors[0]?.message}>
+                                    <Field label="Password" htmlFor={field.name} error={field.state.meta.errors[0]?.message}>
                                         <Input
                                             id={field.name}
                                             type="password"
                                             autoComplete="current-password"
-                                            className="h-12 rounded-full border-white/12 bg-white/[0.04] px-5"
+                                            className="h-11"
                                             value={field.state.value}
                                             onBlur={field.handleBlur}
                                             onChange={(e) => field.handleChange(e.target.value)}
@@ -186,7 +146,7 @@ function LoginPage() {
                                 {(isSubmitting) => (
                                     <Button
                                         type="submit"
-                                        className="h-12 w-full rounded-full bg-[var(--ld-blue)] font-semibold text-white shadow-lg shadow-[#2a45ff]/40 hover:bg-[#3d56ff] active:scale-[0.98]"
+                                        className="h-11 w-full"
                                         disabled={isSubmitting}
                                     >
                                         {isSubmitting && <Spinner />}
@@ -198,12 +158,12 @@ function LoginPage() {
 
                         {providers?.discord && (
                             <>
-                                <div className="my-5 flex items-center gap-3 text-xs text-slate-400 before:h-px before:flex-1 before:bg-white/12 after:h-px after:flex-1 after:bg-white/12">
+                                <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
                                     {tr('login.or')}
                                 </div>
                                 <Button
                                     asChild
-                                    className="h-12 w-full rounded-full bg-[#5865F2] font-semibold text-white hover:bg-[#4752C4] active:scale-[0.98]"
+                                    className="h-11 w-full bg-[#5865F2] text-white hover:bg-[#4752C4]"
                                 >
                                     {/* ลิงก์ธรรมดา (ไม่ใช่ SPA) เพราะต้องออกไปหน้า Discord แล้วกลับมาที่ callback ของ API */}
                                     <a href={apiUrl('/auth/discord')}>
@@ -214,19 +174,19 @@ function LoginPage() {
                             </>
                         )}
 
-                        <p className="mt-6 text-center text-xs text-slate-400">
+                        <p className="mt-6 text-center text-xs text-muted-foreground">
                             {tr('login.byLoggingInYouAcceptThe')}{' '}
-                            <Link to="/terms" className="text-[var(--ld-blue-ink)] underline underline-offset-4 hover:text-white">
+                            <Link to="/terms" className="text-[var(--ld-blue-ink)] underline underline-offset-4 hover:text-foreground">
                                 {tr('login.termsOfService')}
                             </Link>{' '}
                             {tr('common.and')}{' '}
-                            <Link to="/privacy" className="text-[var(--ld-blue-ink)] underline underline-offset-4 hover:text-white">
+                            <Link to="/privacy" className="text-[var(--ld-blue-ink)] underline underline-offset-4 hover:text-foreground">
                                 {tr('login.privacyPolicy')}
                             </Link>
                         </p>
                     </div>
                 </div>
             </main>
-        </div>
+        </PublicShell>
     );
 }
