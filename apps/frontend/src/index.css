@@ -7,7 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ==========================================
-   🎨 THEME — สีเดียวกับหน้า landing: น้ำเงินไฟฟ้า #2a45ff บนพื้นขาวอมฟ้า (:root) / กรมท่าเข้ม #060818 (.dark)
+   🎨 THEME — น้ำเงินไฟฟ้า #2a45ff บนพื้นขาวอมฟ้า (:root) / indigo บนพื้น slate เข้ม #0f172a (.dark)
    ========================================== */
 :root {
     color-scheme: light;
@@ -100,54 +100,8 @@
     --sidebar-ring: oklch(0.52 0.27 268);
 }
 
+/* ธีมมืด: พื้น slate เข้ม #0f172a + สีหลัก indigo #6366f1 (เดิมชื่อธีม "สีเดิม") ; หน้า landing ใช้สีของตัวเองใน landing.css */
 .dark {
-    color-scheme: dark;
-
-    --background: oklch(0.14 0.04 272); /* #060818 */
-    --foreground: oklch(0.96 0.01 272);
-    --card: oklch(0.19 0.06 272); /* #0b1030 */
-    --card-foreground: oklch(0.96 0.01 272);
-    --popover: oklch(0.22 0.07 272);
-    --popover-foreground: oklch(0.96 0.01 272);
-    --primary: oklch(0.52 0.27 268); /* ปุ่มยังเป็น #2a45ff ตัวหนังสือขาวบนน้ำเงินคอนทราสต์ผ่าน */
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.25 0.06 272);
-    --secondary-foreground: oklch(0.96 0.01 272);
-    --muted: oklch(0.23 0.05 272);
-    --muted-foreground: oklch(0.76 0.035 272);
-    --accent: oklch(0.52 0.27 268 / 18%);
-    --accent-foreground: oklch(0.8 0.12 272);
-    --destructive: oklch(0.71 0.17 22); /* แดงอ่อนลงให้อ่านออกบนพื้นเข้ม */
-    --border: oklch(0.82 0.07 272 / 14%);
-    --input: oklch(0.82 0.07 272 / 20%);
-    --ring: oklch(0.68 0.17 272);
-    --brand: oklch(0.68 0.17 272);
-    --ink: oklch(0.76 0.13 272); /* #8a9bff แบบ landing */
-    --soft-shadow: 0 1px 2px oklch(0 0 0 / 30%), 0 16px 40px -20px oklch(0.52 0.27 268 / 35%);
-
-    --success: oklch(0.72 0.16 162);
-    --warning: oklch(0.78 0.16 70);
-    --info: oklch(0.76 0.13 250);
-
-    --chart-1: oklch(0.65 0.2 270);
-    --chart-2: oklch(0.72 0.16 150);
-    --chart-3: oklch(0.77 0.15 70);
-    --chart-4: oklch(0.68 0.19 20);
-    --chart-5: oklch(0.74 0.12 220);
-    --highlight: oklch(0.76 0.13 272);
-
-    --sidebar: oklch(0.19 0.06 272);
-    --sidebar-foreground: oklch(0.88 0.03 272);
-    --sidebar-primary: oklch(0.52 0.27 268);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.52 0.27 268 / 18%);
-    --sidebar-accent-foreground: oklch(0.8 0.11 272);
-    --sidebar-border: oklch(0.8 0.08 272 / 10%);
-    --sidebar-ring: oklch(0.68 0.17 272);
-}
-
-/* ธีม "สีเดิม" — สีของ Dashboard เดิมจริงๆ (ก่อน redesign): พื้น slate เข้ม #0f172a + สีหลัก indigo #6366f1 */
-.classic {
     color-scheme: dark;
 
     --background: oklch(0.208 0.042 265.755); /* #0f172a */
@@ -193,96 +147,14 @@
     --sidebar-ring: oklch(0.585 0.233 277.117);
 }
 
-/* 🎆 ธีมปีใหม่ 2027 (ชั่วคราวช่วงเทศกาล — ลบ block นี้กับ .newyear ด้านล่างได้หลังเทศกาล)
-   พื้นม่วงเที่ยงคืน + สีหลักม่วง (ตัวหนังสือขาวคอนทราสต์ผ่าน) + ตัวเน้นสีทอง ; โทนเดียวกับหน้า landing ช่วงเทศกาล */
-.newyear {
-    color-scheme: dark;
-
-    --background: #0d0818;
-    --foreground: #f6f2ff;
-    --card: #1a1230;
-    --card-foreground: #f6f2ff;
-    --popover: #251a42;
-    --popover-foreground: #f6f2ff;
-    --primary: #7c3aed;
-    --primary-foreground: #ffffff;
-    --secondary: #2a1f49;
-    --secondary-foreground: #f6f2ff;
-    --muted: #251b41;
-    --muted-foreground: #b9aed6;
-    --accent: rgb(255 209 102 / 13%);
-    --accent-foreground: #ffd166;
-    --destructive: #ff8080;
-    --border: rgb(214 196 255 / 14%);
-    --input: rgb(214 196 255 / 24%);
-    --ring: #ffd166;
-    --brand: #ffd166;
+/* 🎆 ช่วงปีใหม่ 2027 (ชั่วคราว): main.tsx ใส่ class new-year ให้ <html> — ตัวเน้นกับลายน้ำเป็นสีทองทั้งสองธีม */
+.new-year {
+    --highlight: oklch(0.49 0.11 72);
+    --wordmark: oklch(0.7 0.15 78 / 15%);
+}
+.new-year.dark {
     --highlight: #ffd166;
-    --ink: #ffd166;
-
-    --success: #5ee0a0;
-    --warning: #ffb454;
-    --info: #7cc7ff;
-
-    --chart-1: #a78bfa;
-    --chart-2: #ffd166;
-    --chart-3: #5ee0a0;
-    --chart-4: #f472b6;
-    --chart-5: #67c7f5;
-
-    --sidebar: #0d0818;
-    --sidebar-foreground: #e4dcf7;
-    --sidebar-primary: #7c3aed;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: rgb(214 196 255 / 12%);
-    --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: rgb(214 196 255 / 10%);
-    --sidebar-ring: #ffd166;
-}
-
-/* ✨ ละอองทองลอยขึ้นจางๆ หลังเนื้อหา: 2 ชั้นลายซ้ำคนละขนาด จะได้ไม่เห็นเป็นตาราง
-   แต่ละชั้นเลื่อนทีละ 1 ช่องลาย (= วนต่อได้เนียน) ด้วย transform จึงไม่ต้องวาดใหม่ทุกเฟรม ; body โปร่งไว้ใน index.html */
-.newyear body::before,
-.newyear body::after {
-    content: '';
-    position: fixed;
-    inset: 0 0 calc(-1 * var(--dust-h));
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.35;
-    background-size: var(--dust-w) var(--dust-h);
-    animation: newyear-dust linear infinite;
-}
-
-.newyear body::before {
-    --dust-w: 263px;
-    --dust-h: 311px;
-    background-image:
-        radial-gradient(circle at 23px 31px, #ffd166 1px, transparent 1.8px), radial-gradient(circle at 181px 137px, #ffd166 1.3px, transparent 2px),
-        radial-gradient(circle at 92px 248px, #c4b5fd 1px, transparent 1.8px);
-    animation-duration: 40s;
-}
-
-.newyear body::after {
-    --dust-w: 389px;
-    --dust-h: 433px;
-    background-image:
-        radial-gradient(circle at 61px 88px, #ffe3a1 1.7px, transparent 2.5px), radial-gradient(circle at 299px 241px, #ffd166 1.4px, transparent 2.2px),
-        radial-gradient(circle at 170px 390px, #f9a8d4 1.3px, transparent 2px);
-    animation-duration: 32s;
-}
-
-@keyframes newyear-dust {
-    to {
-        transform: translateY(calc(-1 * var(--dust-h)));
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .newyear body::before,
-    .newyear body::after {
-        animation: none;
-    }
+    --wordmark: rgb(255 209 102 / 9%);
 }
 
 @theme inline {
@@ -354,11 +226,8 @@
         background-image: radial-gradient(60rem 28rem at 50% -8rem, oklch(0.52 0.27 268 / 7%), transparent 70%);
         background-attachment: fixed;
     }
+    /* ธีมมืด: แสงสี indigo จางๆ มุมซ้ายบน */
     .dark body {
-        background-image: radial-gradient(60rem 30rem at 50% -10rem, oklch(0.52 0.27 268 / 22%), transparent 70%);
-    }
-    /* ธีมสีเดิม: แสงสี indigo จางๆ มุมซ้ายบนแบบหน้าเดิม */
-    .classic body {
         background-image: radial-gradient(circle at 10% 10%, oklch(0.585 0.233 277.117 / 8%) 0%, transparent 50%);
         background-attachment: fixed;
     }
@@ -441,11 +310,11 @@
     transform: translateX(-14%);
 }
 
-:root {
+:root:not(.new-year) {
     --wordmark: oklch(0.52 0.27 268 / 3.5%);
 }
 
-.dark {
+.dark:not(.new-year) {
     --wordmark: oklch(0.8 0.1 272 / 3.5%);
 }
 
@@ -576,7 +445,7 @@
     }
 }
 
-/* text-primary (#2a45ff) บนพื้นกรมท่าเข้มอ่านยาก — ตัวหนังสือใช้น้ำเงินอ่อนแบบ landing แทน (พื้นปุ่มยังเป็น primary เดิม)
+/* text-primary บนพื้นเข้มอ่านยาก — ตัวหนังสือใช้สีอ่อนกว่า (--ink) แทน (พื้นปุ่มยังเป็น primary เดิม)
    อยู่ใน layer utilities เพราะ utility ชนะ layer base เสมอ */
 @layer utilities {
     .dark .text-primary {

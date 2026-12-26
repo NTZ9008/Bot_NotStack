@@ -10,7 +10,8 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { ErrorState } from '@/components/states';
 import { SplashScreen } from '@/components/splash-screen';
-import { NewYearThemePromo } from '@/components/layout/new-year-promo';
+import { NewYearSky } from '@/features/landing/festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่
+import { isNewYearSeason } from '@/lib/new-year';
 
 // ==========================================
 // 🔐 Layout ของทุกหน้าที่ต้อง login — แถบบนลอย (โลโก้ / ลิงก์ด่วน / ⌘K / ภาษา / ธีม / โปรไฟล์)
@@ -91,8 +92,6 @@ function AppLayout({ children }: { children?: React.ReactNode } = {}) {
                 </div>
                 <footer className="px-6 pb-6 text-center text-xs text-muted-foreground">NotStackOverflow Server Bot · Developed by arlifzs © 2026</footer>
             </SidebarInset>
-            {/* 🎆 ชั่วคราว: ป้ายแนะนำธีมปีใหม่ (ลบได้หลังช่วงเทศกาล) */}
-            <NewYearThemePromo />
         </SidebarProvider>
     );
 }
@@ -101,12 +100,14 @@ function AppLayout({ children }: { children?: React.ReactNode } = {}) {
 // อยู่หลังเนื้อหา (z-0 มาก่อนใน DOM; -z-10 จะโดนพื้นหลังของ body ทับ) และจางพอให้การ์ด/ตัวหนังสือของ UI เด่นกว่าพื้นหลังชัดเจน
 const WORDMARK = 'BOT NOTSTACK · BOT NOTSTACK · BOT NOTSTACK · ';
 function BackgroundWordmark() {
+    const wordmark = isNewYearSeason() ? 'HAPPY NEW YEAR 2027 · HAPPY NEW YEAR 2027 · ' : WORDMARK;
     return (
         <div aria-hidden className="pointer-events-none fixed inset-0 z-0 flex flex-col justify-center gap-[4vh] overflow-hidden select-none">
+            <NewYearSky calm />
             {[0, 1, 2].map((row) => (
                 <div key={row} className={`dash-wordmark ${row % 2 ? 'dash-wordmark-reverse' : ''}`}>
-                    <span>{WORDMARK}</span>
-                    <span>{WORDMARK}</span>
+                    <span>{wordmark}</span>
+                    <span>{wordmark}</span>
                 </div>
             ))}
         </div>

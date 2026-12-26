@@ -1,23 +1,14 @@
 import { useSyncExternalStore } from 'react';
 
-// ธีม 4 แบบ: สว่าง / มืด / สีเดิม (สีของ Dashboard เดิม slate + indigo) / ปีใหม่ 2027
-// เก็บใน localStorage ('light' | 'dark' | 'classic' | 'newyear'; ไม่มีค่า = ปีใหม่ในช่วงเทศกาล นอกนั้นตามระบบ)
-// public/theme-boot.js ใส่ class ให้ก่อนวาดหน้าแล้ว ; สีเดิม/ปีใหม่เป็นธีมมืดด้วย จึงใส่ทั้ง "dark" และชื่อธีม
-export type Theme = 'light' | 'dark' | 'classic' | 'newyear';
-const NAMED: Theme[] = ['classic', 'newyear'];
+// ธีม 2 แบบ: สว่าง / มืด — เก็บใน localStorage ('light' | 'dark' ; ไม่มีค่า = ตามระบบ)
+// public/theme-boot.js ใส่ class "dark" ให้ก่อนวาดหน้าแล้ว
+export type Theme = 'light' | 'dark';
 
 const listeners = new Set<() => void>();
-export const readTheme = (): Theme => {
-    const list = document.documentElement.classList;
-    const named = NAMED.find((name) => list.contains(name));
-    if (named) return named;
-    return list.contains('dark') ? 'dark' : 'light';
-};
+export const readTheme = (): Theme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
 
 export function setTheme(theme: Theme) {
-    const list = document.documentElement.classList;
-    list.toggle('dark', theme !== 'light');
-    NAMED.forEach((name) => list.toggle(name, theme === name));
+    document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
         localStorage.setItem('theme', theme);
     } catch {

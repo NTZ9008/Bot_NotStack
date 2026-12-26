@@ -33,22 +33,12 @@ async function launchE2eBrowser() {
     return getPdfBrowser();
 }
 
-async function withBrowserSession(name, run, { dismissPromo = true } = {}) {
+async function withBrowserSession(name, run) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     await page.setViewport({ width: 1440, height: 900 });
     page.setDefaultTimeout(20_000);
     page.setDefaultNavigationTimeout(25_000);
-
-    if (dismissPromo) {
-        await page.evaluateOnNewDocument(() => {
-            try {
-                localStorage.setItem('new-year-promo-2027', '1');
-            } catch {
-                // Ignore restricted origins
-            }
-        });
-    }
 
     const pageErrors = [];
     const server5xx = [];

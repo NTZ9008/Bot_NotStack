@@ -599,13 +599,12 @@ test('i18n useLang/useT render Thai on the server (no document yet)', () => {
     );
 });
 
-test('theme: setTheme toggles dark/classic classes and remembers the choice', (t) => {
-    const { setTheme, useTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
+test('theme: setTheme switches between light and dark and remembers the choice', (t) => {
+    const { setTheme, readTheme, useTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
     const { classes, stored } = fakeBrowser(t);
-    setTheme('classic');
-    assert.deepEqual([...classes].sort(), ['classic', 'dark']);
     setTheme('dark');
     assert.deepEqual([...classes], ['dark']);
+    assert.equal(readTheme(), 'dark');
     setTheme('light');
     assert.deepEqual([...classes], []);
     assert.equal(stored.theme, 'light');
@@ -615,26 +614,8 @@ test('theme: setTheme toggles dark/classic classes and remembers the choice', (t
     );
 });
 
-test('theme: newyear is a dark named theme like classic and is read back from the page', (t) => {
-    const { setTheme, readTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
-    const { classes, stored } = fakeBrowser(t);
-    setTheme('newyear');
-    assert.deepEqual([...classes].sort(), ['dark', 'newyear']);
-    assert.equal(readTheme(), 'newyear');
-    assert.equal(stored.theme, 'newyear');
-    setTheme('classic'); // switching named themes drops the other one
-    assert.deepEqual([...classes].sort(), ['classic', 'dark']);
-    assert.equal(readTheme(), 'classic');
-    setTheme('dark');
-    assert.equal(readTheme(), 'dark');
-    setTheme('light');
-    assert.equal(readTheme(), 'light');
-});
-
 // รัน public/theme-boot.js ในเบราว์เซอร์จำลอง แล้วคืน class ของ <html>
-function runThemeBoot(t, iso, { stored = {}, search = '', prefersDark = false, storageThrows = false } = {}) {
-    t.mock.timers.reset();
-    t.mock.timers.enable({ apis: ['Date'], now: new Date(iso) });
+function runThemeBoot({ stored = {}, prefersDark = false, storageThrows = false } = {}) {
     const classes = new Set();
     const root = { lang: 'th', classList: { add: (...names) => names.forEach((name) => classes.add(name)) } };
     const guard = (run) => {
@@ -642,49 +623,33 @@ function runThemeBoot(t, iso, { stored = {}, search = '', prefersDark = false, s
         return run();
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../apps/frontend/public/theme-boot.js'), 'utf8'), {
-        Date,
-        URLSearchParams,
         document: { documentElement: root },
-        location: { search },
         matchMedia: () => ({ matches: prefersDark }),
         localStorage: {
             getItem: (key) => guard(() => stored[key] ?? null),
-            setItem: (key, value) => guard(() => (stored[key] = value)),
         },
     });
-    return { classes: [...classes].sort(), lang: root.lang, stored };
+    return { classes: [...classes], lang: root.lang };
 }
 
-const IN_SEASON = '2026-12-31T00:00:00Z';
-const OFF_SEASON = '2027-03-01T00:00:00Z';
-
-test('theme boot: saved choices win, no choice gets New Year in season and the system theme after it', (t) => {
-    const boot = (iso, options) => runThemeBoot(t, iso, options).classes;
-    assert.deepEqual(boot(IN_SEASON), ['dark', 'newyear']);
-    assert.deepEqual(boot(OFF_SEASON), []);
-    assert.deepEqual(boot(OFF_SEASON, { prefersDark: true }), ['dark']);
-    assert.deepEqual(boot(IN_SEASON, { stored: { theme: 'light' }, prefersDark: true }), []);
-    assert.deepEqual(boot(IN_SEASON, { stored: { theme: 'dark' } }), ['dark']);
-    assert.deepEqual(boot(IN_SEASON, { stored: { theme: 'classic' } }), ['classic', 'dark']);
-    assert.deepEqual(boot(OFF_SEASON, { stored: { theme: 'newyear' } }), ['dark', 'newyear']);
-    assert.equal(runThemeBoot(t, OFF_SEASON, { stored: { lang: 'en' } }).lang, 'en');
+test('theme boot: a saved choice wins, no choice follows the system, and retired themes become dark', () => {
+    const boot = (options) => runThemeBoot(options).classes;
+    assert.deepEqual(boot(), []);
+    assert.deepEqual(boot({ prefersDark: true }), ['dark']);
+    assert.deepEqual(boot({ stored: { theme: 'light' }, prefersDark: true }), []);
+    for (const theme of ['dark', 'classic', 'christmas', 'newyear']) assert.deepEqual(boot({ stored: { theme } }), ['dark'], theme);
+    assert.deepEqual(boot({ storageThrows: true, prefersDark: true }), ['dark']);
+    assert.equal(runThemeBoot({ stored: { lang: 'en' } }).lang, 'en');
 });
 
-test('theme boot: a saved Christmas theme becomes New Year for good, and blocked storage does not break the page', (t) => {
-    const moved = runThemeBoot(t, OFF_SEASON, { stored: { theme: 'christmas' } });
-    assert.deepEqual(moved.classes, ['dark', 'newyear']);
-    assert.equal(moved.stored.theme, 'newyear');
-    assert.deepEqual(runThemeBoot(t, IN_SEASON, { storageThrows: true }).classes, ['dark', 'newyear']);
-});
-
-test('new year season follows the Bangkok date, ?festival= previews it, and the boot script agrees', (t) => {
+test('new year season follows the Bangkok date and ?festival= previews it', (t) => {
     const { isNewYearSeason } = require('../apps/frontend/src/lib/new-year.ts');
     t.after(() => delete globalThis.window);
+    t.mock.timers.enable({ apis: ['Date'] });
     const at = (iso, search = '') => {
-        const booted = runThemeBoot(t, iso, { search }).classes.includes('newyear');
+        t.mock.timers.setTime(Date.parse(iso));
         globalThis.window = { location: { search } };
-        assert.equal(isNewYearSeason(), booted, `boot script disagrees at ${iso}${search}`);
-        return booted;
+        return isNewYearSeason();
     };
     assert.equal(at('2026-12-25T16:59:00Z'), false); // 23:59 25 Dec in Bangkok
     assert.equal(at('2026-12-25T17:00:00Z'), true); // 00:00 26 Dec
@@ -694,17 +659,14 @@ test('new year season follows the Bangkok date, ?festival= previews it, and the 
     assert.equal(at('2026-12-31T00:00:00Z', '?festival=loy-krathong'), false);
 });
 
-test('new year countdown ends exactly at Bangkok midnight and year progress stays within the year', () => {
-    const { countdownTo2027, yearProgress } = require('../apps/frontend/src/lib/new-year.ts');
+test('new year countdown ends exactly at Bangkok midnight', () => {
+    const { countdownTo2027 } = require('../apps/frontend/src/lib/new-year.ts');
     const midnight = Date.parse('2026-12-31T17:00:00Z');
     assert.deepEqual(countdownTo2027(midnight - 1000), { days: 0, hours: 0, minutes: 0, seconds: 1 });
     assert.deepEqual(countdownTo2027(midnight - (2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000), { days: 2, hours: 3, minutes: 4, seconds: 5 });
     assert.deepEqual(countdownTo2027(midnight - 1), { days: 0, hours: 0, minutes: 0, seconds: 1 }); // never shows 0 before midnight
     assert.equal(countdownTo2027(midnight), null);
     assert.equal(countdownTo2027(midnight + 86400_000), null);
-    assert.deepEqual(yearProgress(midnight), { year: 2027, percent: 0 });
-    assert.deepEqual(yearProgress(midnight - 1), { year: 2026, percent: 99 });
-    assert.deepEqual(yearProgress(Date.parse('2026-07-02T05:00:00Z')), { year: 2026, percent: 50 });
 });
 
 test('theme: setTheme still applies when localStorage is blocked', (t) => {

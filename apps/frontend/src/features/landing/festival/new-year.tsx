@@ -6,7 +6,7 @@ import './new-year.css';
 // ==========================================
 // 🎆 ธีมปีใหม่ 2027 (ชั่วคราว) — ท้องฟ้าเที่ยงคืน, พลุ, คอนเฟตติ, เส้นขอบฟ้าเมือง, เลข 2027 และนับถอยหลัง
 // แสดงเองเฉพาะช่วงเทศกาล (ดู lib/new-year.ts) · อยากดูนอกช่วงเปิด /?festival=new-year
-// จบเทศกาลแล้วเอาออก: ลบ new-year.tsx/.css + ที่ import ใน landing-page.tsx และ login.tsx
+// จบเทศกาลแล้วเอาออก: ลบ new-year.tsx/.css, lib/new-year.ts, .new-year ใน index.css + ทุกที่ที่ import (landing-page, login, _app, top-bar, main)
 // ==========================================
 
 // ทับตัวแปรสีของ .landing ทั้งหน้า — ดู .ny-theme ใน new-year.css
@@ -47,16 +47,17 @@ const WINDOWS = TOWERS.flatMap(([x, width, height]) =>
 );
 
 // ฉากหลังของเวทีใน hero (กล่องแม่ต้องเป็น relative + overflow-hidden)
-export function NewYearSky() {
+// calm = หลังเนื้อหาของ Dashboard: พื้นโปร่ง จางและช้ากว่า สีตามธีมสว่าง/มืด
+export function NewYearSky({ calm = false }: { calm?: boolean }) {
     if (!isNewYearSeason()) return null;
     return (
-        <div aria-hidden className="ny-sky pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div aria-hidden className={`ny-sky ${calm ? 'ny-calm' : ''} pointer-events-none absolute inset-0 -z-10 overflow-hidden`}>
             {FIREWORKS.map(([left, top, color, delay, size]) => (
                 <svg
                     key={left}
                     viewBox="-50 -50 100 100"
                     className="ny-firework absolute -translate-1/2"
-                    style={{ left: `${left}%`, top: `${top}%`, width: `${size}%`, color, animationDelay: `${delay}s` }}
+                    style={{ left: `${left}%`, top: `${top}%`, width: `${size}%`, '--ny-color': color, animationDelay: `${delay}s` } as CSSProperties}
                 >
                     {RAYS.map((angle) => (
                         <g key={angle} transform={`rotate(${angle})`}>
@@ -66,7 +67,7 @@ export function NewYearSky() {
                     ))}
                 </svg>
             ))}
-            <svg viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[42%] w-full">
+            <svg viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice" className="ny-city absolute inset-x-0 bottom-0 h-[42%] w-full">
                 {TOWERS.map(([x, width, height]) => (
                     <rect key={x} x={x} y={200 - height} width={width} height={height} rx="2" className="ny-tower" />
                 ))}
@@ -74,7 +75,7 @@ export function NewYearSky() {
                     <rect key={`${x}-${y}`} x={x} y={y} width="5" height="6" fill="#ffd166" opacity="0.55" />
                 ))}
             </svg>
-            {CONFETTI.map((piece, index) => (
+            {CONFETTI.slice(calm ? 14 : 0).map((piece, index) => (
                 <span
                     key={index}
                     className="ny-confetti absolute -top-3 h-2.5 w-1.5 rounded-[1px]"
@@ -91,6 +92,28 @@ export function NewYearSky() {
                 />
             ))}
         </div>
+    );
+}
+
+// ไฟประดับห้อยใต้แถบบนของ Dashboard (กล่องแม่ต้องเป็น relative) — [x, y, สี] ต่อหนึ่งช่วงสาย 120px
+const BULBS = [
+    [15, 5, '#f5b32e'],
+    [45, 9, '#ec4899'],
+    [75, 9, '#8b5cf6'],
+    [105, 5, '#22b8cf'],
+] as const;
+export function NewYearLights() {
+    if (!isNewYearSeason()) return null;
+    return (
+        <svg aria-hidden className="pointer-events-none absolute inset-x-6 top-full h-3.5 w-[calc(100%-3rem)]">
+            <pattern id="ny-lights" width="120" height="14" patternUnits="userSpaceOnUse">
+                <path d="M0 0Q60 13 120 0" fill="none" stroke="currentColor" strokeOpacity="0.35" />
+                {BULBS.map(([x, y, color], index) => (
+                    <circle key={x} cx={x} cy={y} r="3" fill={color} className="ny-bulb" style={{ animationDelay: `${index * -0.8}s` }} />
+                ))}
+            </pattern>
+            <rect width="100%" height="100%" fill="url(#ny-lights)" />
+        </svg>
     );
 }
 

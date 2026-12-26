@@ -25,6 +25,48 @@
     fill: #150b2b;
 }
 
+/* หลังเนื้อหาของ Dashboard: เหลือแค่ลายจางๆ ตามสีธีม ตัวหนังสือที่ทับอยู่ต้องอ่านออก */
+.ny-calm {
+    background: linear-gradient(transparent 60%, rgb(255 190 80 / 0.16));
+}
+.ny-calm .ny-city {
+    height: 26%;
+}
+.ny-calm .ny-tower {
+    fill: oklch(0.91 0.03 285);
+}
+.dark .ny-calm {
+    background: linear-gradient(transparent 60%, rgb(180 90 200 / 0.14));
+}
+.dark .ny-calm .ny-tower {
+    fill: oklch(0.255 0.045 272);
+}
+.ny-calm .ny-city rect:not(.ny-tower) {
+    opacity: 0.3;
+}
+.ny-calm .ny-firework {
+    color: color-mix(in srgb, var(--ny-color) 32%, transparent);
+    animation-duration: 9s;
+}
+:root:not(.dark) .ny-calm .ny-firework {
+    color: color-mix(in srgb, var(--ny-color) 55%, transparent);
+}
+.ny-calm .ny-confetti {
+    opacity: 0.4;
+    animation-duration: 18s !important; /* ชนะค่า inline ของแต่ละชิ้น */
+}
+
+/* ไฟประดับกะพริบ */
+.ny-bulb {
+    animation: ny-twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes ny-twinkle {
+    50% {
+        opacity: 0.45;
+    }
+}
+
 /* เลข 2027 หลังมาสคอต (แทนลายน้ำ NotStack) */
 .ny-year {
     color: transparent;
@@ -35,6 +77,7 @@
 
 /* พลุ: บานแล้วจาง */
 .ny-firework {
+    color: var(--ny-color);
     opacity: 0;
     animation: ny-burst 3.6s ease-out infinite;
 }
@@ -74,6 +117,9 @@
 
 @media (prefers-reduced-motion: reduce) {
     /* หยุดนิ่ง แต่ยังเห็นอยู่ */
+    .ny-bulb {
+        animation: none;
+    }
     .ny-firework {
         animation: none;
         opacity: 0.7;
