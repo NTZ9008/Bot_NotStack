@@ -30,8 +30,9 @@ const parts = ({ voiceMinutes, chatExchanges, modActions }: RelationCounts) =>
         ['mod', modActions * RELATION_WEIGHT.mod],
     ] as const;
 
-export function relationScore(counts: RelationCounts): number {
-    return parts(counts).reduce((total, [, value]) => total + value, 0);
+// ความสนิทนับเฉพาะห้องเสียงกับแชท — แอดมินลงมือไม่ใช่ความสนิท
+export function relationScore({ voiceMinutes, chatExchanges }: Pick<RelationCounts, 'voiceMinutes' | 'chatExchanges'>): number {
+    return voiceMinutes * RELATION_WEIGHT.voice + chatExchanges * RELATION_WEIGHT.chat;
 }
 
 // ความสัมพันธ์แบบไหนให้คะแนนมากสุด — เท่ากันให้ลำดับ voice ก่อน chat ก่อน mod
@@ -44,8 +45,10 @@ export function relationKindScore(counts: RelationCounts): number {
     return Math.max(...parts(counts).map(([, value]) => value));
 }
 
-export function relationTier(score: number): RelationTier {
-    return (1 + RELATION_TIER_SCORES.filter((min) => score >= min).length) as RelationTier;
+// เกณฑ์คิดต่อ 30 วันของข้อมูลจริง ช่วงที่สั้นกว่านั้นไม่ลดเกณฑ์ลง
+export function relationTier(score: number, days: number): RelationTier {
+    const scale = Math.max(1, days / 30);
+    return (1 + RELATION_TIER_SCORES.filter((min) => score >= min * scale).length) as RelationTier;
 }
 
 export const RELATION_KIND_LABELS: Record<RelationKind, string> = {
@@ -156,9 +159,19 @@ export interface RelationLink extends RelationCounts {
     tier: RelationTier;
 }
 
+export interface RelationModPair {
+    actorId: string;
+    targetId: string;
+    total: number;
+}
+
 export interface RelationBoard {
     from: string;
     to: string;
+    // จำนวนวันที่มีข้อมูลจริง ไม่เกินช่วงที่ขอ
+    days: number;
+    // เรียงจากมากไปน้อย
+    mods: RelationModPair[];
     people: RelationPerson[];
     links: RelationLink[];
     // role ของคนบนกระดาน เรียงจากสูงสุดลงมา
@@ -175,6 +188,7 @@ export type RelationTimelineItem =
 export interface RelationLinkDetail extends RelationCounts {
     a: string;
     b: string;
+    days: number;
     score: number;
     kind: RelationKind;
     tier: RelationTier;

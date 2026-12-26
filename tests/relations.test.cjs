@@ -11,7 +11,7 @@ const {
     resolveStatus,
     toRelationPresence,
 } = require('../apps/backend/dist/relations/relations.util');
-const { relationKind, relationPresenceLine, relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
+const { relationPresenceLine, relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
 const {
     CARD_HEIGHT,
     CARD_WIDTH,
@@ -73,13 +73,22 @@ test('a visit shorter than a minute is not a shared voice session', () => {
     assert.deepEqual(overlapsOf(sessions), []);
 });
 
-test('strength tiers and dominant kind follow the combined score', () => {
-    assert.equal(relationScore({ voiceMinutes: 10, chatExchanges: 5, modActions: 2 }), 50);
-    assert.deepEqual([29, 30, 119, 120, 479, 480].map(relationTier), [1, 2, 2, 3, 3, 4]);
-    assert.equal(relationKind({ voiceMinutes: 10, chatExchanges: 50, modActions: 1 }), 'chat');
-    assert.equal(relationKind({ voiceMinutes: 0, chatExchanges: 1, modActions: 1 }), 'mod');
-    const link = createLink('9', '1', { voiceMinutes: 500, chatExchanges: 0, modActions: 0 });
-    assert.deepEqual([link.id, link.a, link.b, link.tier, link.kind], ['1:9', '1', '9', 4, 'voice']);
+test('closeness ignores moderation and scales with the days that really have data', () => {
+    assert.equal(relationScore({ voiceMinutes: 10, chatExchanges: 5, modActions: 2 }), 20);
+    assert.deepEqual(
+        [29, 30, 119, 120, 479, 480].map((score) => relationTier(score, 30)),
+        [1, 2, 2, 3, 3, 4],
+    );
+    assert.deepEqual(
+        [30, 120, 480].map((score) => relationTier(score, 7)),
+        [2, 3, 4],
+    ); // ช่วงสั้นไม่ลดเกณฑ์
+    assert.deepEqual(
+        [89, 90, 360, 1440].map((score) => relationTier(score, 90)),
+        [1, 2, 3, 4],
+    );
+    const link = createLink('9', '1', { voiceMinutes: 500, chatExchanges: 0, modActions: 9 }, 30);
+    assert.deepEqual([link.id, link.a, link.b, link.score, link.tier], ['1:9', '1', '9', 500, 4]);
 });
 
 test('departure keeps the harshest reason since the latest join and clears on rejoin or unban', () => {

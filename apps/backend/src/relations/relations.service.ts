@@ -41,6 +41,7 @@ const MAX_TIMELINE = 300;
 const DISCORD_LOOKUPS = 5;
 const MEMBER_CHUNK = 100; // จำนวน user id สูงสุดต่อคำขอของ Discord gateway
 const MEMBER_FETCH_MS = 8_000;
+const MOD_RANK_WEIGHT = 15; // ใช้จัดอันดับว่าใครได้ขึ้นกระดาน ไม่นับเป็นความสนิท
 
 const MOD_KEYS = [
     'memberBan',
@@ -69,7 +70,6 @@ interface Range {
 interface Tally {
     voiceMs: number;
     chatExchanges: number;
-    modActions: number;
 }
 
 // ==========================================
@@ -86,6 +86,13 @@ export class RelationsService {
     private range(guildId: string, days: number, includeBots: boolean): Range {
         const to = new Date();
         return { guildId, from: new Date(to.getTime() - days * DAY_MS), to, includeBots };
+    }
+
+    // วันที่มีข้อมูลจริง — ดูเหตุการณ์แรกของทั้ง guild ไม่กรองช่วง ไม่งั้นเซิร์ฟเวอร์ที่เงียบจะได้วันน้อยเกินจริง
+    private async storedDays({ guildId, from, to }: Range): Promise<number> {
+        const first = await this.prisma.activityEvent.findFirst({ where: { guildId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
+        const stored = first ? Math.ceil((to.getTime() - first.createdAt.getTime()) / DAY_MS) : 0;
+        return Math.max(1, Math.min(Math.round((to.getTime() - from.getTime()) / DAY_MS), stored));
     }
 
     private async voiceEvents({ guildId, from, to, includeBots }: Range, userIds?: string[]): Promise<VoiceEvent[]> {
@@ -233,7 +240,8 @@ export class RelationsService {
 
     async board(guildId: string, days: number, includeBots: boolean): Promise<RelationBoard> {
         const range = this.range(guildId, days, includeBots);
-        const [peopleRows, chatRows, modRows, voiceEvents] = await Promise.all([
+        const [storedDays, peopleRows, chatRows, modRows, voiceEvents] = await Promise.all([
+            this.storedDays(range),
             this.peopleRows(range),
             this.chatPairs(range),
             this.modRows(range),
@@ -244,7 +252,7 @@ export class RelationsService {
         const tally = (a: string, b: string) => {
             const key = pairKey(a, b);
             let entry = tallies.get(key);
-            if (!entry) tallies.set(key, (entry = { a, b, voiceMs: 0, chatExchanges: 0, modActions: 0 }));
+            if (!entry) tallies.set(key, (entry = { a, b, voiceMs: 0, chatExchanges: 0 }));
             return entry;
         };
         const voiceSessions = buildVoiceSessions(voiceEvents, range.to.getTime());
@@ -254,15 +262,15 @@ export class RelationsService {
             tally(a, b).voiceMs += end - start;
         });
         for (const row of chatRows) tally(row.a, row.b).chatExchanges += Number(row.total);
-        for (const row of modRows) tally(row.executor_id, row.user_id).modActions += Number(row.total);
 
         const links = [...tallies.values()]
             .map((entry) =>
-                createLink(entry.a, entry.b, {
-                    voiceMinutes: Math.round(entry.voiceMs / 60_000),
-                    chatExchanges: entry.chatExchanges,
-                    modActions: entry.modActions,
-                }),
+                createLink(
+                    entry.a,
+                    entry.b,
+                    { voiceMinutes: Math.round(entry.voiceMs / 60_000), chatExchanges: entry.chatExchanges, modActions: 0 },
+                    storedDays,
+                ),
             )
             .filter((link) => link.score > 0);
 
@@ -282,6 +290,11 @@ export class RelationsService {
             weight.set(link.a, (weight.get(link.a) ?? 0) + link.score);
             weight.set(link.b, (weight.get(link.b) ?? 0) + link.score);
         }
+        const mods = modRows.map((row) => ({ actorId: row.executor_id, targetId: row.user_id, total: Number(row.total) }));
+        for (const { actorId, targetId, total } of mods) {
+            weight.set(actorId, (weight.get(actorId) ?? 0) + total * MOD_RANK_WEIGHT);
+            weight.set(targetId, (weight.get(targetId) ?? 0) + total * MOD_RANK_WEIGHT);
+        }
         const ranked = [...candidates.values()].sort((x, y) => (weight.get(y.userId) ?? 0) - (weight.get(x.userId) ?? 0) || y.events - x.events);
         const { people: resolved, rolesById } = await this.buildPeople(guildId, ranked.slice(0, MAX_PEOPLE), voiceMs);
         const people = includeBots ? resolved : resolved.filter((person) => !person.isBot);
@@ -295,6 +308,8 @@ export class RelationsService {
         return {
             from: range.from.toISOString(),
             to: range.to.toISOString(),
+            days: storedDays,
+            mods: mods.filter((pair) => onBoard.has(pair.actorId) && onBoard.has(pair.targetId)).sort((x, y) => y.total - x.total),
             people,
             roles,
             links: links
@@ -329,7 +344,8 @@ export class RelationsService {
 
     async linkDetail(guildId: string, a: string, b: string, days: number): Promise<RelationLinkDetail> {
         const range = this.range(guildId, days, true);
-        const [voiceEvents, chatRows, modRows] = await Promise.all([
+        const [storedDays, voiceEvents, chatRows, modRows] = await Promise.all([
+            this.storedDays(range),
             this.voiceEvents(range, [a, b]),
             this.chatExchanges(range, a, b),
             this.prisma.activityEvent.findMany({
@@ -381,10 +397,11 @@ export class RelationsService {
         const score = relationScore(counts);
         return {
             ...(a < b ? { a, b } : { a: b, b: a }),
+            days: storedDays,
             ...counts,
             score,
             kind: relationKind(counts),
-            tier: relationTier(score),
+            tier: relationTier(score, storedDays),
             timeline: timeline.slice(0, MAX_TIMELINE),
             truncated: timeline.length > MAX_TIMELINE,
         };

@@ -83,10 +83,10 @@ export function forEachVoiceOverlap(sessions: readonly VoiceSession[], visit: (o
     }
 }
 
-export function createLink(a: string, b: string, counts: RelationCounts): RelationLink {
+export function createLink(a: string, b: string, counts: RelationCounts, days: number): RelationLink {
     const score = relationScore(counts);
     const [first, second] = a < b ? [a, b] : [b, a];
-    return { id: `${first}:${second}`, a: first, b: second, ...counts, score, kind: relationKind(counts), tier: relationTier(score) };
+    return { id: `${first}:${second}`, a: first, b: second, ...counts, score, kind: relationKind(counts), tier: relationTier(score, days) };
 }
 
 export interface MembershipEvent {

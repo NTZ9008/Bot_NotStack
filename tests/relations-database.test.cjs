@@ -100,13 +100,19 @@ test('board combines voice, chat and moderation and keeps people who left', asyn
     assert.equal(board.people.find((person) => person.userId === '10002').voiceMinutes, 60);
     const friends = board.links.find((link) => link.id === '10001:10002');
     assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.modActions, friends.kind, friends.tier], [60, 2, 0, 'voice', 2]);
-    const kicked = board.links.find((link) => link.id === '10001:10003');
-    assert.deepEqual([kicked.modActions, kicked.kind], [1, 'mod']);
+    assert.ok(!board.links.some((link) => link.id === '10001:10003'));
+    assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
     assert.ok(!board.links.some((link) => link.a === '10009' || link.b === '10009'), 'bot links stay hidden unless requested');
 
     const withBots = await relations.board('g1', 30, true);
     assert.ok(withBots.people.some((person) => person.userId === '10009' && person.isBot));
-    assert.ok(withBots.links.some((link) => link.id === '10002:10009'));
+    assert.ok(withBots.mods.some((pair) => pair.actorId === '10009'));
+});
+
+test('board reports the days that really have data', async () => {
+    await prisma.activityEvent.createMany({ data: [chat('10001', 60 * 24 * 4 + 30), chat('10002', 5)] });
+    assert.equal((await relations.board('g1', 365, false)).days, 5);
+    assert.equal((await relations.board('g1', 3, false)).days, 3);
 });
 
 test('someone with no membership event is still crossed out when Discord cannot find them', async () => {
