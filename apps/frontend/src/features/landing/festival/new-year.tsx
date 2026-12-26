@@ -6,12 +6,12 @@ import './new-year.css';
 // ==========================================
 // 🎆 ธีมปีใหม่ 2027 (ชั่วคราว) — ท้องฟ้าเที่ยงคืน, พลุ, คอนเฟตติ, เส้นขอบฟ้าเมือง, เลข 2027 และนับถอยหลัง
 // แสดงเองเฉพาะช่วงเทศกาล (ดู lib/new-year.ts) · อยากดูนอกช่วงเปิด /?festival=new-year
-// จบเทศกาลแล้วเอาออก: ลบ new-year.tsx/.css + ที่ import ใน landing-page.tsx และ public-shell.tsx
+// จบเทศกาลแล้วเอาออก: ลบ new-year.tsx/.css + ที่ import ใน landing-page.tsx และ login.tsx
 // ==========================================
 
-// class ธีมของหน้าสาธารณะ — ใช้สีชุด .newyear เดียวกับ Dashboard (ดู index.css)
+// ทับตัวแปรสีของ .landing ทั้งหน้า — ดู .ny-theme ใน new-year.css
 export function newYearTheme() {
-    return isNewYearSeason() ? 'newyear' : '';
+    return isNewYearSeason() ? 'ny-theme' : '';
 }
 
 // พลุ: [left %, top %, สี, delay s, ขนาด (% ของความกว้างเวที)]

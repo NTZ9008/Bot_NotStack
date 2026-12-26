@@ -232,7 +232,7 @@ function MyCardEditor({ guildId, meta, initial }: { guildId: string; meta: RankC
                     )}
                 </fieldset>
 
-                <div className="order-first min-w-0 xl:order-none xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
+                <div className="order-first min-w-0 xl:order-none xl:sticky xl:top-4 xl:self-start">
                     <RankPreview
                         queryKey={[...rankCardKey(guildId), 'me']}
                         input={draft}

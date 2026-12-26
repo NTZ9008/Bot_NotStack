@@ -357,7 +357,7 @@ function WelcomePage() {
                             </Tabs>
                         </div>
 
-                        <div className="order-first space-y-4 xl:order-none xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
+                        <div className="order-first space-y-4 xl:order-none xl:sticky xl:top-20 xl:self-start">
                             <p className="text-sm text-muted-foreground">{tr('welcome.discordPreviewDragTheAvatarOr')}</p>
                             <WelcomePreview
                                 draft={draft}

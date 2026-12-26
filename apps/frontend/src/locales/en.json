@@ -70,6 +70,7 @@
     "ai.whenOffTheBotWontReply": "When off, the bot won’t reply when mentioned and won’t use AI to filter profanity in this server",
     "app.breadcrumb": "Breadcrumb",
     "app.home": "Home",
+    "app.mainNav": "Main menu",
     "app.openingPage": "Opening page",
     "app.skipToContent": "Skip to main content",
     "audit.all": "(all)",
@@ -1564,6 +1565,7 @@
     "jira.youHaveUnsavedChangesPressSave": "You have unsaved changes — press \"Save\" first",
     "landing.addToDiscord": "Add to Discord",
     "landing.allCategories": "All",
+    "landing.allFeatures": "All features",
     "landing.botOffline": "The bot isn't online yet. Please try again later",
     "landing.cardLevels": "🏆 Levels & XP",
     "landing.cardWeather": "☀️ Weather reports",
@@ -1574,6 +1576,7 @@
     "landing.catTool": "Tools",
     "landing.chooseChartData": "Choose chart data",
     "landing.clearSearch": "Clear search",
+    "landing.closeMenu": "Close menu",
     "landing.cmdAddrolesDetail": "Get a special role (VIP pass) with a password. If you already have it, entering the password again removes it",
     "landing.cmdAddrolesSummary": "Get a special role with a password",
     "landing.cmdAdmininfoDetail": "Shows information about the bot's creator",
@@ -1704,6 +1707,8 @@
     "landing.oauthNoSignup": "Use your existing Discord account, no sign-up needed",
     "landing.oauthWantsToJoin": "wants to join your server",
     "landing.openDashboard": "Open Dashboard",
+    "landing.openDashboardArrow": "Open Dashboard →",
+    "landing.openMenu": "Open menu",
     "landing.optPage": "The page to open (starts at 1)",
     "landing.optPollChoices": "2–5 choices, separated by commas",
     "landing.optPollQuestion": "The question (up to 200 characters)",
@@ -3547,9 +3552,5 @@
     "layout.newYearPromoTry": "Try it now",
     "landing.happyNewYear": "🎆 Happy New Year 2027!",
     "landing.newYearIn": "New Year 2027 in",
-    "landing.newYearDays": "{days}d",
-    "app.menu": "Menu",
-    "app.quickNav": "Quick menu",
-    "landing.upNext": "Up next",
-    "landing.yearProgress": "{year} is {percent}% over"
+    "landing.newYearDays": "{days}d"
 }

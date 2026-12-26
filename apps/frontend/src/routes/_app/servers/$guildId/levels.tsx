@@ -336,7 +336,7 @@ function SettingsArea({
             <TabsList
                 variant="line"
                 aria-label={tr('levels.settings')}
-                className="h-auto w-full justify-start rounded-2xl! border bg-card p-1.5 md:sticky md:top-[calc(var(--dash-top)+1rem)] md:w-auto md:items-stretch md:p-2"
+                className="h-auto w-full justify-start rounded-2xl! border bg-card p-1.5 shadow-sm md:sticky md:top-4 md:w-auto md:items-stretch md:p-2"
             >
                 <p className="hidden px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground md:block" aria-hidden>
                     {tr('levels.setupSteps')}

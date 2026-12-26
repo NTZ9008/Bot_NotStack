@@ -42,7 +42,7 @@
 
 **Files:** Create `src/lib/pointer-glow.ts`. Modify `index.css`, `main.tsx`, `components/ui/*`, `components/report.tsx`, `routes/_app/servers/index.tsx`.
 
-**Produces:** `trackPointerGlow(doc?: Document): () => void`, writing `--mx`/`--my` in px on hovered `[data-slot=card], .group/button, .dash-spot` elements.
+**Produces:** `trackPointerGlow(doc?: Document): () => void`, writing `--mx`/`--my` in px on hovered `[data-slot=card], [data-slot=button], .dash-spot` elements.
 
 - [ ] Test: mouse updates once per frame, touch is ignored, cleanup removes the listener. Fail, implement, pass.
 - [ ] Remove the per-card `spotlight` handler. Typecheck, build, commit.

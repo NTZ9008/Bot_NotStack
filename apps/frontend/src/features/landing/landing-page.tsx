@@ -1,25 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Check, Search } from '@/components/icons';
+import { ArrowUpRight, Check, Menu, X } from '@/components/icons';
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { appInfoQuery, DEFAULT_BOT } from '@/api/app';
 import { DiscordIcon } from '@/components/discord-icon';
-import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/hooks/use-page-meta';
-import { yearProgress } from '@/lib/new-year';
 import { CommandSearch } from './command-search';
-import { LoyKrathongRaft, loyKrathongCrew } from './festival/loy-krathong'; // 🪷 ชั่วคราว: ลบได้หลังเทศกาล (ดู festival/loy-krathong.tsx)
-import { NewYearCountdown } from './festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่ (ดู festival/new-year.tsx)
+import { LoyKrathong, LoyKrathongRaft, loyKrathongCrew } from './festival/loy-krathong'; // 🪷 ชั่วคราว: ลบได้หลังเทศกาล (ดู festival/loy-krathong.tsx)
+import { NewYearCountdown, NewYearSky, newYearTheme } from './festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่ (ดู festival/new-year.tsx)
 import { FEATURE_GROUPS, TEAM } from './content';
 import { FeatureIllustration } from './feature-illustrations';
 import { GrowthSection } from './growth-chart';
 import { HeroShowcase } from './hero-showcase';
-import { chipClass, PublicFooter, PublicHeader, PublicShell, Stage } from './public-shell';
-import { prefersReducedMotion, Reveal, useInView } from './reveal';
+import { LanguageToggle } from './language-toggle';
+import { prefersReducedMotion, Reveal, useInView, useScrollProgress } from './reveal';
 import { SystemStatus } from './system-status';
+import './landing.css';
 import crewGold from './mascot/crew-gold.webp';
 import crewNavy from './mascot/crew-navy.webp';
 import crewWhite from './mascot/crew-white.webp';
+import headNavy from './mascot/head-navy.webp';
+import headWhite from './mascot/head-white.webp';
 import mascotKneel from './mascot/kneel.webp';
 import mascotLaptop2 from './mascot/laptop-2.webp';
 import mascotLaptop from './mascot/laptop.webp';
@@ -40,7 +41,7 @@ const LandingGlobe = lazy(() => import('@/features/live/live-globe').then((m) =>
 
 // ==========================================
 // 🏠 หน้า landing (สาธารณะ) — แนะนำบอท ค้นหาคำสั่ง สถานะระบบ และทีมผู้พัฒนา
-// จัดแบบหน้าดูคลิป: hero เป็น player ที่มีเวทีมาสคอต 3 คน + รายการ "ถัดไป", แถว chip ไปแต่ละส่วน, การ์ดแบบภาพอยู่บน ชื่ออยู่ล่าง
+// โทนกรมท่าเข้ม + น้ำเงินไฟฟ้า: navbar ลอยด้านบน, hero เป็นเวทีมีมาสคอต 3 คน, หัว section มีตัวหนังสือลายน้ำ
 // ==========================================
 
 // ลำดับเดียวกับ section ในหน้า: รู้จัก → เริ่มใช้ → ใช้งาน → ความน่าเชื่อถือ → คนทำ
@@ -54,6 +55,12 @@ const NAV_LINKS = byLang(() => [
 ]);
 
 const SECTION_IDS = NAV_LINKS().map((link) => link.href.slice(1));
+
+// ข้อความที่ค่อยๆ สว่างทีละคำตอนเลื่อนผ่าน
+const MANIFESTO = byLang(() => tr('landing.manifesto').split(' '));
+
+// การ์ดความสามารถแบบ bento (จอใหญ่ 6 คอลัมน์): กว้าง-แคบ / แคบ-กว้าง สลับกัน
+const BENTO_SPANS = ['lg:col-span-4', 'lg:col-span-2', 'lg:col-span-2', 'lg:col-span-4'];
 
 const STEPS = byLang(() => [
     { title: tr('servers.inviteBot'), text: tr('landing.stepInviteText') },
@@ -87,77 +94,110 @@ function Mascot({
             aria-hidden
             draggable={false}
             loading={eager ? 'eager' : 'lazy'}
-            decoding={eager ? 'sync' : 'async'}
+            decoding="async"
             style={delay ? { animationDelay: `${delay}ms` } : undefined}
             className={`landing-mascot landing-mascot-${motion} ${className}`}
         />
     );
 }
 
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
 // ปุ่มเชิญบอท — ลิงก์มาจาก /version (null = บอทยังไม่ออนไลน์ / backend รุ่นเก่า)
-function InviteButton({ inviteUrl, className = '' }: { inviteUrl?: string | null; className?: string }) {
+function InviteButton({ inviteUrl, className = '', icon = <DiscordIcon /> }: { inviteUrl?: string | null; className?: string; icon?: ReactNode }) {
+    const style = `inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color] active:scale-[0.97] ${className}`;
     if (!inviteUrl) {
         return (
-            <Button size="lg" disabled title={tr('landing.botOffline')} className={className}>
-                <DiscordIcon /> {tr('landing.addToDiscord')}
-            </Button>
+            <span aria-disabled title={tr('landing.botOffline')} className={`${style} cursor-not-allowed opacity-50`}>
+                {icon} {tr('landing.addToDiscord')}
+            </span>
         );
     }
     return (
-        <Button size="lg" asChild className={className}>
-            <a href={inviteUrl} target="_blank" rel="noopener noreferrer">
-                <DiscordIcon /> {tr('landing.addToDiscord')}
-            </a>
-        </Button>
+        <a href={inviteUrl} target="_blank" rel="noopener noreferrer" className={`${style} hover:scale-[1.03]`}>
+            {icon} {tr('landing.addToDiscord')}
+        </a>
     );
 }
 
-function DashboardLink() {
+function DashboardLink({ className = '' }: { className?: string }) {
     return (
-        <Button size="lg" variant="secondary" asChild>
-            <Link to="/dashboard">
-                {tr('landing.openDashboard')} <ArrowUpRight />
-            </Link>
-        </Button>
+        <Link
+            to="/dashboard"
+            className={`group inline-flex items-center justify-center gap-1.5 rounded-full border border-white/20 font-semibold transition-colors hover:border-white hover:bg-white hover:text-slate-950 ${className}`}
+        >
+            {tr('landing.openDashboard')}
+            <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+        </Link>
     );
 }
 
-// section ของหน้า: มาสคอตเป็นพิธีกรพูดผ่านกล่องคำพูด แล้วชื่อ section
-function Section({
-    id,
+// หัว section ที่มีมาสคอตเป็นพิธีกร: มาสคอตยืนข้างๆ พูดผ่านกล่องคำพูด แล้วชื่อ section ตัวโต (flip = มาสคอตอยู่ขวา)
+function SectionHead({
+    eyebrow,
     title,
     accent,
     aside,
     host,
     say,
-    children,
+    flip = false,
 }: {
-    id: string;
+    eyebrow: string;
     title: string;
-    accent: string;
-    aside?: string;
+    accent?: string;
+    aside?: ReactNode;
     host: string;
     say: string;
-    children: ReactNode;
+    flip?: boolean;
 }) {
     return (
-        <section id={id} className="scroll-mt-28 border-t py-10 md:py-14">
-            <div className="mb-6 flex items-end gap-3 sm:gap-5 md:mb-8">
-                <Mascot src={host} className="h-28 w-auto shrink-0 sm:h-36" />
-                <div className="min-w-0 pb-1">
-                    <p className="landing-bubble relative inline-block max-w-sm rounded-xl bg-secondary px-3 py-2 text-sm text-pretty">{say}</p>
-                    <h2 className="mt-3 text-2xl leading-tight font-bold tracking-tight md:text-4xl">
-                        {title} <span className="text-[var(--ld-blue-ink)]">{accent}</span>
+        <div className={`relative isolate mb-12 flex items-end gap-3 sm:mb-16 sm:gap-8 ${flip ? 'flex-row-reverse text-right' : ''}`}>
+            <p
+                aria-hidden
+                className="landing-watermark absolute inset-x-0 top-0 -z-10 text-center text-[clamp(3.5rem,13vw,10rem)] leading-none font-black tracking-[-0.04em] whitespace-nowrap uppercase select-none"
+            >
+                {eyebrow}
+            </p>
+            <Reveal from={flip ? 'right' : 'left'} className="shrink-0">
+                <Mascot src={host} className="h-36 w-auto sm:h-48 lg:h-60" />
+            </Reveal>
+            <div className="min-w-0 flex-1 pb-3">
+                <Reveal delay={150}>
+                    <p
+                        className={`landing-bubble ${flip ? 'landing-bubble-right' : ''} relative inline-block max-w-sm rounded-2xl bg-white px-4 py-2.5 text-left text-sm font-semibold text-slate-900 shadow-xl shadow-black/30 sm:text-base`}
+                    >
+                        {say}
+                    </p>
+                </Reveal>
+                <Reveal delay={250}>
+                    <p className="mt-5 font-mono text-xs tracking-[0.3em] text-[var(--ld-blue-ink)] uppercase">{eyebrow}</p>
+                    <h2 className="mt-1.5 text-[clamp(2rem,5.5vw,3.75rem)] leading-tight font-black tracking-tight">
+                        {title} {accent && <span className="text-[var(--ld-blue-ink)]">{accent}</span>}
                     </h2>
-                    {aside && <p className="mt-1 text-sm text-pretty text-muted-foreground md:text-base">{aside}</p>}
-                </div>
+                    {aside && <p className={`mt-2 max-w-md text-pretty text-muted-foreground ${flip ? 'ml-auto' : ''}`}>{aside}</p>}
+                </Reveal>
             </div>
-            <Reveal>{children}</Reveal>
-        </section>
+        </div>
     );
 }
 
-// section ที่อยู่กลางจอตอนนี้ (ไว้ไฮไลต์ในแถว chip)
+function Marquee({ items, reverse, className = '' }: { items: string[]; reverse?: boolean; className?: string }) {
+    // ทำซ้ำ 2 ชุดแล้วเลื่อนไปครึ่งหนึ่ง จะวนต่อกันได้ไม่สะดุด
+    const row = items.flatMap((item) => [item, '✦']);
+    return (
+        <div className={`flex overflow-hidden whitespace-nowrap select-none ${className}`} aria-hidden>
+            <div className={`landing-marquee flex shrink-0 gap-8 pr-8 ${reverse ? 'landing-marquee-reverse' : ''}`}>
+                {[...row, ...row].map((item, index) => (
+                    <span key={index} className={item === '✦' ? 'text-white/50' : undefined}>
+                        {item}
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+// section ที่อยู่กลางจอตอนนี้ (ไว้ไฮไลต์ใน navbar)
 function useActiveSection(ids: string[]) {
     const [active, setActive] = useState<string | null>(null);
     useEffect(() => {
@@ -177,7 +217,7 @@ function useActiveSection(ids: string[]) {
     return active;
 }
 
-// คลิกลิงก์ #section (chip / รายการ "ถัดไป") → เลื่อนแบบ smooth ไปหาเนื้อหา (คนที่ปิด animation จะกระโดดไปทันที)
+// คลิกลิงก์ #section (navbar / โลโก้ / เมนูมือถือ) → เลื่อนแบบ smooth ไปหาเนื้อหา (คนที่ปิด animation จะกระโดดไปทันที)
 // ไม่แก้ #hash ใน URL เพราะ router จะกระโดดไปที่ section ทันทีแล้วตัด smooth scroll ทิ้ง
 function scrollToSection(event: MouseEvent) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -192,46 +232,128 @@ function scrollToSection(event: MouseEvent) {
     else window.scrollTo({ top: 0, behavior });
 }
 
-// เลื่อนไปที่ช่องค้นหาคำสั่งพร้อมให้พิมพ์ (กด / ก็ได้ — ดู command-search.tsx)
-function focusCommandSearch() {
-    const input = document.getElementById('command-search');
-    input?.focus({ preventScroll: true });
-    input?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-}
+// navbar แถบเดียวลอยด้านบน: โลโก้หัวมาสคอต + เมนู (ไฮไลต์ section ปัจจุบัน) + ปุ่มเชิญที่หัวมาสคอตโบกตอนชี้
+// บนสุดของหน้าโปร่งใส เลื่อนลงแล้วเป็นกระจกฝ้า · จอเล็กมีปุ่มเปิดแผงเมนู · ขอบล่างเป็นแถบความคืบหน้าการเลื่อน
+function TopNav({ active, botName, inviteUrl }: { active: string | null; botName: string; inviteUrl?: string | null }) {
+    const [open, setOpen] = useState(false);
+    // กดลิงก์ในเมนูแล้วปิดแผง (การเลื่อนไป section ทำที่ scrollToSection)
+    const closeMenu = () => setOpen(false);
+    const [scrolled, setScrolled] = useState(false);
+    const progressRef = useRef<HTMLDivElement>(null);
 
-function SearchPill() {
-    return (
-        <button
-            type="button"
-            onClick={focusCommandSearch}
-            className="dash-spot hidden h-10 w-full max-w-xl min-w-0 flex-1 items-center gap-3 rounded-full border border-input bg-background px-4 text-sm text-muted-foreground transition-colors hover:text-foreground md:flex"
-        >
-            <Search className="size-4 shrink-0" />
-            <span className="truncate">{tr('landing.searchCommands')}</span>
-            <kbd className="ml-auto hidden rounded-sm bg-secondary px-1.5 py-0.5 font-sans text-xs text-foreground lg:block">/</kbd>
-        </button>
-    );
-}
-
-// แถว chip ไปแต่ละส่วนของหน้า — จอเล็กเลื่อนแนวนอนได้ และเลื่อนตาม section ที่กำลังดู
-function SectionChips({ active }: { active: string | null }) {
-    const ref = useRef<HTMLElement>(null);
     useEffect(() => {
-        const row = ref.current;
-        const chip = row?.querySelector<HTMLElement>('[aria-current]');
-        if (row && chip) row.scrollTo({ left: chip.offsetLeft - 48, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-    }, [active]);
+        // เขียน transform ลง element ตรงๆ ไม่ต้อง re-render ทุกครั้งที่เลื่อน
+        const update = () => {
+            const max = document.documentElement.scrollHeight - window.innerHeight;
+            progressRef.current?.style.setProperty('transform', `scaleX(${max > 0 ? Math.min(window.scrollY / max, 1) : 0})`);
+            setScrolled(window.scrollY > 24);
+        };
+        update();
+        window.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update);
+        return () => {
+            window.removeEventListener('scroll', update);
+            window.removeEventListener('resize', update);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open]);
+
+    const linkClass = (href: string, mobile = false) =>
+        `${mobile ? 'rounded-xl px-4 py-3 font-semibold' : 'rounded-lg px-3.5 py-2'} text-sm transition-colors ${
+            active === href.slice(1)
+                ? 'bg-[var(--ld-blue)] text-white shadow-lg shadow-[var(--ld-blue)]/30'
+                : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+        }`;
+
     return (
-        <nav ref={ref} aria-label={tr('landing.pageSections')} className="relative flex gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:px-6 md:pb-3">
-            {NAV_LINKS().map((link) => {
-                const current = active === link.href.slice(1);
-                return (
-                    <a key={link.href} href={link.href} aria-current={current ? 'location' : undefined} className={chipClass(current)}>
-                        {link.label}
+        <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-6">
+            <nav
+                aria-label={tr('landing.pageSections')}
+                className={`relative mx-auto max-w-6xl rounded-2xl border transition-[background-color,border-color,box-shadow] duration-300 ${
+                    scrolled || open ? 'border-white/12 bg-[var(--ld-card)]/85 shadow-2xl shadow-black/40 backdrop-blur-xl' : 'border-transparent'
+                }`}
+            >
+                <div className="flex h-16 items-center gap-2 px-2.5">
+                    <a href="#top" onClick={closeMenu} className="landing-brand group flex shrink-0 items-center gap-2.5 rounded-xl pr-2">
+                        <span className="grid size-11 place-items-end overflow-hidden rounded-xl bg-gradient-to-br from-[var(--ld-blue-hi)] to-[var(--ld-blue-deep)] ring-1 ring-white/20">
+                            <img
+                                src={headWhite}
+                                alt=""
+                                className="size-11 translate-y-1 transition-transform duration-300 group-hover:translate-y-0 group-hover:scale-110"
+                            />
+                        </span>
+                        <span className="leading-none">
+                            <span className="block text-[15px] font-black tracking-tight">{botName}</span>
+                            <span className="mt-1 block font-mono text-[10px] tracking-[0.25em] text-[var(--ld-blue-ink)] uppercase">Discord bot</span>
+                        </span>
                     </a>
-                );
-            })}
-        </nav>
+
+                    <div className="mx-auto hidden items-center gap-0.5 rounded-xl bg-white/[0.04] p-1 whitespace-nowrap lg:flex">
+                        {NAV_LINKS().map((link) => (
+                            <a key={link.href} href={link.href} className={linkClass(link.href)}>
+                                {link.label}
+                            </a>
+                        ))}
+                    </div>
+
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:ml-0">
+                        <LanguageToggle />
+                        <Link to="/dashboard" className="hidden rounded-xl px-3 py-2 text-sm text-slate-300 hover:text-white sm:block">
+                            Dashboard
+                        </Link>
+                        {/* จอเล็กมาก ปุ่มเชิญย้ายไปอยู่ในแผงเมนู ไม่ให้แถบล้นจอ */}
+                        <span className="hidden sm:block">
+                            <InviteButton
+                                inviteUrl={inviteUrl}
+                                icon={<img src={headNavy} alt="" className="landing-nav-head size-7 rounded-full bg-white/20" />}
+                                className="group h-10 bg-[var(--ld-blue)] pr-4 pl-1.5 text-sm text-white hover:bg-[var(--ld-blue-hi)]"
+                            />
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setOpen((value) => !value)}
+                            aria-expanded={open}
+                            aria-controls="landing-menu"
+                            aria-label={open ? tr('landing.closeMenu') : tr('landing.openMenu')}
+                            className="grid size-10 place-items-center rounded-xl text-slate-200 hover:bg-white/10 lg:hidden"
+                        >
+                            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+                        </button>
+                    </div>
+                </div>
+
+                {open && (
+                    <div id="landing-menu" className="flex items-end gap-3 overflow-hidden border-t border-white/10 px-3 pt-3 lg:hidden">
+                        <div className="grid flex-1 grid-cols-2 gap-2 pb-4">
+                            {NAV_LINKS().map((link) => (
+                                <a key={link.href} href={link.href} onClick={closeMenu} className={`bg-white/[0.04] ${linkClass(link.href, true)}`}>
+                                    {link.label}
+                                </a>
+                            ))}
+                            <InviteButton inviteUrl={inviteUrl} className="col-span-2 h-12 bg-[var(--ld-blue)] text-sm text-white sm:hidden" />
+                            <Link
+                                to="/dashboard"
+                                onClick={closeMenu}
+                                className="col-span-2 rounded-xl border border-white/15 px-4 py-3 text-center text-sm font-semibold hover:bg-white/10"
+                            >
+                                {tr('landing.openDashboardArrow')}
+                            </Link>
+                        </div>
+                        <Mascot src={mascotPresent} motion="pop" className="h-44 w-auto shrink-0 -scale-x-100" />
+                    </div>
+                )}
+
+                <div aria-hidden className="absolute inset-x-4 bottom-0 h-0.5 overflow-hidden rounded-full">
+                    <div ref={progressRef} className="h-full origin-left scale-x-0 bg-gradient-to-r from-[var(--ld-blue)] to-[var(--ld-blue-ink)]" />
+                </div>
+            </nav>
+        </header>
     );
 }
 
@@ -240,10 +362,10 @@ function HeldCard({ src, label, className }: { src: string; label: string; class
     return (
         <figure
             aria-hidden
-            className={`absolute z-20 rounded-lg border border-white/20 bg-card p-1 shadow-xl shadow-black/40 ${className}`}
+            className={`absolute z-20 rounded-xl border border-white/20 bg-[var(--ld-card)]/90 p-1 shadow-2xl shadow-black/50 backdrop-blur ${className}`}
         >
-            <img src={src} alt="" className="w-full rounded-md" />
-            <figcaption className="absolute -top-2.5 left-2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white sm:text-xs">
+            <img src={src} alt="" className="w-full rounded-lg" />
+            <figcaption className="absolute -top-3 left-3 rounded-full bg-[var(--ld-blue)] px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-white shadow-lg">
                 {label}
             </figcaption>
         </figure>
@@ -263,7 +385,7 @@ const HERO_CREW = byLang(() => [
         card: {
             src: showcaseLevelUp,
             label: tr('landing.cardLevels'),
-            className: 'bottom-[101%] -left-[8cqw] w-[28cqw] -rotate-6 sm:right-[92%] sm:bottom-[52%] sm:left-auto sm:w-[23cqw]',
+            className: 'bottom-[101%] left-0 w-28 -rotate-6 md:right-[94%] md:bottom-[64%] md:left-auto md:w-36 lg:w-64',
         },
     },
     {
@@ -283,121 +405,82 @@ const HERO_CREW = byLang(() => [
         card: {
             src: showcaseWeather,
             label: tr('landing.cardWeather'),
-            className: '-right-[8cqw] bottom-[101%] w-[28cqw] rotate-6 sm:right-auto sm:bottom-[44%] sm:left-[92%] sm:w-[23cqw]',
+            className: 'right-0 bottom-[101%] w-28 rotate-6 md:right-auto md:bottom-[56%] md:left-[94%] md:w-36 lg:w-64',
         },
     },
 ]);
 
-// รายการ "ถัดไป" ข้าง player — ลิงก์ไปแต่ละส่วนของหน้า (ภาพย่อเป็นมาสคอตพิธีกรของส่วนนั้น)
-const UP_NEXT = byLang(() => {
-    const cards: [host: string, text: string][] = [
-        [mascotPresent, tr('section.featuresAside')],
-        [mascotSit, tr('section.startSay')],
-        [mascotLaptop, tr('section.commandsAside')],
-        [mascotKneel, tr('section.statusAside')],
-        [mascotLaptop2, tr('section.growthAside')],
-        [mascotPockets, tr('section.teamAside')],
-    ];
-    return NAV_LINKS().map((link, index) => ({ ...link, host: cards[index][0], text: cards[index][1] }));
-});
-
-function UpNext() {
-    return (
-        <aside aria-labelledby="up-next" className="min-w-0">
-            <h2 id="up-next" className="mb-3 text-base font-semibold">
-                {tr('landing.upNext')}
-            </h2>
-            <ul className="-mx-3 flex snap-x scroll-px-3 gap-3 overflow-x-auto px-3 pb-2 [scrollbar-width:none] md:-mx-6 md:scroll-px-6 md:px-6 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
-                {UP_NEXT().map((item) => (
-                    <li key={item.href} className="w-44 shrink-0 snap-start lg:w-auto">
-                        <a href={item.href} className="dash-spot group flex flex-col gap-2 rounded-xl transition-colors hover:bg-secondary/60 lg:flex-row lg:gap-3 lg:p-1.5">
-                            <span className="landing-thumb relative block aspect-video w-full shrink-0 overflow-hidden rounded-lg lg:w-36 xl:w-40">
-                                <img
-                                    src={item.host}
-                                    alt=""
-                                    loading="lazy"
-                                    className="absolute inset-x-0 top-[12%] mx-auto w-[42%] transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105"
-                                />
-                            </span>
-                            <span className="min-w-0 px-1 pb-1 lg:px-0 lg:pt-0.5">
-                                <span className="block text-sm font-semibold">{item.label}</span>
-                                <span className="mt-0.5 line-clamp-2 block text-xs text-pretty text-muted-foreground">{item.text}</span>
-                            </span>
-                        </a>
-                    </li>
-                ))}
-            </ul>
-        </aside>
-    );
-}
-
-function Hero({ bot, inviteUrl }: { bot: { name: string; avatar: string }; inviteUrl?: string | null }) {
+function Hero({ inviteUrl }: { inviteUrl?: string | null }) {
     const festivalCrew = loyKrathongCrew(); // 🪷 ชั่วคราว: ชุดเทศกาล (null นอกช่วงเทศกาล)
-    const [{ year, percent }] = useState(yearProgress);
     return (
-        <section className="grid gap-x-6 gap-y-8 pt-2 pb-10 md:pt-3 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-            <div className="min-w-0">
-                <Stage className="aspect-square sm:aspect-video">
-                    {/* 🪷 ชั่วคราว: ช่วงลอยกระทงให้มาสคอตยืนบนกระทงยักษ์ — หลังเทศกาลถอด wrapper นี้ออก */}
-                    <div aria-hidden className="absolute inset-x-0 bottom-2 flex justify-center">
-                        <LoyKrathongRaft>
-                            <div className="flex items-end">
-                                {HERO_CREW().map((crew, index) => (
-                                    // ขยับขึ้นลงทั้งตัวพร้อมการ์ด ให้ดูเหมือนถืออยู่จริง
-                                    <div
-                                        key={crew.src}
-                                        className={`landing-mascot-bob relative ${crew.center ? 'z-10 -mx-1 sm:mx-2' : ''}`}
-                                        style={{ animationDelay: `${crew.idle}ms` }}
-                                    >
+        <section className="landing-grain relative isolate flex min-h-svh flex-col overflow-hidden pt-24">
+            {/* พื้นหลังแบบเวที: ไฟส่องจากบน + วงคลื่นรอบตัวมาสคอต + พื้นเวทีเส้นตารางแบบมีมุมมอง */}
+            <div aria-hidden className="landing-stage-light absolute inset-0 -z-10" />
+            <div
+                aria-hidden
+                className="landing-stage-rings absolute bottom-[-40%] left-1/2 -z-10 aspect-square w-[170vw] -translate-x-1/2 md:w-[min(110vw,90rem)]"
+            />
+            <div aria-hidden className="landing-stage-floor absolute -inset-x-1/2 bottom-0 -z-10 h-[45%]" />
+            {/* 🪷 ชั่วคราว: ลบได้หลังเทศกาล */}
+            <LoyKrathong />
+            <NewYearSky />
+            <NewYearCountdown className="relative z-10 mb-4 text-center" />
+            <div className="relative z-10 mx-auto max-w-4xl px-4 text-center">
+                <Reveal delay={100}>
+                    <h1 className="text-[clamp(2.2rem,5.5vw,3.75rem)] leading-[1.1] font-black tracking-tight">
+                        {tr('landing.heroTitle')} <span className="whitespace-nowrap text-[var(--ld-blue-ink)]">{tr('landing.heroTitleAccent')}</span>
+                    </h1>
+                </Reveal>
+                <Reveal delay={200}>
+                    <p className="mx-auto mt-4 max-w-2xl text-pretty text-slate-300 sm:text-lg">
+                        {tr('landing.heroLead')} <span className="text-white">{tr('landing.heroLeadAccent')}</span>
+                    </p>
+                </Reveal>
+                <Reveal delay={300} className="mt-6 flex flex-wrap justify-center gap-3">
+                    <InviteButton
+                        inviteUrl={inviteUrl}
+                        className="h-12 bg-[var(--ld-blue)] px-6 text-white shadow-lg shadow-[var(--ld-blue)]/40 hover:bg-[var(--ld-blue-hi)]"
+                    />
+                    <DashboardLink className="h-12 px-6" />
+                </Reveal>
+            </div>
+            {/* เวที: สามคนยืนด้วยกัน + การ์ดผลงานลอยรอบๆ */}
+            <div className="relative mx-auto mt-2 flex min-h-[18rem] w-full max-w-6xl flex-1 items-end justify-center px-4 md:min-h-[30rem]">
+                <p
+                    aria-hidden
+                    className="landing-watermark absolute inset-x-0 top-[6%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
+                >
+                    NotStack
+                </p>
+                {/* วงไฟใต้เท้า */}
+                <div
+                    aria-hidden
+                    className="absolute bottom-0 left-1/2 -z-10 h-20 w-[min(92%,46rem)] -translate-x-1/2 rounded-[50%] bg-[var(--ld-blue)]/50 blur-2xl"
+                />
+
+                {/* 🪷 ชั่วคราว: ช่วงลอยกระทงให้มาสคอตยืนบนกระทงยักษ์ — หลังเทศกาลถอด wrapper นี้ออก */}
+                <LoyKrathongRaft>
+                        <div className="flex items-end">
+                            {HERO_CREW().map((crew, index) => (
+                                <Reveal key={crew.src} delay={crew.delay} className={crew.center ? 'z-10 -mx-1 sm:mx-2' : ''}>
+                                    {/* ขยับขึ้นลงทั้งตัวพร้อมการ์ด ให้ดูเหมือนถืออยู่จริง */}
+                                    <div className="landing-mascot-bob relative" style={{ animationDelay: `${crew.idle}ms` }}>
                                         <Mascot
                                             src={festivalCrew?.[index] ?? crew.src}
                                             motion="none"
                                             eager
-                                            className={`w-auto max-w-none [aspect-ratio:auto_0.345] ${crew.center ? 'h-[60cqh] sm:h-[80cqh]' : 'h-[54cqh] sm:h-[73cqh]'}`}
+                                            className={`w-auto [aspect-ratio:auto_0.345] ${crew.mirror ? '-scale-x-100' : ''} ${
+                                                crew.center ? 'h-[clamp(16rem,56svh,40rem)]' : 'h-[clamp(14.5rem,51svh,36rem)]'
+                                            }`}
                                         />
                                         {/* ช่วงเทศกาลคนกลางถือของอยู่ (โคม) ไม่ให้ป้ายบัง */}
                                         {!(festivalCrew && crew.center) && <HeldCard {...crew.card} />}
                                     </div>
-                                ))}
-                            </div>
-                        </LoyKrathongRaft>
-                    </div>
-                    {/* ปีนี้ผ่านไปแล้วเท่าไร วาดเป็นแถบเวลาของ player (ตัวเลขเดียวกันเขียนไว้ในกล่องคำอธิบาย) */}
-                    <div aria-hidden className="absolute inset-x-0 bottom-0 z-30 h-1 bg-white/25">
-                        <div className="h-full bg-[#ff0033]" style={{ width: `${percent}%` }} />
-                    </div>
-                </Stage>
-
-                <h1 className="mt-4 text-2xl leading-snug font-bold tracking-tight text-balance md:text-3xl">
-                    {tr('landing.heroTitle')} {tr('landing.heroTitleAccent')}
-                </h1>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <img src={bot.avatar} alt="" width={40} height={40} className="size-10 rounded-full bg-muted" />
-                        <div className="min-w-0">
-                            <p className="truncate font-semibold">{bot.name}</p>
-                            <p className="text-xs text-muted-foreground">Discord bot</p>
+                                </Reveal>
+                            ))}
                         </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <InviteButton inviteUrl={inviteUrl} />
-                        <DashboardLink />
-                    </div>
-                </div>
-                <div className="mt-4 rounded-xl bg-secondary p-3 text-sm leading-relaxed md:p-4">
-                    <div className="flex flex-wrap gap-x-3 font-semibold">
-                        <NewYearCountdown />
-                        <p>{tr('landing.yearProgress', { year, percent })}</p>
-                    </div>
-                    <p className="mt-1 text-pretty">
-                        {tr('landing.heroLead')} {tr('landing.heroLeadAccent')}
-                    </p>
-                    <p id="manifesto" className="mt-2 text-pretty text-muted-foreground">
-                        {tr('landing.manifesto')}
-                    </p>
-                </div>
+                </LoyKrathongRaft>
             </div>
-            <UpNext />
         </section>
     );
 }
@@ -415,61 +498,118 @@ function WhenVisible({ children, className = '' }: { children: ReactNode; classN
 // ตัวอย่างข้อความจริงที่บอทส่งเข้าเซิร์ฟ
 function LiveShowcase({ botName, botAvatar }: { botName: string; botAvatar: string }) {
     return (
-        <section className="grid items-center gap-8 border-t py-10 md:py-14 lg:grid-cols-2">
-            <Reveal>
-                <p className="text-sm font-medium text-[var(--ld-blue-ink)]">Every morning · 07:00</p>
-                <h2 className="mt-2 text-3xl leading-tight font-bold tracking-tight md:text-5xl">
-                    {tr('landing.morningTitle')} <span className="text-[var(--ld-blue-ink)]">{tr('landing.morningTitleAccent')}</span>
-                </h2>
-                <p className="mt-3 max-w-md text-pretty text-muted-foreground md:text-lg">{tr('landing.morningLead')}</p>
-            </Reveal>
-            <WhenVisible className="flex min-h-[32rem] items-center justify-center rounded-2xl bg-card p-3 sm:p-6">
-                <div className="w-full max-w-md">
-                    <HeroShowcase botName={botName} botAvatar={botAvatar} />
-                </div>
-            </WhenVisible>
+        <section className="px-4 pb-24 sm:px-8 sm:pb-32">
+            <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-2">
+                <Reveal>
+                    <p className="font-mono text-xs tracking-[0.3em] text-[var(--ld-blue-ink)] uppercase">Every morning · 07:00</p>
+                    <h2 className="mt-4 text-[clamp(3rem,8vw,6rem)] leading-none font-black tracking-tight">
+                        {tr('landing.morningTitle')}
+                        <br />
+                        <span className="text-[var(--ld-blue-ink)]">{tr('landing.morningTitleAccent')}</span>
+                    </h2>
+                    <p className="mt-6 max-w-sm text-lg text-pretty text-slate-300">{tr('landing.morningLead')}</p>
+                </Reveal>
+                <WhenVisible className="flex min-h-[32rem] justify-center lg:justify-end">
+                    <div className="w-full max-w-md rounded-[1.75rem] bg-white/10 p-2.5 shadow-2xl shadow-black/50 ring-1 ring-white/20 lg:[transform:perspective(1400px)_rotateY(-10deg)_rotateX(4deg)]">
+                        <HeroShowcase botName={botName} botAvatar={botAvatar} />
+                    </div>
+                </WhenVisible>
+            </div>
         </section>
     );
 }
 
-// การ์ดแบบคลิป: ภาพอยู่บน, รูปโปรไฟล์ + ชื่ออยู่ล่าง
+// แถบน้ำเงินเอียงเหมือนเทปแปะ: ลายน้ำตัวโต + ชื่อความสามารถวิ่งสวนกัน
+function FeatureBand({ names }: { names: string[] }) {
+    const half = Math.ceil(names.length / 2);
+    return (
+        <section
+            aria-label={tr('landing.allFeatures')}
+            className="landing-band landing-grain relative isolate overflow-hidden bg-[var(--ld-blue)] py-20 text-white [--outline-fill:var(--ld-blue)]"
+        >
+            <p
+                aria-hidden
+                className="landing-watermark absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2 text-center text-[clamp(4rem,17vw,15rem)] leading-none font-black tracking-[-0.05em] whitespace-nowrap uppercase [-webkit-text-stroke-color:rgb(255_255_255/0.18)]"
+            >
+                All-in-one
+            </p>
+            <div className="space-y-4 text-[clamp(1.4rem,3.5vw,2.6rem)] font-black tracking-tight">
+                <Marquee items={names.slice(0, half)} />
+                <Marquee items={names.slice(half)} reverse className="text-white/55" />
+            </div>
+        </section>
+    );
+}
+
+// ข้อความตัวใหญ่กลางจอ ค้างไว้ (sticky) แล้วคำค่อยๆ สว่างตามที่เลื่อน — คำล่าสุดเป็นสีน้ำเงิน
+function Manifesto() {
+    const [ref, progress] = useScrollProgress<HTMLElement>();
+    const lit = Math.round(progress * (MANIFESTO().length + 1));
+    return (
+        <section id="manifesto" ref={ref} className="relative h-[220svh]">
+            <div className="sticky top-0 flex h-svh items-center px-4 sm:px-8">
+                <p className="mx-auto max-w-6xl text-[clamp(2.2rem,6.5vw,6rem)] leading-[1.15] font-black tracking-tight">
+                    {MANIFESTO().map((word, index) => (
+                        <span
+                            key={word}
+                            className={`transition-colors duration-300 motion-reduce:transition-none ${
+                                index === lit - 1 ? 'text-[var(--ld-blue-ink)]' : index < lit ? 'text-white' : 'text-white/12'
+                            }`}
+                        >
+                            {word}{' '}
+                        </span>
+                    ))}
+                </p>
+            </div>
+        </section>
+    );
+}
+
 function Features({ botName, botAvatar }: { botName: string; botAvatar: string }) {
     return (
-        <div className="grid gap-x-6 gap-y-10 md:grid-cols-2">
-            {FEATURE_GROUPS().map((group) => (
-                <article key={group.id} className="min-w-0">
-                    <div className="dash-spot landing-thumb flex min-h-80 items-center justify-center overflow-hidden rounded-xl p-4 sm:p-6">
-                        <div className="w-full min-w-0 [&>*]:mx-auto">
-                            <FeatureIllustration group={group.id} botName={botName} botAvatar={botAvatar} />
-                        </div>
-                    </div>
-                    <div className="mt-3 flex gap-3">
-                        <img src={botAvatar} alt="" width={36} height={36} loading="lazy" className="size-9 shrink-0 rounded-full bg-muted" />
-                        <div className="min-w-0 flex-1">
-                            <h3 className="text-lg leading-snug font-semibold">{group.label}</h3>
-                            <p className="text-sm text-muted-foreground">{group.intro}</p>
-                            <ul className="mt-4 grid gap-x-6 gap-y-3 xl:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-6">
+            {FEATURE_GROUPS().map((group, index) => {
+                const wide = BENTO_SPANS[index % BENTO_SPANS.length] === 'lg:col-span-4';
+                return (
+                    <Reveal
+                        as="div"
+                        key={group.id}
+                        delay={(index % 2) * 120}
+                        className={`group relative grid gap-8 overflow-hidden rounded-[1.75rem] border border-white/10 bg-[var(--ld-card)] p-6 hover:border-[var(--ld-blue)] sm:p-8 ${BENTO_SPANS[index % BENTO_SPANS.length]} ${wide ? 'xl:grid-cols-2 xl:items-center' : ''}`}
+                    >
+                        {/* แสงน้ำเงินมุมบนซ้าย */}
+                        <div aria-hidden className="pointer-events-none absolute -top-24 -left-24 size-64 rounded-full bg-[var(--ld-blue)]/25 blur-3xl" />
+                        <div className="relative">
+                            <span className="inline-flex rounded-full bg-[var(--ld-blue)] px-3 py-1 font-mono text-xs font-semibold text-white">
+                                {pad2(index + 1)}
+                            </span>
+                            <h3 className="mt-4 text-[clamp(1.75rem,3.5vw,2.5rem)] leading-tight font-black tracking-tight">{group.label}</h3>
+                            <p className="mt-1 text-slate-300">{group.intro}</p>
+                            <ul className={`mt-6 grid gap-x-6 gap-y-4 ${wide ? 'sm:grid-cols-2 xl:grid-cols-1' : ''}`}>
                                 {group.features.map((feature) => (
-                                    <li key={feature.title} className="flex gap-2">
+                                    <li key={feature.title} className="flex gap-2.5">
                                         <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--ld-blue-ink)]" />
-                                        <div className="min-w-0 text-sm">
-                                            <p className="font-medium">{feature.title}</p>
-                                            <p className="text-pretty text-muted-foreground">{feature.description}</p>
+                                        <div>
+                                            <p className="font-semibold">{feature.title}</p>
+                                            <p className="text-sm text-pretty text-slate-400">{feature.description}</p>
                                         </div>
                                     </li>
                                 ))}
                             </ul>
                         </div>
-                    </div>
-                </article>
-            ))}
+                        <div className="relative min-w-0">
+                            <FeatureIllustration group={group.id} botName={botName} botAvatar={botAvatar} />
+                        </div>
+                    </Reveal>
+                );
+            })}
         </div>
     );
 }
 
 // ภาพจำลองเล็กๆ ของแต่ละขั้น
 function StepMock({ step, botName, botAvatar }: { step: number; botName: string; botAvatar: string }) {
-    const box = 'w-full max-w-sm rounded-xl bg-[#313338] p-5 text-sm text-slate-200 shadow-xl shadow-black/30';
+    const box = 'w-full max-w-sm rounded-2xl bg-[#313338] p-5 text-sm text-slate-200 shadow-2xl shadow-black/40';
     if (step === 0) {
         return (
             <div className={box}>
@@ -532,11 +672,11 @@ function Steps({ botName, botAvatar }: { botName: string; botAvatar: string }) {
                             type="button"
                             onClick={() => setActive(index)}
                             aria-current={index === active ? 'step' : undefined}
-                            className={`dash-spot relative w-full overflow-hidden rounded-xl border p-4 text-left transition-colors ${
-                                index === active ? 'border-transparent bg-secondary' : 'hover:bg-secondary/50'
+                            className={`relative w-full overflow-hidden rounded-2xl border p-5 text-left transition-colors ${
+                                index === active ? 'border-[var(--ld-blue)] bg-[var(--ld-card)]' : 'border-white/10 hover:bg-white/[0.03]'
                             }`}
                         >
-                            <p className="text-lg font-semibold">
+                            <p className="text-xl font-bold">
                                 <span className="mr-2 text-[var(--ld-blue-ink)]">{index + 1}</span>
                                 {step.title}
                             </p>
@@ -545,14 +685,14 @@ function Steps({ botName, botAvatar }: { botName: string; botAvatar: string }) {
                                 <span
                                     key={active}
                                     style={{ '--step-ms': `${STEP_MS}ms` } as CSSProperties}
-                                    className="landing-progress absolute inset-x-0 bottom-0 h-1 bg-[#ff0033]"
+                                    className="landing-progress absolute inset-x-0 bottom-0 h-1 bg-[var(--ld-blue)]"
                                 />
                             )}
                         </button>
                     </li>
                 ))}
             </ol>
-            <div className="landing-thumb relative isolate flex min-h-80 items-center justify-center overflow-hidden rounded-xl p-6 sm:p-10 sm:pl-40 lg:pl-48">
+            <div className="landing-grain relative isolate flex min-h-80 items-center justify-center overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[var(--ld-blue-hi)] to-[var(--ld-blue-deep)] p-6 sm:p-10 sm:pl-40 lg:pl-48">
                 {/* มาสคอตเปลี่ยนท่าตามขั้น (key ใหม่ = เล่นท่าโผล่ใหม่) */}
                 <Mascot
                     key={`mascot-${active}`}
@@ -560,6 +700,12 @@ function Steps({ botName, botAvatar }: { botName: string; botAvatar: string }) {
                     motion="pop"
                     className="absolute bottom-0 left-4 hidden h-[88%] max-h-80 sm:block"
                 />
+                <p
+                    aria-hidden
+                    className="landing-watermark absolute -right-4 -bottom-10 -z-10 text-[14rem] leading-none font-black [--outline-fill:var(--ld-blue-deep)] [-webkit-text-stroke-color:rgb(255_255_255/0.25)]"
+                >
+                    {pad2(active + 1)}
+                </p>
                 <div key={active} className="flex w-full justify-center animate-in fade-in slide-in-from-bottom-3 duration-500">
                     <StepMock step={active} botName={botName} botAvatar={botAvatar} />
                 </div>
@@ -579,142 +725,201 @@ export function LandingPage() {
         document.addEventListener('click', scrollToSection);
         return () => document.removeEventListener('click', scrollToSection);
     }, []);
+    const featureNames = FEATURE_GROUPS().flatMap((group) => group.features.map((feature) => feature.title));
 
     usePageMeta('/');
 
     return (
-        <PublicShell>
-            <PublicHeader
-                botName={bot.name}
-                center={<SearchPill />}
-                actions={
-                    <Button variant="outline" asChild>
-                        <Link to="/dashboard">Dashboard</Link>
-                    </Button>
-                }
-                chips={<SectionChips active={active} />}
-            />
+        <div className={`landing dark min-h-svh overflow-x-clip bg-[var(--ld-bg)] text-foreground ${newYearTheme()}`}>
+            <TopNav active={active} botName={bot.name} inviteUrl={inviteUrl} />
 
-            <main id="top" className="mx-auto w-full max-w-[90rem] px-3 md:px-6">
-                <Hero bot={bot} inviteUrl={inviteUrl} />
+            <main id="top">
+                <Hero inviteUrl={inviteUrl} />
+
+                <FeatureBand names={featureNames} />
+
+                <Manifesto />
 
                 <LiveShowcase botName={bot.name} botAvatar={bot.avatar} />
 
-                <Section
-                    id="features"
-                    title={tr('section.featuresTitle')}
-                    accent={tr('section.featuresAccent')}
-                    aside={tr('section.featuresAside')}
-                    host={mascotPresent}
-                    say={tr('section.featuresSay')}
-                >
-                    <Features botName={bot.name} botAvatar={bot.avatar} />
-                </Section>
+                <section id="features" className="scroll-mt-20 px-4 pb-24 sm:px-8 sm:pb-32">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Features"
+                            title={tr('section.featuresTitle')}
+                            accent={tr('section.featuresAccent')}
+                            aside={tr('section.featuresAside')}
+                            host={mascotPresent}
+                            say={tr('section.featuresSay')}
+                        />
+                        <Features botName={bot.name} botAvatar={bot.avatar} />
+                    </div>
+                </section>
 
-                <Section id="start" title={tr('section.startTitle')} accent={tr('section.startAccent')} host={mascotSit} say={tr('section.startSay')}>
-                    <Steps botName={bot.name} botAvatar={bot.avatar} />
-                </Section>
+                <section id="start" className="scroll-mt-20 px-4 pb-24 sm:px-8 sm:pb-32">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Get started"
+                            title={tr('section.startTitle')}
+                            accent={tr('section.startAccent')}
+                            host={mascotSit}
+                            say={tr('section.startSay')}
+                            flip
+                        />
+                        <Steps botName={bot.name} botAvatar={bot.avatar} />
+                    </div>
+                </section>
 
-                <Section
-                    id="commands"
-                    title={tr('section.commandsTitle')}
-                    accent={tr('section.commandsAccent')}
-                    aside={tr('section.commandsAside')}
-                    host={mascotLaptop}
-                    say={tr('section.commandsSay')}
-                >
-                    <CommandSearch />
-                </Section>
+                <section id="commands" className="scroll-mt-20 px-4 pb-24 sm:px-8 sm:pb-32">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Commands"
+                            title={tr('section.commandsTitle')}
+                            accent={tr('section.commandsAccent')}
+                            aside={tr('section.commandsAside')}
+                            host={mascotLaptop}
+                            say={tr('section.commandsSay')}
+                        />
+                        <Reveal delay={100}>
+                            <CommandSearch />
+                        </Reveal>
+                    </div>
+                </section>
 
-                <Section
-                    id="status"
-                    title={tr('section.statusTitle')}
-                    accent={tr('section.statusAccent')}
-                    aside={tr('section.statusAside')}
-                    host={mascotKneel}
-                    say={tr('section.statusSay')}
-                >
-                    <SystemStatus />
-                </Section>
+                <section id="status" className="scroll-mt-20 px-4 pb-24 sm:px-8 sm:pb-32">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Status"
+                            title={tr('section.statusTitle')}
+                            accent={tr('section.statusAccent')}
+                            aside={tr('section.statusAside')}
+                            host={mascotKneel}
+                            say={tr('section.statusSay')}
+                            flip
+                        />
+                        <Reveal delay={100}>
+                            <SystemStatus />
+                        </Reveal>
+                    </div>
+                </section>
 
-                <Section
-                    id="growth"
-                    title={tr('section.growthTitle')}
-                    accent={tr('section.growthAccent')}
-                    aside={tr('section.growthAside')}
-                    host={mascotLaptop2}
-                    say={tr('section.growthSay')}
-                >
-                    <GrowthSection />
-                </Section>
+                <section id="growth" className="scroll-mt-20 px-4 pb-24 sm:px-8 sm:pb-32">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Growth"
+                            title={tr('section.growthTitle')}
+                            accent={tr('section.growthAccent')}
+                            aside={tr('section.growthAside')}
+                            host={mascotLaptop2}
+                            say={tr('section.growthSay')}
+                        />
+                        <Reveal delay={100}>
+                            <GrowthSection />
+                        </Reveal>
+                    </div>
+                </section>
 
-                <Section
-                    id="team"
-                    title={tr('section.teamTitle')}
-                    accent={tr('section.teamAccent')}
-                    aside={tr('section.teamAside')}
-                    host={mascotPockets}
-                    say={tr('section.teamSay')}
-                >
-                    <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                        {TEAM().map((member) => (
-                            <li key={member.github} className="group min-w-0">
-                                <div className="dash-spot landing-thumb grid aspect-video place-items-center overflow-hidden rounded-xl">
-                                    <img
-                                        src={`https://github.com/${member.github}.png?size=240`}
-                                        alt=""
-                                        loading="lazy"
-                                        width={120}
-                                        height={120}
-                                        className="size-[40%] w-auto rounded-full bg-muted object-cover ring-4 ring-white/15 transition-transform duration-300 group-hover:scale-105"
-                                    />
-                                </div>
-                                <p className="mt-3 font-semibold">{member.name}</p>
-                                <p className="text-sm text-[var(--ld-blue-ink)]">{member.role}</p>
-                                <p className="mt-1 text-sm text-pretty text-muted-foreground">{member.description}</p>
-                                <a
-                                    href={`https://github.com/${member.github}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="mt-1 inline-flex min-h-8 items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground"
+                <section id="team" className="scroll-mt-20 px-4 pb-32 sm:px-8 sm:pb-40">
+                    <div className="mx-auto max-w-6xl">
+                        <SectionHead
+                            eyebrow="Team"
+                            title={tr('section.teamTitle')}
+                            accent={tr('section.teamAccent')}
+                            aside={tr('section.teamAside')}
+                            host={mascotPockets}
+                            say={tr('section.teamSay')}
+                            flip
+                        />
+                        <ul className="grid gap-4 md:grid-cols-2">
+                            {TEAM().map((member, index) => (
+                                <Reveal
+                                    as="li"
+                                    key={member.github}
+                                    delay={index * 120}
+                                    className="group relative flex gap-5 overflow-hidden rounded-[1.75rem] border border-white/10 bg-[var(--ld-card)] p-6 transition-colors hover:border-[var(--ld-blue)]"
                                 >
-                                    @{member.github} <ArrowUpRight className="size-3.5" />
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
-                </Section>
-
-                <section className="relative isolate mb-10 overflow-hidden rounded-2xl bg-gradient-to-br from-[var(--ld-blue)] to-[var(--ld-blue-deep)] px-5 pt-10 text-white md:px-12 md:pt-14">
-                    {/* ลูกโลก (ข้อมูลจำลอง ไม่ใช่กิจกรรมจริง) */}
-                    <Suspense fallback={null}>
-                        <LandingGlobe className="absolute -top-10 -right-24 -z-10 aspect-square w-[min(80vw,40rem)] opacity-35 [mask-image:radial-gradient(circle,black_50%,transparent_70%)]" />
-                    </Suspense>
-                    <div className="grid items-end gap-8 md:grid-cols-[1fr_auto]">
-                        <div className="md:pb-14">
-                            <h2 className="text-4xl leading-none font-bold tracking-tight md:text-6xl">Just add it.</h2>
-                            <div className="mt-6 flex flex-wrap gap-2">
-                                <InviteButton inviteUrl={inviteUrl} className="bg-white text-black hover:bg-white/90" />
-                                <DashboardLink />
-                            </div>
-                        </div>
-                        {/* สามคนชูนิ้ว กระโดดไล่กันเป็นคลื่น */}
-                        <div className="flex items-end justify-center -space-x-6">
-                            {[mascotThumbs, mascotThumbs2, mascotThumbs3].map((src, index) => (
-                                <Mascot
-                                    key={src}
-                                    src={src}
-                                    motion="jump"
-                                    delay={index * 400}
-                                    className={index === 1 ? 'z-10 w-28 lg:w-36' : 'w-24 lg:w-28'}
-                                />
+                                    <img
+                                        src={`https://github.com/${member.github}.png?size=160`}
+                                        alt={member.name}
+                                        loading="lazy"
+                                        className="size-20 shrink-0 rounded-2xl bg-muted object-cover grayscale transition-[filter,scale] duration-500 group-hover:scale-105 group-hover:grayscale-0"
+                                    />
+                                    <div className="min-w-0">
+                                        <p className="text-lg font-bold">{member.name}</p>
+                                        <p className="text-sm text-[var(--ld-blue-ink)]">{member.role}</p>
+                                        <p className="mt-2 text-sm text-pretty text-muted-foreground">{member.description}</p>
+                                        <a
+                                            href={`https://github.com/${member.github}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="mt-3 inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+                                        >
+                                            @{member.github} <ArrowUpRight className="size-3" />
+                                        </a>
+                                    </div>
+                                </Reveal>
                             ))}
-                        </div>
+                        </ul>
                     </div>
                 </section>
             </main>
 
-            <PublicFooter botName={bot.name} version={info?.version} />
-        </PublicShell>
+            {/* ปิดท้าย + footer ในบล็อกน้ำเงินเดียวกัน ขอบบนโค้ง */}
+            <footer className="landing-cta landing-grain relative isolate overflow-hidden bg-gradient-to-b from-[var(--ld-blue)] to-[var(--ld-blue-deep)] px-4 pt-36 pb-10 text-white sm:px-8">
+                {/* ลูกโลก (ข้อมูลจำลอง ไม่ใช่กิจกรรมจริง) */}
+                <Suspense fallback={null}>
+                    <LandingGlobe className="absolute top-10 -right-[30vw] -z-10 aspect-square w-[80vw] opacity-30 [mask-image:radial-gradient(circle,black_50%,transparent_70%)] md:-right-[12vw] md:w-[min(60vw,48rem)] md:opacity-50" />
+                </Suspense>
+                <div className="mx-auto max-w-6xl">
+                    <div className="grid items-end gap-10 md:grid-cols-[1fr_auto]">
+                        <div>
+                            <Reveal>
+                                <p className="font-mono text-xs tracking-[0.3em] text-white/70 uppercase">Ready?</p>
+                                <h2 className="mt-4 text-[clamp(3.5rem,12vw,10rem)] leading-[0.85] font-black tracking-[-0.05em] uppercase">
+                                    Just
+                                    <br />
+                                    add it.
+                                </h2>
+                            </Reveal>
+                            <Reveal delay={150} className="mt-10 flex flex-wrap gap-3">
+                                <InviteButton inviteUrl={inviteUrl} className="h-12 bg-white px-6 text-[var(--ld-blue)] hover:bg-indigo-50" />
+                                <DashboardLink className="h-12 border-white/40 px-6 hover:text-[var(--ld-blue)]" />
+                            </Reveal>
+                        </div>
+                        {/* สามคนชูนิ้ว โผล่ทีละคน แล้วกระโดดไล่กันเป็นคลื่น */}
+                        <div className="flex items-end justify-center -space-x-6 md:justify-end">
+                            {[mascotThumbs, mascotThumbs2, mascotThumbs3].map((src, index) => (
+                                <Reveal key={src} delay={250 + index * 150} className={index === 1 ? 'z-10' : ''}>
+                                    <Mascot
+                                        src={src}
+                                        motion="jump"
+                                        delay={index * 400}
+                                        className={index === 1 ? 'w-28 sm:w-36 lg:w-44' : 'w-24 sm:w-32 lg:w-36'}
+                                    />
+                                </Reveal>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="mt-24 flex flex-col gap-3 border-t border-white/20 pt-6 text-sm text-white/75 sm:flex-row sm:items-center sm:justify-between">
+                        <p>
+                            {bot.name}
+                            {info?.version ? ` v${info.version}` : ''} {tr('landing.footerBuiltBy')}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-4">
+                            <Link to="/privacy" className="hover:text-white">
+                                {tr('login.privacyPolicy')}
+                            </Link>
+                            <Link to="/terms" className="hover:text-white">
+                                {tr('login.termsOfService')}
+                            </Link>
+                            <Link to="/dashboard" className="hover:text-white">
+                                Dashboard →
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        </div>
     );
 }

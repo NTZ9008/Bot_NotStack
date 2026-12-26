@@ -1,33 +1,64 @@
 /* ==========================================
-   🎬 สไตล์เฉพาะหน้าสาธารณะ (landing / login / privacy / terms) — กรอบ player, เวที, มาสคอต
-   สีมาจาก token ของธีมมืด (หรือ .newyear ช่วงปีใหม่) ชุดเดียวกับ Dashboard
+   🎬 สไตล์เฉพาะหน้า landing — โทนกรมท่าเข้ม + น้ำเงินไฟฟ้า, แผ่นสีเฉียง, ตัวหนังสือลายน้ำ, ตัวหนังสือวิ่ง
    ========================================== */
+
 .landing {
-    --ld-blue: var(--primary);
-    --ld-blue-deep: color-mix(in oklab, var(--primary), black 45%);
-    --ld-blue-ink: var(--ink); /* สำหรับตัวหนังสือบนพื้นเข้ม (คอนทราสต์พอ) */
+    --ld-bg: #060818;
+    --ld-card: #0b1030;
+    --ld-blue: #2a45ff;
+    --ld-blue-hi: #3a55ff; /* สว่างกว่า: ปุ่มตอนชี้ / ต้นไล่สี / ไฟส่องเวที */
+    --ld-blue-deep: #1c2fd6; /* เข้มกว่า: ปลายไล่สี */
+    --ld-blue-ink: #8a9bff; /* น้ำเงินอ่อน สำหรับตัวหนังสือบนพื้นเข้ม (คอนทราสต์พอ) */
+    /* ธีมเทศกาลเปลี่ยนสีทั้งหน้าได้ด้วยการทับตัวแปรชุดนี้ (ดู festival/new-year.css) */
 }
 
-/* กรอบแบบ player — ของข้างในใช้หน่วย cqw/cqh ตามขนาดกรอบ */
-.landing-player {
-    container-type: size;
-    background: linear-gradient(#0b1030, #131c5c);
+@keyframes landing-marquee {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(-50%);
+    }
 }
 
-/* แสงฟุ้งรอบ player */
-.landing-ambient {
-    background: radial-gradient(closest-side, rgb(var(--glow) / 22%), transparent);
-    filter: blur(24px);
+.landing-marquee {
+    animation: landing-marquee 45s linear infinite;
 }
 
-/* พื้นภาพย่อ / ภาพประกอบของการ์ด */
-.landing-thumb {
-    background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--primary), transparent 35%), var(--ld-blue-deep) 75%);
+.landing-marquee-reverse {
+    animation-direction: reverse;
 }
 
+/* ตัวอักษรกลวง (เห็นแค่เส้นขอบ) — วาดเส้นก่อนแล้วเทสีพื้นทับ (paint-order)
+   เส้นซ้อนข้างในตัวอักษรของ variable font จะได้ถูกปิดไว้ เหลือแค่ขอบนอก ; เส้นจึงต้องหนาเป็น 2 เท่า
+   สีเติมต้องตรงกับพื้นหลัง: ตั้ง --outline-fill บน element ที่อยู่บนพื้นสีอื่น */
+.landing-outline,
+.landing-watermark {
+    color: var(--outline-fill, var(--ld-bg));
+    paint-order: stroke fill;
+}
+
+.landing-outline {
+    -webkit-text-stroke: 3px rgb(255 255 255 / 0.8);
+}
+
+/* ตัวหนังสือลายน้ำตัวโตหลังหัวข้อ section */
+.landing-watermark {
+    -webkit-text-stroke: 2px rgb(255 255 255 / 0.1);
+}
+
+@media (min-width: 768px) {
+    .landing-outline {
+        -webkit-text-stroke-width: 4px;
+    }
+}
+
+/* ==========================================
+   🎤 hero แบบเวที — ไฟส่อง / วงคลื่น / พื้นเวที
+   ========================================== */
 .landing-stage-light {
     background:
-        radial-gradient(55% 40% at 50% 0%, color-mix(in srgb, var(--ld-blue) 45%, transparent), transparent 70%),
+        radial-gradient(55% 40% at 50% 0%, color-mix(in srgb, var(--ld-blue-hi) 40%, transparent), transparent 70%),
         radial-gradient(45% 35% at 50% 92%, color-mix(in srgb, var(--ld-blue) 45%, transparent), transparent 70%);
 }
 
@@ -74,6 +105,17 @@
     mask-image: linear-gradient(to top, black 15%, transparent 85%);
 }
 
+/* แถบน้ำเงินเอียงเหมือนเทปแปะ ล้นขอบจอทั้งสองข้าง */
+.landing-band {
+    rotate: -2deg;
+    margin-inline: -3rem;
+}
+
+/* บล็อกปิดท้าย ขอบบนโค้งเหมือนโดม */
+.landing-cta {
+    border-radius: 50% 50% 0 0 / 6rem 6rem 0 0;
+}
+
 /* แถบความคืบหน้าของขั้นที่กำลังโชว์ (key ใหม่ = เริ่มนับใหม่) */
 @keyframes landing-progress {
     from {
@@ -87,6 +129,17 @@
 .landing-progress {
     transform-origin: left;
     animation: landing-progress var(--step-ms, 4500ms) linear forwards;
+}
+
+/* ป้ายลอยรอบภาพใน hero */
+@keyframes landing-float {
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+.landing-float {
+    animation: landing-float 5s ease-in-out infinite;
 }
 
 /* ==========================================
@@ -185,7 +238,39 @@
     bottom: 0.9rem;
     left: -0.45rem;
     border-block: 0.5rem solid transparent;
-    border-right: 0.55rem solid var(--secondary);
+    border-right: 0.55rem solid white;
+}
+
+.landing-bubble-right::before {
+    left: auto;
+    right: -0.45rem;
+    border-right: 0;
+    border-left: 0.55rem solid white;
+}
+
+/* หัวมาสคอตในปุ่มเชิญ โบกตอนชี้ปุ่ม */
+@keyframes landing-nav-wave {
+    25% {
+        transform: rotate(-14deg);
+    }
+    75% {
+        transform: rotate(12deg);
+    }
+}
+
+.group:hover .landing-nav-head {
+    animation: landing-nav-wave 0.6s ease-in-out 2;
+}
+
+/* เม็ด noise บางๆ ทับพื้นหลัง ให้ดูมีผิวสัมผัส */
+.landing-grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* ==========================================
@@ -233,11 +318,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .landing-marquee,
+    .landing-float,
     .landing-mascot,
     .landing-mascot-bob,
     .landing-mascot:hover,
     .landing-stage-rings::before,
-    .landing-stage-rings::after {
+    .landing-stage-rings::after,
+    .group:hover .landing-nav-head {
         animation: none;
     }
     .landing-progress {

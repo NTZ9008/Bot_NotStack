@@ -35,6 +35,13 @@ export function GlideMark({ className }: { className?: string }) {
     return <span aria-hidden className={cn('dash-glide', className)} />;
 }
 
+// แสงจางๆ ตามตำแหน่งเมาส์บนการ์ด (คู่กับ class dash-spot)
+export function spotlight(event: PointerEvent<HTMLElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`);
+}
+
 export interface Kpi {
     label: string;
     value: string;
@@ -210,7 +217,7 @@ export function ReportCard({
     children: ReactNode;
 }) {
     return (
-        <Card className={className}>
+        <Card className={cn('dash-spot', className)} onPointerMove={spotlight}>
             <CardHeader className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 space-y-0.5">
                     <CardTitle>{title}</CardTitle>
@@ -245,7 +252,7 @@ export function Sparkline({ values, label, className }: { values: number[]; labe
     );
 }
 
-// แถว chip เลือกได้ทีละอัน (ช่วงเวลา / มุมมองกราฟ) — ช่องที่เลือกกลับสี, เลื่อนแนวนอนได้บนจอแคบ
+// ปุ่มแคปซูลเลือกได้ทีละอัน (ช่วงเวลา / มุมมองกราฟ) — ช่องที่เลือกยกขึ้นเป็นการ์ด
 export function PillTabs<T extends string>({
     label,
     value,
@@ -258,7 +265,7 @@ export function PillTabs<T extends string>({
     onChange: (value: T) => void;
 }) {
     return (
-        <div role="group" aria-label={label} className="flex max-w-full gap-2 self-start overflow-x-auto p-0.5 [scrollbar-width:none]">
+        <div role="group" aria-label={label} className="inline-flex max-w-full self-start overflow-x-auto rounded-full bg-muted p-1 ring-1 ring-border">
             {options.map((option) => (
                 <button
                     key={option.value}
@@ -266,8 +273,8 @@ export function PillTabs<T extends string>({
                     aria-pressed={value === option.value}
                     onClick={() => onChange(option.value)}
                     className={cn(
-                        'h-8 shrink-0 rounded-lg bg-secondary px-3 text-sm font-medium whitespace-nowrap text-secondary-foreground transition-colors duration-200 hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:h-10',
-                        value === option.value && 'bg-foreground text-background hover:bg-foreground/90',
+                        'h-8 shrink-0 rounded-full px-3 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[0.98] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                        value === option.value && 'bg-card text-accent-foreground shadow-sm dark:bg-primary dark:text-white',
                     )}
                 >
                     {option.label}

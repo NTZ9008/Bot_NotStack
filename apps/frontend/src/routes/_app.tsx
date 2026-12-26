@@ -4,7 +4,6 @@ import { createFileRoute, Link, Outlet, redirect, useParams, useRouterState } fr
 import { guildQuery } from '@/api/guilds';
 import { meQuery } from '@/api/auth';
 import { AppSidebar } from '@/components/layout/app-sidebar';
-import { MobileNav } from '@/components/layout/mobile-nav';
 import { findNavItem } from '@/components/layout/nav-items';
 import { TopBar } from '@/components/layout/top-bar';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -14,8 +13,8 @@ import { SplashScreen } from '@/components/splash-screen';
 import { NewYearThemePromo } from '@/components/layout/new-year-promo';
 
 // ==========================================
-// 🔐 Layout ของทุกหน้าที่ต้อง login — แถบบน (โลโก้ / ค้นหา ⌘K / ภาษา / ธีม / โปรไฟล์) + เมนูซ้าย
-// + แถบเมนูล่างบนมือถือ + เนื้อหาที่ค่อยๆ ลอยขึ้นทุกครั้งที่เปลี่ยนหน้า
+// 🔐 Layout ของทุกหน้าที่ต้อง login — แถบบนลอย (โลโก้ / ลิงก์ด่วน / ⌘K / ภาษา / ธีม / โปรไฟล์)
+// + เมนูซ้ายแบบการ์ดลอย + เนื้อหาที่ค่อยๆ ลอยขึ้นทุกครั้งที่เปลี่ยนหน้า
 // ==========================================
 export const Route = createFileRoute('/_app')({
     beforeLoad: async ({ context, location }) => {
@@ -44,18 +43,19 @@ function AppLayout({ children }: { children?: React.ReactNode } = {}) {
     const t = useT();
 
     return (
-        // --dash-top / --dash-bottom = ความสูงแถบบน / แถบล่างของมือถือ (index.css) ; ยังไม่เคยเลือก: จอ ≥1280px เปิดเมนูเต็ม เล็กกว่านั้นแบบย่อ
-        <SidebarProvider defaultOpen={window.innerWidth >= 1280}>
+        // --dash-top = ความสูงแถบบน (64px) + ระยะขอบบน/ล่าง 12px ; เมนูซ้ายกับเนื้อหาเริ่มใต้เส้นนี้
+        <SidebarProvider className="mx-auto max-w-[1440px] [--dash-top:5.5rem]">
             <a
                 href="#main-content"
                 className="sr-only fixed top-3 left-3 z-50 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg outline-none focus:not-sr-only focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
                 {t('app.skipToContent')}
             </a>
+            <BackgroundWordmark />
             <TopBar />
             <AppSidebar />
-            <SidebarInset className="min-w-0 bg-transparent pt-(--dash-top) pb-(--dash-bottom)">
-                <div id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-3 pt-3 pb-10 outline-none md:px-6 md:pt-4">
+            <SidebarInset className="min-w-0 bg-transparent pt-(--dash-top)">
+                <div id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 outline-none md:px-5">
                     <Breadcrumb aria-label={t('app.breadcrumb')} className="mb-3 min-w-0">
                         <BreadcrumbList className="flex-nowrap text-xs sm:text-sm">
                             <BreadcrumbItem className="shrink-0">
@@ -93,7 +93,22 @@ function AppLayout({ children }: { children?: React.ReactNode } = {}) {
             </SidebarInset>
             {/* 🎆 ชั่วคราว: ป้ายแนะนำธีมปีใหม่ (ลบได้หลังช่วงเทศกาล) */}
             <NewYearThemePromo />
-            <MobileNav />
         </SidebarProvider>
+    );
+}
+
+// ลายน้ำพื้นหลัง: คำว่า BOT NOTSTACK ตัวโตแบบเส้นขอบจางๆ เลื่อนช้าๆ สลับทิศกันทีละแถว (แบบตัวหนังสือวิ่งของหน้า landing)
+// อยู่หลังเนื้อหา (z-0 มาก่อนใน DOM; -z-10 จะโดนพื้นหลังของ body ทับ) และจางพอให้การ์ด/ตัวหนังสือของ UI เด่นกว่าพื้นหลังชัดเจน
+const WORDMARK = 'BOT NOTSTACK · BOT NOTSTACK · BOT NOTSTACK · ';
+function BackgroundWordmark() {
+    return (
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 flex flex-col justify-center gap-[4vh] overflow-hidden select-none">
+            {[0, 1, 2].map((row) => (
+                <div key={row} className={`dash-wordmark ${row % 2 ? 'dash-wordmark-reverse' : ''}`}>
+                    <span>{WORDMARK}</span>
+                    <span>{WORDMARK}</span>
+                </div>
+            ))}
+        </div>
     );
 }

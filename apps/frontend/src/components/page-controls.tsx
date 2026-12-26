@@ -74,7 +74,7 @@ export function SaveBar({
         <div
             ref={bar}
             className={cn(
-                'sticky bottom-[calc(var(--dash-bottom)+0.5rem)] z-20 flex flex-col gap-2 rounded-2xl border bg-card/95 p-3 shadow-soft backdrop-blur-md transition-[border-color,box-shadow] duration-200 sm:flex-row sm:flex-wrap sm:items-center',
+                'sticky bottom-2 z-20 flex flex-col gap-2 rounded-2xl border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-soft backdrop-blur-md transition-[border-color,box-shadow] duration-200 sm:bottom-3 sm:flex-row sm:flex-wrap sm:items-center sm:pb-3',
                 dirty ? 'border-primary/40 ring-2 ring-primary/15' : 'border-border',
             )}
         >

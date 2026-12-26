@@ -45,7 +45,7 @@ export function NewYearThemePromo() {
     return (
         <aside
             aria-labelledby="new-year-promo-title"
-            className="fixed right-3 bottom-[calc(var(--dash-bottom)+0.75rem)] z-40 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl bg-[radial-gradient(20rem_12rem_at_100%_0%,#6d28d9,transparent)] bg-[#1a1030] p-4 pr-28 text-white shadow-2xl ring-1 shadow-black/40 ring-white/15 animate-in duration-500 fade-in slide-in-from-bottom-6 motion-reduce:animate-none sm:right-6"
+            className="fixed right-3 bottom-[calc(var(--dash-bottom,0px)+0.75rem)] z-40 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl bg-[radial-gradient(20rem_12rem_at_100%_0%,#6d28d9,transparent)] bg-[#1a1030] p-4 pr-28 text-white shadow-2xl ring-1 shadow-black/40 ring-white/15 animate-in duration-500 fade-in slide-in-from-bottom-6 motion-reduce:animate-none sm:right-6 sm:bottom-6"
         >
             <img src={mascot} alt="" aria-hidden className="pointer-events-none absolute -right-1 -bottom-16 h-52 w-auto" />
             <button

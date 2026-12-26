@@ -45,7 +45,7 @@ function ToggleGroup({
       data-orientation={orientation}
       style={{ "--gap": spacing } as React.CSSProperties}
       className={cn(
-        "group/toggle-group relative flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch",
+        "group/toggle-group relative flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch",
         className
       )}
       {...props}
@@ -58,7 +58,8 @@ function ToggleGroup({
           className={cn(
             slidingIndicatorClass,
             "rounded-lg",
-            variant === "outline" ? "bg-foreground" : "bg-muted"
+            variant === "outline" ? "bg-primary" : "bg-muted",
+            size === "sm" && "rounded-[min(var(--radius-md),12px)]"
           )}
         />
       )}
@@ -94,7 +95,7 @@ function ToggleGroupItem({
           size: context.size || size,
         }),
         // พื้นของปุ่มที่เลือกมาจาก indicator ที่เลื่อนได้ใน ToggleGroup
-        "relative data-[state=on]:bg-transparent data-[state=on]:hover:bg-transparent data-[state=on]:hover:text-background group-data-[variant=default]/toggle-group:data-[state=on]:hover:text-foreground",
+        "relative data-[state=on]:bg-transparent data-[state=on]:hover:bg-transparent",
         className
       )}
       {...props}

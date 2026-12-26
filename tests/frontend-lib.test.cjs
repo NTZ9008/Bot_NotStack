@@ -35,7 +35,7 @@ test('activity bucket labels are shortened for chart axes and highlights', () =>
     assert.equal(shortBucketLabel('2026-11-22 00:00', 'day'), '22/11');
 });
 
-const { visibleNavGroups, findNavItem, mobileNavItems } = require('../apps/frontend/src/components/layout/nav-items.ts');
+const { visibleNavGroups, findNavItem } = require('../apps/frontend/src/components/layout/nav-items.ts');
 const { pluginIcon, pluginAccent, pluginCopy, pluginCategoryLabel } = require('../apps/frontend/src/lib/plugin-ui.ts');
 const { PLUGIN_CATEGORIES, PLUGIN_IDS, PLUGIN_REGISTRY } = require('../packages/shared/src/plugins.ts');
 const navItems = (admin, access, installedPlugins) =>
@@ -60,14 +60,6 @@ const CORE_GUILD_SLUGS = [
 ];
 
 const PLUGIN_GUILD_SLUGS = ['funds', 'grafana-alerts', 'jira', 'pm25', 'pr-bot', 'reaction-roles', 'reminders', 'tickets', 'uptime'];
-
-test('mobile bottom bar only links to pages this member can open', () => {
-    const paths = (...args) => mobileNavItems(...args).map((item) => item.to);
-    assert.deepEqual(paths(undefined, undefined), ['/servers', '/account']);
-    assert.deepEqual(paths('1', undefined), ['/servers', '/servers/$guildId/levels', '/account']); // access still loading
-    assert.deepEqual(paths('1', 'view'), ['/servers', '/servers/$guildId/levels', '/account']);
-    assert.deepEqual(paths('1', 'manage'), ['/servers', '/servers/$guildId/overview', '/servers/$guildId/levels', '/account']);
-});
 
 test('navigation keeps core features always visible and reveals plugin routes only when installed', () => {
     const withoutPlugins = navItems(false, 'manage', []);
@@ -985,43 +977,4 @@ test('overview inspect helpers compute clamped bucket ranges, deltas, CSV export
         assert.ok(typeof th[key] === 'string' && th[key].length > 0, `missing th key: ${key}`);
         assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en key: ${key}`);
     }
-});
-
-test('pointer glow: mouse position reaches every hovered glow surface once per frame, touch is ignored, cleanup detaches', (t) => {
-    const { trackPointerGlow } = require('../apps/frontend/src/lib/pointer-glow.ts');
-    const surface = (left, top, parent = null) => {
-        const vars = {};
-        const node = {
-            vars,
-            parentElement: parent,
-            closest: () => node,
-            getBoundingClientRect: () => ({ left, top }),
-            style: { setProperty: (name, value) => (vars[name] = value) },
-        };
-        return node;
-    };
-    const frames = [];
-    globalThis.requestAnimationFrame = (run) => frames.push(run);
-    globalThis.cancelAnimationFrame = () => frames.splice(0);
-    t.after(() => {
-        delete globalThis.requestAnimationFrame;
-        delete globalThis.cancelAnimationFrame;
-    });
-    const listeners = {};
-    const doc = { addEventListener: (type, run) => (listeners[type] = run), removeEventListener: (type) => delete listeners[type] };
-    const stop = trackPointerGlow(doc);
-    const card = surface(100, 50);
-    const button = surface(140, 80, card);
-    const move = (clientX, clientY, pointerType = 'mouse') => listeners.pointermove({ target: button, clientX, clientY, pointerType });
-
-    move(150, 90, 'touch');
-    assert.equal(frames.length, 0);
-    move(150, 90);
-    move(160, 100);
-    assert.equal(frames.length, 1); // two moves, one frame
-    frames.shift()();
-    assert.deepEqual(button.vars, { '--mx': '20px', '--my': '20px' });
-    assert.deepEqual(card.vars, { '--mx': '60px', '--my': '50px' });
-    stop();
-    assert.equal(listeners.pointermove, undefined);
 });

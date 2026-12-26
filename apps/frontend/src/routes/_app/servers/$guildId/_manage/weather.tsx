@@ -239,7 +239,7 @@ function WeatherPage() {
                         </Tabs>
                     </div>
 
-                    <div className="space-y-4 xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
+                    <div className="space-y-4 xl:sticky xl:top-20 xl:self-start">
                         <WeatherPreview
                             content={draft.content}
                             options={draft.options}
