@@ -401,8 +401,8 @@ function makeReportTopic(overrides = {}) {
     };
 }
 
-test('report theme registry keeps default and exposes 4 new distinct palettes including seasonal Christmas Wonderland', () => {
-    assert.deepEqual(FUND_REPORT_THEMES, ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'christmas-wonderland']);
+test('report theme registry keeps default and exposes 4 new distinct palettes including seasonal New Year 2027', () => {
+    assert.deepEqual(FUND_REPORT_THEMES, ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'new-year-2027']);
     assert.equal(DEFAULT_FUND_REPORT_THEME, 'default');
 
     assert.equal(FUND_REPORT_THEME_PALETTES['minimal-finance'].background, '#F8F6F0');
@@ -411,10 +411,10 @@ test('report theme registry keeps default and exposes 4 new distinct palettes in
     assert.equal(FUND_REPORT_THEME_PALETTES['arcade-quest'].primary, '#22D3EE');
     assert.equal(FUND_REPORT_THEME_PALETTES['cozy-journey'].background, '#FFF8EA');
     assert.equal(FUND_REPORT_THEME_PALETTES['cozy-journey'].primary, '#8BAF91');
-    assert.equal(FUND_REPORT_THEME_PALETTES['christmas-wonderland'].background, '#0B2925');
-    assert.equal(FUND_REPORT_THEME_PALETTES['christmas-wonderland'].surface, '#123C32');
-    assert.equal(FUND_REPORT_THEME_PALETTES['christmas-wonderland'].primary, '#E7C779');
-    assert.equal(FUND_REPORT_THEME_PALETTES['christmas-wonderland'].secondary, '#C94145');
+    assert.equal(FUND_REPORT_THEME_PALETTES['new-year-2027'].background, '#120A26');
+    assert.equal(FUND_REPORT_THEME_PALETTES['new-year-2027'].surface, '#231542');
+    assert.equal(FUND_REPORT_THEME_PALETTES['new-year-2027'].primary, '#FFD166');
+    assert.equal(FUND_REPORT_THEME_PALETTES['new-year-2027'].secondary, '#D6336C');
 
     assert.equal(resolveFundReportTheme(undefined), 'default');
     assert.equal(resolveFundReportTheme(null), 'default');
@@ -427,6 +427,8 @@ test('report theme registry keeps default and exposes 4 new distinct palettes in
     assert.equal(isFundReportTheme(123), false);
 
     assert.equal(fundReportThemeSchema.parse('minimal-finance'), 'minimal-finance');
+    assert.equal(fundReportThemeSchema.parse('christmas-wonderland'), 'new-year-2027');
+    assert.equal(resolveFundReportTheme('christmas-wonderland'), 'new-year-2027');
     assert.equal(sendFundReportSchema.parse({ theme: 'cozy-journey', mentionUnpaid: true }).theme, 'cozy-journey');
     assert.equal(sendFundReportSchema.safeParse({ theme: 'unknown' }).success, false);
 });
@@ -525,19 +527,19 @@ test('renderFundReportCard renders distinct valid PNG and WebP buffers across al
     const uniqueHashes = new Set([...buffers.values()].map((b) => b.toString('base64').slice(0, 120) + ':' + b.length));
     assert.equal(uniqueHashes.size, 5);
 
-    // Exercise all 4 Christmas Wonderland mascot stages (0-30%, 31-60%, 61-99%, 100%)
+    // Exercise all 4 New Year 2027 mascot stages (0-30%, 31-60%, 61-99%, 100%)
     for (const collectedAmt of [500, 1800, 2900, 3600]) {
         const isDone = collectedAmt === 3600;
-        const xmasPng = await renderFundReportCard(
+        const newYearPng = await renderFundReportCard(
             makeReportTopic({
                 collected: collectedAmt,
                 paidCount: isDone ? 4 : 1,
                 members: isDone ? baseTopic.members.map((m) => ({ ...m, paid: 900, remaining: 0, status: 'paid' })) : baseTopic.members,
             }),
             false,
-            'christmas-wonderland',
+            'new-year-2027',
         );
-        assert.deepEqual(xmasPng.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        assert.deepEqual(newYearPng.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     }
 
     // Exercise low and complete progress states (all mascot poses & completed flags)
@@ -629,9 +631,13 @@ test('FundController.reportImage and FundService.sendReport pass selected theme 
     await controller.reportImage('g1', '42', 'arcade-quest', resArcade);
     assert.equal(calls[1].theme, 'arcade-quest');
 
-    const resXmas = fakeRes();
-    await controller.reportImage('g1', '42', 'christmas-wonderland', resXmas);
-    assert.equal(calls[2].theme, 'christmas-wonderland');
+    const resNewYear = fakeRes();
+    await controller.reportImage('g1', '42', 'new-year-2027', resNewYear);
+    assert.equal(calls[2].theme, 'new-year-2027');
+
+    // แท็บที่เปิดค้างไว้ก่อน deploy ยังส่งชื่อธีมคริสต์มาสมา
+    await controller.reportImage('g1', '42', 'christmas-wonderland', fakeRes());
+    assert.equal(calls[3].theme, 'new-year-2027');
 
     await assert.rejects(() => controller.reportImage('g1', '42', 'invalid-theme', fakeRes()), /ไม่พบธีมการ์ดรายงาน/);
 
@@ -673,7 +679,7 @@ test('FundController.reportImage and FundService.sendReport pass selected theme 
         },
     );
 
-    const renderedBuf = await service.renderReportImage('g1', 7, false, 'christmas-wonderland');
+    const renderedBuf = await service.renderReportImage('g1', 7, false, 'new-year-2027');
     assert.deepEqual(renderedBuf.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
     const result = await service.sendReport('g1', 7, { mentionUnpaid: true, theme: 'minimal-finance' });

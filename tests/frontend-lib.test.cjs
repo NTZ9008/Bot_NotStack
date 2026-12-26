@@ -839,7 +839,7 @@ test('fund report themes metadata covers all 5 themes with Thai and English loca
     const en = require('../apps/frontend/src/locales/en.json');
     const { FUND_REPORT_THEMES, FUND_REPORT_THEME_PALETTES, DEFAULT_FUND_REPORT_THEME } = require('../packages/shared/dist');
 
-    assert.deepEqual([...FUND_REPORT_THEMES], ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'christmas-wonderland']);
+    assert.deepEqual([...FUND_REPORT_THEMES], ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'new-year-2027']);
     assert.equal(DEFAULT_FUND_REPORT_THEME, 'default');
     for (const id of FUND_REPORT_THEMES) {
         assert.ok(FUND_REPORT_THEME_PALETTES[id].background.startsWith('#'));
@@ -863,8 +863,8 @@ test('fund report themes metadata covers all 5 themes with Thai and English loca
         'funds.themeArcadeQuestDesc',
         'funds.themeCozyJourneyName',
         'funds.themeCozyJourneyDesc',
-        'funds.themeChristmasWonderlandName',
-        'funds.themeChristmasWonderlandDesc',
+        'funds.themeNewYear2027Name',
+        'funds.themeNewYear2027Desc',
         'funds.themeUpdating',
     ];
     for (const key of requiredKeys) {

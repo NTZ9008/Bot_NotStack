@@ -1,5 +1,5 @@
 import { FUND_REPORT_THEMES, FUND_REPORT_THEME_PALETTES, type FundReportThemeId } from '@notstack/shared';
-import { Check, Compass, Gamepad2, Landmark, LayoutTemplate, Palette, Snowflake } from '@/components/icons';
+import { Check, Compass, Gamepad2, Landmark, LayoutTemplate, Palette, Sparkles } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { byLang, tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -38,9 +38,9 @@ export const REPORT_THEME_OPTIONS = byLang((): readonly ReportThemeOption[] => [
         isDefault: false,
     },
     {
-        id: 'christmas-wonderland',
-        name: tr('funds.themeChristmasWonderlandName'),
-        description: tr('funds.themeChristmasWonderlandDesc'),
+        id: 'new-year-2027',
+        name: tr('funds.themeNewYear2027Name'),
+        description: tr('funds.themeNewYear2027Desc'),
         isDefault: false,
         isSeasonal: true,
     },
@@ -130,7 +130,7 @@ function ThemeMiniatureArtwork({ themeId }: { themeId: FundReportThemeId }) {
             </div>
         );
     }
-    if (themeId === 'christmas-wonderland') {
+    if (themeId === 'new-year-2027') {
         return (
             <div
                 className="relative h-20 w-full overflow-hidden rounded-lg border p-1.5"
@@ -146,13 +146,13 @@ function ThemeMiniatureArtwork({ themeId }: { themeId: FundReportThemeId }) {
                             className="flex size-5 items-center justify-center rounded-full border"
                             style={{ backgroundColor: p.secondary, borderColor: p.primary }}
                         >
-                            <Snowflake className="size-3" style={{ color: p.text }} />
+                            <Sparkles className="size-3" style={{ color: p.text }} />
                         </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-black/30">
                         <div
                             className="h-full w-4/5 rounded-full"
-                            style={{ background: `linear-gradient(90deg, #2FA682, ${p.primary})` }}
+                            style={{ background: `linear-gradient(90deg, #7C3AED, ${p.primary})` }}
                         />
                     </div>
                     <div className="grid grid-cols-3 gap-1">
@@ -191,7 +191,7 @@ const THEME_ICON: Record<FundReportThemeId, typeof LayoutTemplate> = {
     'minimal-finance': Landmark,
     'arcade-quest': Gamepad2,
     'cozy-journey': Compass,
-    'christmas-wonderland': Snowflake,
+    'new-year-2027': Sparkles,
 };
 
 export function ReportThemeSelector({
