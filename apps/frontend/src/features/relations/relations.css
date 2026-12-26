@@ -368,3 +368,85 @@
     color: oklch(0.86 0.08 25);
     background: oklch(from var(--destructive) l c h / 26%);
 }
+
+/* ==========================================
+   แผนที่วงเพื่อน — เส้นกับวงใช้สีหลักผสมพื้นการ์ด ยิ่งสนิทยิ่งเข้มและหนา
+   ========================================== */
+.rb-map {
+    --line: color-mix(in oklab, var(--primary) 60%, var(--muted-foreground));
+}
+/* สีหลักของธีมมืดเข้มเกินไปเมื่อผสมพื้นมืด ผสมสีตัวหนังสือให้เส้นยังต่างจากพื้น 3:1 */
+.dark .rb-map {
+    --line: color-mix(in oklab, var(--primary) 50%, var(--foreground));
+}
+
+.rb-map [data-tier='1'] {
+    --tier: color-mix(in oklab, var(--line) 74%, var(--card));
+    --thick: 1.2px;
+}
+.rb-map [data-tier='2'] {
+    --tier: color-mix(in oklab, var(--line) 77%, var(--card));
+    --thick: 2px;
+}
+.rb-map [data-tier='3'] {
+    --tier: color-mix(in oklab, var(--line) 86%, var(--card));
+    --thick: 3.5px;
+}
+.rb-map [data-tier='4'] {
+    --tier: var(--line);
+    --thick: 6px;
+}
+
+.rb-sample {
+    height: var(--thick);
+    border-radius: 9px;
+    background: var(--tier);
+}
+
+.rb-blob {
+    fill: color-mix(in oklab, var(--line) 8%, var(--card));
+    stroke: color-mix(in oklab, var(--line) 8%, var(--card));
+    stroke-width: 86;
+    stroke-linejoin: round;
+}
+.rb-blob[data-quiet] {
+    fill: color-mix(in oklab, var(--line) 3%, var(--card));
+    stroke: color-mix(in oklab, var(--line) 3%, var(--card));
+}
+
+.rb-line {
+    fill: none;
+    stroke: var(--tier, var(--destructive));
+    stroke-width: var(--thick, 3px);
+    stroke-linecap: round;
+    transition: opacity 160ms;
+}
+.rb-line:not([data-tier]) {
+    stroke-dasharray: 7 7;
+}
+.rb-line[data-dim] {
+    opacity: 0.16;
+}
+
+.rb-line-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+/* ขอบสีพื้นรอบชื่อ ให้อ่านออกแม้มีเส้นลอดใต้ */
+.rb-halo {
+    text-shadow:
+        0 0 3px var(--card),
+        0 0 3px var(--card),
+        0 0 3px var(--card),
+        0 0 5px var(--card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rb-line {
+        transition: none;
+    }
+}
