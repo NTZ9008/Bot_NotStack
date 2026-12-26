@@ -27,7 +27,7 @@ const {
     zoneRect,
     zoomAt,
 } = require('../apps/frontend/src/features/relations/layout.ts');
-const { findCircles, groupByCircle, groupByRole, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
+const { findCircles, groupByCircle, groupByRole, linksOf, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
 const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
@@ -432,11 +432,18 @@ test('only the two strongest lines of each shown person are drawn', () => {
     for (const id of shown) for (const line of best(id)) assert.ok(lines.includes(line));
 });
 
+test('an opened person keeps their links even when an option hides them', () => {
+    const link = (a, b) => ({ a, b, score: 200, tier: 3 });
+    const links = [link('banned', 'a'), link('b', 'banned'), link('a', 'b'), link('banned', 'alsoGone')];
+    assert.deepEqual(linksOf(links, 'banned', new Set(['a', 'b'])), [links[0], links[1]]);
+    assert.deepEqual(linksOf(links, 'a', new Set(['a', 'b'])), [links[2]]);
+});
+
 test('rings never crowd faces for any mix of tiers and report everyone else', () => {
     const tie = (i, tier) => ({ a: 'me', b: `p${String(i).padStart(2, '0')}`, score: tier * 1000 - i, tier });
-    for (const [compact, cap, inner, gap] of [
-        [false, 12, 7, 76],
-        [true, 6, 4, 62],
+    for (const [compact, cap, inner, gap, face] of [
+        [false, 12, 7, 76, 27],
+        [true, 6, 4, 62, 22],
     ]) {
         for (let four = 0; four <= cap + 1; four++) {
             for (let three = 0; three <= cap; three++) {
@@ -452,6 +459,10 @@ test('rings never crowd faces for any mix of tiers and report everyone else', ()
                     assert.equal(placed.length + rest.length, tiers.length);
                     assert.ok(rest.includes(tie(tiers.length - 1, 1).b));
                     assert.deepEqual(rest, [...rest].sort());
+                    // ป้ายชื่อชั้นในสุด (กว้างราว 88 สูง 20) อยู่บนเส้นวงด้านบน ต้องไม่มีหน้าคนมาบัง
+                    const top = RINGS[compact ? 'compact' : 'wide'][4];
+                    const clear = ({ x, y }) => Math.hypot(Math.max(0, Math.abs(x) - 44), Math.max(0, Math.abs(y + top) - 10)) >= face;
+                    assert.ok(placed.filter((p) => p.tier === 4).every(clear), `${four}/${three}/${two}`);
                     assert.ok(closest(placed) >= gap, `${four}/${three}/${two} ${closest(placed)}`);
                     for (const p of placed) assert.ok(Math.abs(Math.hypot(p.x, p.y) - RINGS[compact ? 'compact' : 'wide'][p.tier]) < 1e-6);
                 }

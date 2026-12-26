@@ -20,7 +20,12 @@ export interface BoardNav {
     openPair(a: string, b: string): void;
 }
 
-const STATUS_DOT: Record<Exclude<RelationPresenceStatus, 'offline'>, string> = { online: 'bg-success', idle: 'bg-warning', dnd: 'bg-destructive' };
+export const STATUS_DOT: Record<RelationPresenceStatus, string> = {
+    online: 'bg-success',
+    idle: 'bg-warning',
+    dnd: 'bg-destructive',
+    offline: 'bg-muted-foreground',
+};
 
 export function Face({
     person,
@@ -48,6 +53,20 @@ export function Face({
                 />
             )}
         </span>
+    );
+}
+
+export function PersonChip({ data, userId, label, onClick }: { data: BoardData; userId: string; label: string; onClick(): void }) {
+    return (
+        <button
+            type="button"
+            aria-label={label}
+            onClick={onClick}
+            className="flex min-h-11 max-w-full items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
+        >
+            <Face person={data.byId.get(userId)} userId={userId} presence={data.presences[userId]} className="size-7.5" />
+            <span className="truncate">{personName(data.byId, userId)}</span>
+        </button>
     );
 }
 

@@ -415,6 +415,17 @@
     stroke: color-mix(in oklab, var(--line) 3%, var(--card));
 }
 
+/* วงแหวนรอบคนหนึ่ง ชั้นในทับชั้นนอก ยิ่งใกล้กลางยิ่งเข้ม */
+.rb-ring[data-ring='2'] {
+    fill: color-mix(in oklab, var(--line) 5%, var(--card));
+}
+.rb-ring[data-ring='3'] {
+    fill: color-mix(in oklab, var(--line) 10%, var(--card));
+}
+.rb-ring[data-ring='4'] {
+    fill: color-mix(in oklab, var(--line) 17%, var(--card));
+}
+
 .rb-line {
     fill: none;
     stroke: var(--tier, var(--destructive));

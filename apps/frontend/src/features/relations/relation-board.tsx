@@ -1,7 +1,7 @@
 import type { RelationPresence } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { relationBoardQuery, relationPresenceQuery } from '@/api/relations';
 import { AlertTriangle, FileText, MessageCircle, UserX, type LucideIcon } from '@/components/icons';
 import { EmptyState } from '@/components/states';
@@ -16,9 +16,10 @@ import { OptionsPopover, Segmented, type BoardOptions } from './board-options';
 import { circleButtonId, CircleList } from './circle-list';
 import { CircleMap } from './circle-map';
 import { groupByCircle, groupByRole, type BoardGroup } from './circles';
-import { LinkSheet, PersonSheet } from './detail-sheets';
+import { LinkSheet } from './detail-sheets';
 import type { BoardData, BoardNav } from './parts';
 import { PersonSearch } from './person-search';
+import { PersonView } from './person-view';
 import { parseRelationSearch, resolveLevel, type RelationSearch } from './selection';
 
 const RANGES = byLang(() => [
@@ -85,8 +86,26 @@ export function RelationBoardView({
     const level = resolveLevel(search, onBoard);
     const pairLink = level.level === 'pair' ? board?.links.find(({ a, b }) => [a, b].includes(level.person) && [a, b].includes(level.with)) : undefined;
 
+    // ปุ่มที่กดหายไปพร้อมชั้นเดิม จึงพาโฟกัสไปหัวเรื่องของชั้นใหม่ ยกเว้นตอนเปิดหน้าครั้งแรก (แผงของคู่ย้ายโฟกัสเอง)
+    const content = useRef<HTMLDivElement>(null);
+    const lastPlace = useRef<string>(undefined);
+    let place: string | undefined;
+    if (board) place = pairLink ? 'pair' : level.level === 'server' ? 'server' : level.person;
+    useEffect(() => {
+        if (!place) return;
+        if (lastPlace.current && lastPlace.current !== place && place !== 'pair') {
+            // หัวเรื่องของแผนที่ถูกซ่อนบนจอแคบ ใช้อันแรกที่มองเห็น
+            const headings = content.current?.querySelectorAll<HTMLElement>('[data-level-heading]') ?? [];
+            [...headings].find((heading) => heading.checkVisibility())?.focus();
+        }
+        lastPlace.current = place;
+    }, [place]);
+
+    const data: BoardData | undefined = board && { board, people, byId, links, presences, presenceAvailable: presence.data?.available === true };
+    const range = RANGES().findIndex((item) => item.days === days);
+
     let body: ReactNode;
-    if (!board) {
+    if (!data) {
         body = query.isError ? (
             <div role="alert">
                 <Message
@@ -106,7 +125,7 @@ export function RelationBoardView({
         ) : (
             <BoardSkeleton />
         );
-    } else if (board.people.length === 0) {
+    } else if (byId.size === 0) {
         body = (
             <Message
                 icon={FileText}
@@ -122,6 +141,12 @@ export function RelationBoardView({
                 {tr('relations.noDataInThisPeriodYet')}
             </Message>
         );
+    } else if (level.level !== 'server') {
+        body = (
+            <div className={LAYOUT}>
+                <PersonView key={level.person} guildId={guildId} userId={level.person} data={data} nav={nav} range={RANGES()[range]!.long} />
+            </div>
+        );
     } else if (people.length === 0) {
         body = (
             <Message
@@ -133,13 +158,11 @@ export function RelationBoardView({
                     </Button>
                 }
             >
-                {tr('relations.noPairsAtAll', { 0: formatNumber(board.people.length) })}
+                {tr('relations.noPairsAtAll', { 0: formatNumber(byId.size) })}
             </Message>
         );
     } else {
-        const data: BoardData = { board, people, byId, links, presences, presenceAvailable: presence.data?.available === true };
         const count = { 0: formatNumber(people.length) };
-        const range = RANGES().findIndex((item) => item.days === days);
         const longer = RANGES()[range + 1];
         body = (
             <div className={LAYOUT}>
@@ -200,7 +223,7 @@ export function RelationBoardView({
             </div>
 
             {/* ในแท็บมีปุ่มให้ไล่โฟกัสอยู่แล้ว ตัวแผงจึงไม่ต้องเป็นจุดหยุดที่มองไม่เห็น */}
-            <TabsContent value="circles" tabIndex={-1} className="@container min-w-0">
+            <TabsContent ref={content} value="circles" tabIndex={-1} className="@container min-w-0">
                 {body}
             </TabsContent>
 
@@ -214,16 +237,6 @@ export function RelationBoardView({
                 {presence.data?.available === false && <p>{tr('relations.onlineStatusIsntAvailableYetThe')}</p>}
             </div>
 
-            <PersonSheet
-                guildId={guildId}
-                person={level.level === 'person' ? byId.get(level.person)! : null}
-                presence={level.level === 'person' ? (presences[level.person] ?? null) : null}
-                days={days}
-                links={board?.links ?? []}
-                peopleById={byId}
-                onClose={() => goTo()}
-                onSelectLink={({ a, b }) => level.level === 'person' && goTo(level.person, a === level.person ? b : a)}
-            />
             <LinkSheet
                 guildId={guildId}
                 link={pairLink ?? null}
@@ -247,7 +260,9 @@ function mapTitle(grouping: BoardOptions['grouping'], groups: BoardGroup[], peop
 function MapHeading({ title, children }: { title: string; children: ReactNode }) {
     return (
         <div className="px-5.5 pt-4 pb-3.5">
-            <h2 className="text-lg font-bold text-balance">{title}</h2>
+            <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-balance outline-none">
+                {title}
+            </h2>
             <p className="text-muted-foreground">{children}</p>
         </div>
     );
@@ -258,7 +273,11 @@ function Message({ icon, title, action, children }: { icon: LucideIcon; title: s
         <EmptyState
             className="min-h-110 border-solid bg-card shadow-soft **:data-[slot=empty-icon]:size-15 **:data-[slot=empty-icon]:rounded-full **:data-[slot=empty-icon]:bg-primary/8 **:data-[slot=empty-icon]:text-ink [&_svg]:size-6.5!"
             icon={icon}
-            title={<h2 className="text-lg font-bold">{title}</h2>}
+            title={
+                <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 text-lg font-bold outline-none">
+                    {title}
+                </h2>
+            }
             description={children}
             action={action}
         />

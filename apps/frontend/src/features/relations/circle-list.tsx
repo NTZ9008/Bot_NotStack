@@ -5,7 +5,7 @@ import { formatNumber } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { BoardGroup } from './circles';
-import { Face, groupName, personName, type BoardData, type BoardNav } from './parts';
+import { Face, groupName, PersonChip, personName, type BoardData, type BoardNav } from './parts';
 
 const FACES = 5;
 const BRIDGES = 3;
@@ -26,7 +26,7 @@ export function CircleList({
     open: string | null;
     onOpen(groupId: string | null): void;
 }) {
-    const { byId, links, presences } = data;
+    const { byId, links } = data;
     const byRole = !groups.some(({ kind }) => kind === 'circle' || kind === 'loners');
 
     // links เรียงจากคะแนนมากไปน้อยมาจาก API แล้ว
@@ -51,7 +51,9 @@ export function CircleList({
     return (
         <div className="@container min-w-0 space-y-4">
             <Card className="gap-2.5 p-4">
-                <h2 className="px-1 text-[0.9375rem] font-bold">{byRole ? tr('relations.roles') : tr('relations.circles')}</h2>
+                <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 px-1 text-[0.9375rem] font-bold outline-none">
+                    {byRole ? tr('relations.roles') : tr('relations.circles')}
+                </h2>
                 <ul className="grid items-start gap-2 @min-[560px]:grid-cols-2">
                     {groups.map((group) => {
                         const isOpen = group.id === open;
@@ -105,15 +107,12 @@ export function CircleList({
                                     <ul className="flex flex-wrap gap-1.5 px-3 pb-3">
                                         {group.members.map((id) => (
                                             <li key={id} className="max-w-full min-w-0">
-                                                <button
-                                                    type="button"
-                                                    aria-label={tr('relations.personButton', { 0: personName(byId, id) })}
+                                                <PersonChip
+                                                    data={data}
+                                                    userId={id}
+                                                    label={tr('relations.personButton', { 0: personName(byId, id) })}
                                                     onClick={() => nav.openPerson(id)}
-                                                    className="flex min-h-11 max-w-full items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
-                                                >
-                                                    <Face person={byId.get(id)} userId={id} presence={presences[id]} className="size-7.5" />
-                                                    <span className="truncate">{personName(byId, id)}</span>
-                                                </button>
+                                                />
                                             </li>
                                         ))}
                                     </ul>

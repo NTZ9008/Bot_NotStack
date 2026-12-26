@@ -115,3 +115,8 @@ export function strongestLinks<T extends CircleLink>(links: readonly T[], shown:
     }
     return [...keep];
 }
+
+// เส้นของคนที่เปิดอยู่ ตัวเขาเองอาจถูกตัวเลือกซ่อน แต่อีกฝั่งต้องเป็นคนที่แสดงอยู่
+export function linksOf<T extends CircleLink>(links: readonly T[], self: string, shown: ReadonlySet<string>): T[] {
+    return links.filter(({ a, b }) => (a === self && shown.has(b)) || (b === self && shown.has(a)));
+}

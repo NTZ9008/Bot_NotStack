@@ -216,7 +216,7 @@ export function layoutMap(groups: readonly BoardGroup[], links: readonly CircleL
     return { groups: result, at };
 }
 
-export const RINGS = { wide: { 4: 120, 3: 214, 2: 294 }, compact: { 4: 64, 3: 112, 2: 156 } };
+export const RINGS = { wide: { 4: 120, 3: 214, 2: 294 }, compact: { 4: 64, 3: 115, 2: 156 } };
 const RING_CAPS = { wide: { total: 12, inner: 7 }, compact: { total: 6, inner: 4 } };
 const LABEL_GAP = 26; // องศาที่เว้นสองข้างของด้านบนไว้ให้ป้ายชื่อชั้น
 const ROTATIONS = 48;
@@ -247,9 +247,10 @@ export function layoutRings(links: readonly CircleLink[], self: string, compact:
         let best: typeof placed = [];
         let bestGap = -1;
         // เว้นเท่ากันในชั้น แล้วหมุนทั้งชั้นหามุมที่ห่างจากคนที่วางแล้วมากที่สุด
+        // เริ่มจากครึ่งช่อง ชั้นในสุดที่ทุกมุมห่างเท่ากันจะได้สมมาตรและไม่บังป้ายด้านบน
         for (let turn = 0; turn < ROTATIONS && ring.length; turn++) {
             const mine = ring.map((person, i) => {
-                const degrees = -90 + LABEL_GAP + (360 - 2 * LABEL_GAP) * ((i + turn / ROTATIONS) / ring.length);
+                const degrees = -90 + LABEL_GAP + (360 - 2 * LABEL_GAP) * ((i + ((turn + ROTATIONS / 2) % ROTATIONS) / ROTATIONS) / ring.length);
                 const angle = (degrees * Math.PI) / 180;
                 return { ...person, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
             });
@@ -257,7 +258,7 @@ export function layoutRings(links: readonly CircleLink[], self: string, compact:
             mine.forEach((p, i) => {
                 for (const q of [...placed, ...mine.slice(i + 1)]) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
             });
-            if (gap > bestGap) {
+            if (gap > bestGap + 1e-9) {
                 bestGap = gap;
                 best = mine;
             }
