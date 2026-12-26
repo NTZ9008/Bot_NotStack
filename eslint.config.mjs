@@ -42,6 +42,10 @@ export default tseslint.config(
         rules: reactHooks.configs.recommended.rules,
     },
     {
+        files: ['apps/frontend/public/**/*.js'],
+        languageOptions: { globals: globals.browser },
+    },
+    {
         files: ['**/*.{cjs,mjs}'],
         languageOptions: { globals: globals.node },
         rules: { '@typescript-eslint/no-require-imports': 'off' },

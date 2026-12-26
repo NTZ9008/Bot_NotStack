@@ -193,95 +193,95 @@
     --sidebar-ring: oklch(0.585 0.233 277.117);
 }
 
-/* 🎄 ธีมคริสต์มาส (ชั่วคราวช่วงเทศกาล — ลบ block นี้กับ .christmas ด้านล่างได้หลังปีใหม่)
-   พื้นเขียวสนกลางคืน + สีหลักแดงคริสต์มาส (ตัวหนังสือขาวบนแดงคอนทราสต์ผ่าน) + ตัวเน้นสีทอง ; โทนเดียวกับหน้า landing ช่วงเทศกาล */
-.christmas {
+/* 🎆 ธีมปีใหม่ 2027 (ชั่วคราวช่วงเทศกาล — ลบ block นี้กับ .newyear ด้านล่างได้หลังเทศกาล)
+   พื้นม่วงเที่ยงคืน + สีหลักม่วง (ตัวหนังสือขาวคอนทราสต์ผ่าน) + ตัวเน้นสีทอง ; โทนเดียวกับหน้า landing ช่วงเทศกาล */
+.newyear {
     color-scheme: dark;
 
-    --background: oklch(0.17 0.03 162); /* #05120d โดยประมาณ */
-    --foreground: oklch(0.97 0.01 150);
-    --card: oklch(0.22 0.04 160);
-    --card-foreground: oklch(0.97 0.01 150);
-    --popover: oklch(0.25 0.045 160);
-    --popover-foreground: oklch(0.97 0.01 150);
-    --primary: oklch(0.52 0.2 22); /* #c8102e แดงคริสต์มาส */
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.27 0.045 160);
-    --secondary-foreground: oklch(0.97 0.01 150);
-    --muted: oklch(0.25 0.04 160);
-    --muted-foreground: oklch(0.77 0.03 150);
-    --accent: oklch(0.52 0.2 22 / 20%);
-    --accent-foreground: oklch(0.86 0.13 88); /* ทอง */
-    --destructive: oklch(0.71 0.17 22);
-    --border: oklch(0.85 0.06 150 / 12%);
-    --input: oklch(0.85 0.06 150 / 18%);
-    --ring: oklch(0.84 0.14 88);
-    --brand: oklch(0.84 0.14 88);
-    --highlight: oklch(0.86 0.13 88);
-    --ink: oklch(0.86 0.13 88);
-    --soft-shadow: 0 1px 2px oklch(0 0 0 / 30%), 0 16px 40px -20px oklch(0.52 0.2 22 / 40%);
+    --background: #0d0818;
+    --foreground: #f6f2ff;
+    --card: #1a1230;
+    --card-foreground: #f6f2ff;
+    --popover: #251a42;
+    --popover-foreground: #f6f2ff;
+    --primary: #7c3aed;
+    --primary-foreground: #ffffff;
+    --secondary: #2a1f49;
+    --secondary-foreground: #f6f2ff;
+    --muted: #251b41;
+    --muted-foreground: #b9aed6;
+    --accent: rgb(255 209 102 / 13%);
+    --accent-foreground: #ffd166;
+    --destructive: #ff8080;
+    --border: rgb(214 196 255 / 14%);
+    --input: rgb(214 196 255 / 24%);
+    --ring: #ffd166;
+    --brand: #ffd166;
+    --highlight: #ffd166;
+    --ink: #ffd166;
+    --glow: 255 209 102;
 
-    --success: oklch(0.74 0.17 150);
-    --warning: oklch(0.82 0.15 85);
-    --info: oklch(0.76 0.12 230);
+    --success: #5ee0a0;
+    --warning: #ffb454;
+    --info: #7cc7ff;
 
-    --chart-1: oklch(0.62 0.21 25);
-    --chart-2: oklch(0.72 0.17 150);
-    --chart-3: oklch(0.84 0.14 88);
-    --chart-4: oklch(0.74 0.12 230);
-    --chart-5: oklch(0.72 0.16 350);
+    --chart-1: #a78bfa;
+    --chart-2: #ffd166;
+    --chart-3: #5ee0a0;
+    --chart-4: #f472b6;
+    --chart-5: #67c7f5;
 
-    --sidebar: oklch(0.21 0.04 160);
-    --sidebar-foreground: oklch(0.9 0.02 150);
-    --sidebar-primary: oklch(0.52 0.2 22);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.52 0.2 22 / 20%);
-    --sidebar-accent-foreground: oklch(0.86 0.13 88);
-    --sidebar-border: oklch(0.85 0.06 150 / 10%);
-    --sidebar-ring: oklch(0.84 0.14 88);
+    --sidebar: #0d0818;
+    --sidebar-foreground: #e4dcf7;
+    --sidebar-primary: #7c3aed;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: rgb(214 196 255 / 12%);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(214 196 255 / 10%);
+    --sidebar-ring: #ffd166;
 }
 
-/* ❄️ หิมะตกจางๆ หลังเนื้อหา: 2 ชั้น (::before เกล็ดเล็กตกช้า / ::after เกล็ดใหญ่ตกเร็วกว่า) ลายซ้ำคนละขนาด จะได้ไม่เห็นเป็นตาราง
-   แต่ละชั้นเลื่อนลงทีละ 1 ช่องลาย (= วนต่อได้เนียน) ด้วย transform จึงไม่ต้องวาดใหม่ทุกเฟรม ; body โปร่งไว้ใน index.html */
-.christmas body::before,
-.christmas body::after {
+/* ✨ ละอองทองลอยขึ้นจางๆ หลังเนื้อหา: 2 ชั้นลายซ้ำคนละขนาด จะได้ไม่เห็นเป็นตาราง
+   แต่ละชั้นเลื่อนทีละ 1 ช่องลาย (= วนต่อได้เนียน) ด้วย transform จึงไม่ต้องวาดใหม่ทุกเฟรม ; body โปร่งไว้ใน index.html */
+.newyear body::before,
+.newyear body::after {
     content: '';
     position: fixed;
-    inset: calc(-1 * var(--snow-tile-h)) 0 0;
+    inset: 0 0 calc(-1 * var(--dust-h));
     z-index: -1;
     pointer-events: none;
-    opacity: 0.5;
-    background-size: var(--snow-tile-w) var(--snow-tile-h);
-    animation: christmas-snow linear infinite;
+    opacity: 0.35;
+    background-size: var(--dust-w) var(--dust-h);
+    animation: newyear-dust linear infinite;
 }
 
-.christmas body::before {
-    --snow-tile-w: 197px;
-    --snow-tile-h: 241px;
+.newyear body::before {
+    --dust-w: 263px;
+    --dust-h: 311px;
     background-image:
-        radial-gradient(circle at 23px 31px, #fff 1.2px, transparent 2px), radial-gradient(circle at 121px 97px, #fff 1px, transparent 1.8px),
-        radial-gradient(circle at 162px 188px, #fff 1.5px, transparent 2.3px), radial-gradient(circle at 71px 214px, #fff 1px, transparent 1.8px);
-    animation-duration: 15s;
+        radial-gradient(circle at 23px 31px, #ffd166 1px, transparent 1.8px), radial-gradient(circle at 181px 137px, #ffd166 1.3px, transparent 2px),
+        radial-gradient(circle at 92px 248px, #c4b5fd 1px, transparent 1.8px);
+    animation-duration: 40s;
 }
 
-.christmas body::after {
-    --snow-tile-w: 283px;
-    --snow-tile-h: 337px;
+.newyear body::after {
+    --dust-w: 389px;
+    --dust-h: 433px;
     background-image:
-        radial-gradient(circle at 41px 58px, #fff 2.2px, transparent 3px), radial-gradient(circle at 199px 141px, #fff 1.6px, transparent 2.4px),
-        radial-gradient(circle at 247px 290px, #fff 2px, transparent 2.8px), radial-gradient(circle at 110px 262px, #fff 1.3px, transparent 2px);
-    animation-duration: 12s;
+        radial-gradient(circle at 61px 88px, #ffe3a1 1.7px, transparent 2.5px), radial-gradient(circle at 299px 241px, #ffd166 1.4px, transparent 2.2px),
+        radial-gradient(circle at 170px 390px, #f9a8d4 1.3px, transparent 2px);
+    animation-duration: 32s;
 }
 
-@keyframes christmas-snow {
+@keyframes newyear-dust {
     to {
-        transform: translateY(var(--snow-tile-h));
+        transform: translateY(calc(-1 * var(--dust-h)));
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .christmas body::before,
-    .christmas body::after {
+    .newyear body::before,
+    .newyear body::after {
         animation: none;
     }
 }

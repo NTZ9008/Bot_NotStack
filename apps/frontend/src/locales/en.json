@@ -1779,12 +1779,6 @@
     "layout.back": "Back",
     "layout.basics": "Basics",
     "layout.cantLoadCurrentXp": "Can’t load current XP",
-    "layout.christmas": "Christmas",
-    "layout.christmasPromoApplied": "Christmas theme on 🎄 Merry Christmas!",
-    "layout.christmasPromoLater": "Later",
-    "layout.christmasPromoText": "Turn the Dashboard pine green, red and gold with falling snow for Christmas and New Year. Switch back anytime from the theme toggle.",
-    "layout.christmasPromoTitle": "The Christmas theme is here!",
-    "layout.christmasPromoTry": "Try it now",
     "layout.classic": "Classic",
     "layout.confirmTheAmountAndReasonBefore": "Confirm the amount and reason before saving",
     "layout.copyServerId": "Copy Server ID",
@@ -3549,5 +3543,14 @@
     "funds.mobileTopicLabel": "Active topic",
     "funds.toggleTopicsList": "Switch fund topic ({0})",
     "relations.showLegend": "Legend",
-    "relations.hideLegend": "Hide legend"
+    "relations.hideLegend": "Hide legend",
+    "layout.newYear": "New Year 2027",
+    "layout.newYearPromoApplied": "New Year theme on 🎆 Happy New Year 2027!",
+    "layout.newYearPromoLater": "Later",
+    "layout.newYearPromoText": "Turn the Dashboard midnight violet and gold with drifting gold dust to welcome 2027. Switch back anytime from the theme toggle.",
+    "layout.newYearPromoTitle": "The New Year 2027 theme is here!",
+    "layout.newYearPromoTry": "Try it now",
+    "landing.happyNewYear": "🎆 Happy New Year 2027!",
+    "landing.newYearIn": "New Year 2027 in",
+    "landing.newYearDays": "{days}d"
 }

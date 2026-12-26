@@ -43,7 +43,7 @@ async function withBrowserSession(name, run, { dismissPromo = true } = {}) {
     if (dismissPromo) {
         await page.evaluateOnNewDocument(() => {
             try {
-                localStorage.setItem('christmas-promo-2026', '1');
+                localStorage.setItem('new-year-promo-2027', '1');
             } catch {
                 // Ignore restricted origins
             }

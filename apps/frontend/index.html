@@ -85,15 +85,8 @@
         ]
       }
     </script>
-    <script>
-      // ธีมสว่าง/มืด: ใส่ class ก่อนวาดหน้า จะได้ไม่กะพริบ (ค่าเริ่มต้นตามระบบ) — ต้องตรงกับ src/hooks/use-theme.ts
-      try {
-        if (localStorage.getItem('lang') === 'en') document.documentElement.lang = 'en';
-        var t = localStorage.getItem('theme');
-        if (t === 'classic' || t === 'christmas') document.documentElement.classList.add('dark', t);
-        else if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
-      } catch (e) {}
-    </script>
+    <!-- ธีม/ภาษาที่เลือกไว้: ใส่ class ก่อนวาดหน้า (ไฟล์แยกเพราะ CSP บล็อก inline script) -->
+    <script src="/theme-boot.js"></script>
     <!-- ไม่มี JavaScript: ซ่อน splash ให้เห็นเนื้อหาที่ build ใส่ไว้ใน #root -->
     <noscript><style>.app-splash{display:none}</style></noscript>
     <style>
@@ -160,12 +153,12 @@
         background: #060818;
         color: #ededed;
       }
-      /* 🎄 ธีมคริสต์มาส (ชั่วคราว): พื้นเขียวสน ; body โปร่งให้เห็นหิมะ (body::before ใน index.css) ที่อยู่ระหว่างพื้นกับเนื้อหา */
-      html.christmas,
-      html.christmas .app-splash {
-        background: #05120d;
+      /* 🎆 ธีมปีใหม่ (ชั่วคราว): ม่วงเที่ยงคืน ; body โปร่งให้เห็นละอองทอง (body::before ใน index.css) ที่อยู่ระหว่างพื้นกับเนื้อหา */
+      html.newyear,
+      html.newyear .app-splash {
+        background: #0d0818;
       }
-      html.christmas body {
+      html.newyear body {
         background: transparent;
       }
       html.dark .app-splash__label {

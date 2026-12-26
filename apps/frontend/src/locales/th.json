@@ -1779,12 +1779,6 @@
     "layout.back": "ย้อนกลับ",
     "layout.basics": "ตั้งค่าพื้นฐาน",
     "layout.cantLoadCurrentXp": "ดู XP ตอนนี้ไม่ได้",
-    "layout.christmas": "คริสต์มาส",
-    "layout.christmasPromoApplied": "เปลี่ยนเป็นธีมคริสต์มาสแล้ว 🎄 Merry Christmas!",
-    "layout.christmasPromoLater": "ไว้ทีหลัง",
-    "layout.christmasPromoText": "เปลี่ยน Dashboard เป็นโทนเขียวสน แดง ทอง มีหิมะตก ต้อนรับคริสต์มาสและปีใหม่ เปลี่ยนกลับได้ทุกเมื่อที่ปุ่มธีม",
-    "layout.christmasPromoTitle": "ธีมคริสต์มาสมาแล้ว!",
-    "layout.christmasPromoTry": "ลองใช้เลย",
     "layout.classic": "สีเดิม",
     "layout.confirmTheAmountAndReasonBefore": "ยืนยันจำนวนและเหตุผลก่อนบันทึก",
     "layout.copyServerId": "คัดลอก Server ID",
@@ -3549,5 +3543,14 @@
     "funds.mobileTopicLabel": "หัวข้อที่กำลังดู",
     "funds.toggleTopicsList": "สลับหัวข้อกองทุน ({0})",
     "relations.showLegend": "คำอธิบายเส้นและสถานะ",
-    "relations.hideLegend": "ซ่อนคำอธิบาย"
+    "relations.hideLegend": "ซ่อนคำอธิบาย",
+    "layout.newYear": "ปีใหม่ 2027",
+    "layout.newYearPromoApplied": "เปลี่ยนเป็นธีมปีใหม่แล้ว 🎆 สวัสดีปีใหม่ 2027!",
+    "layout.newYearPromoLater": "ไว้ทีหลัง",
+    "layout.newYearPromoText": "เปลี่ยน Dashboard เป็นโทนม่วงเที่ยงคืนกับทอง มีละอองทองลอยจางๆ ต้อนรับปี 2027 เปลี่ยนกลับได้ทุกเมื่อที่ปุ่มเลือกธีม",
+    "layout.newYearPromoTitle": "ธีมปีใหม่ 2027 มาแล้ว!",
+    "layout.newYearPromoTry": "ลองใช้เลย",
+    "landing.happyNewYear": "🎆 สวัสดีปีใหม่ 2027!",
+    "landing.newYearIn": "ปีใหม่ 2027 ในอีก",
+    "landing.newYearDays": "{days} วัน"
 }
