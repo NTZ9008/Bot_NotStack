@@ -54,7 +54,7 @@ export function CircleMap({
     onMore(groupId: string): void;
     onAllLines(next: boolean): void;
 }) {
-    const [focus, setFocus] = useState<{ person?: string; line?: string } | null>(null);
+    const [pointed, setFocus] = useState<{ person?: string; line?: string } | null>(null);
     const { byId, links, presences } = data;
 
     // ขึ้นกับข้อมูลกระดานเท่านั้น สถานะออนไลน์ที่ดึงซ้ำทุก 30 วินาทีต้องไม่ทำให้ใครขยับ
@@ -73,8 +73,13 @@ export function CircleMap({
     }, [groups, links, mods]);
 
     const touches = (line: MapLine, person?: string) => line.a === person || line.b === person;
+    const onMap = (line: MapLine) => mods !== undefined || allLines || main.has(line.id);
+    // คนหรือเส้นที่ชี้อยู่อาจหายไปตอนข้อมูลใหม่มา และ element ที่ถูกถอดออกไม่ส่ง mouseleave มาล้างค่าให้
+    const stillThere = pointed?.person ? map.at.has(pointed.person) : lines.some((line) => line.id === pointed?.line && onMap(line));
+    if (pointed && !stillThere) setFocus(null);
+    const focus = stillThere ? pointed : null;
     const isLit = (line: MapLine) => line.id === focus?.line || touches(line, focus?.person);
-    const drawn = lines.filter((line) => mods || allLines || main.has(line.id) || (line.link!.tier > 1 && touches(line, focus?.person)));
+    const drawn = lines.filter((line) => onMap(line) || (line.link!.tier > 1 && touches(line, focus?.person)));
     const lit = new Set(focus ? drawn.filter(isLit).flatMap((line) => [line.a, line.b]) : modPeople);
     if (focus?.person) lit.add(focus.person);
     const dimmed = focus !== null || mods !== undefined;

@@ -2804,6 +2804,7 @@
     "relations.arranging": "Arranging circles",
     "relations.arrangingHint": "Adding up voice and chat history for this period",
     "relations.noDataTitle": "No data on who is close to whom yet",
+    "relations.everyoneLeft": "Everyone on the board has left the server",
     "relations.openLogSettings": "Open event log settings",
     "relations.noPairsTitle": "No regular pairs yet ({0})",
     "relations.noPairsHint": "{0} people were around in this period. A longer range shows circles more clearly.",

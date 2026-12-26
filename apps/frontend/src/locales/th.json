@@ -2804,6 +2804,7 @@
     "relations.arranging": "กำลังจัดวงเพื่อน",
     "relations.arrangingHint": "รวมประวัติห้องเสียงและแชทของช่วงที่เลือก",
     "relations.noDataTitle": "ยังไม่มีข้อมูลว่าใครสนิทกับใคร",
+    "relations.everyoneLeft": "ทุกคนบนกระดานออกจากเซิร์ฟเวอร์ไปแล้ว",
     "relations.openLogSettings": "ไปที่ตั้งค่าบันทึกเหตุการณ์",
     "relations.noPairsTitle": "ยังไม่มีคู่ที่คุยกันประจำใน {0}",
     "relations.noPairsHint": "มี {0} คนเข้ามาในช่วงนี้ ลองดูช่วงที่ยาวขึ้น วงเพื่อนจะชัดกว่า",

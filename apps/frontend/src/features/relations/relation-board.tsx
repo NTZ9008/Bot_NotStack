@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { relationBoardQuery, relationPresenceQuery } from '@/api/relations';
-import { AlertTriangle, FileText, MessageCircle, type LucideIcon } from '@/components/icons';
+import { AlertTriangle, FileText, MessageCircle, UserX, type LucideIcon } from '@/components/icons';
 import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -106,7 +106,7 @@ export function RelationBoardView({
         ) : (
             <BoardSkeleton />
         );
-    } else if (people.length === 0) {
+    } else if (board.people.length === 0) {
         body = (
             <Message
                 icon={FileText}
@@ -120,6 +120,20 @@ export function RelationBoardView({
                 }
             >
                 {tr('relations.noDataInThisPeriodYet')}
+            </Message>
+        );
+    } else if (people.length === 0) {
+        body = (
+            <Message
+                icon={UserX}
+                title={tr('relations.everyoneLeft')}
+                action={
+                    <Button className="h-11" onClick={() => setOptions({ ...options, showGone: true })}>
+                        {tr('relations.showGone')}
+                    </Button>
+                }
+            >
+                {tr('relations.noPairsAtAll', { 0: formatNumber(board.people.length) })}
             </Message>
         );
     } else {

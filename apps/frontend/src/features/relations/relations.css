@@ -407,6 +407,7 @@
     fill: color-mix(in oklab, var(--line) 8%, var(--card));
     stroke: color-mix(in oklab, var(--line) 8%, var(--card));
     stroke-width: 86;
+    stroke-linecap: round; /* กลุ่มคนเดียวเป็นเส้นยาวศูนย์ ถ้าปลายไม่มนจะไม่ถูกวาดเลย */
     stroke-linejoin: round;
 }
 .rb-blob[data-quiet] {
