@@ -121,6 +121,24 @@ export function resolveStatus(isMember: boolean | null, events: readonly Members
 
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+export const bangkokDay = (at: number | Date): string => dayFormat.format(at);
+
+const THAI_OFFSET_MS = 7 * 60 * 60 * 1000; // ไทยไม่มี DST จึงใช้ offset คงที่ได้
+const DAY_PART_MS = 6 * 60 * 60 * 1000;
+
+// ตัดช่วงเสียงที่ 0, 6, 12, 18 น. เวลาไทย — weekday 0 = จันทร์, slot 0–3 = เช้า บ่าย ค่ำ ดึก
+export function splitVoice(start: number, end: number): { date: string; weekday: number; slot: number; ms: number }[] {
+    const pieces: ReturnType<typeof splitVoice> = [];
+    for (let at = start; at < end;) {
+        const local = at + THAI_OFFSET_MS;
+        const part = Math.floor(local / DAY_PART_MS);
+        const stop = Math.min((part + 1) * DAY_PART_MS - THAI_OFFSET_MS, end);
+        pieces.push({ date: bangkokDay(at), weekday: (new Date(local).getUTCDay() + 6) % 7, slot: (part + 3) % 4, ms: stop - at });
+        at = stop;
+    }
+    return pieces;
+}
+
 export interface ChatExchangeRow {
     at: Date;
     channelId: string;

@@ -21,12 +21,14 @@ import { activityEventLabel } from '../log-manager/utils/activity-humanize.util'
 import { VOICE_KEYS } from '../log-manager/utils/activity-stats.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+    bangkokDay,
     buildVoiceSessions,
     createLink,
     forEachVoiceOverlap,
     groupChatExchanges,
     pairKey,
     resolveStatus,
+    splitVoice,
     toRelationPresence,
     type MembershipEvent,
     type VoiceEvent,
@@ -358,15 +360,29 @@ export class RelationsService {
                         { executorId: b, userId: a },
                     ],
                 },
-                orderBy: { id: 'desc' },
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
                 take: MAX_TIMELINE,
             }),
         ]);
 
         const timeline: RelationTimelineItem[] = [];
         let voiceMs = 0;
+        // สะสมเป็นมิลลิวินาทีแล้วค่อยปัดเป็นนาทีตอนส่ง ไม่ให้เศษของแต่ละรอบหายหรือพอก
+        const byDay = new Map<string, { voiceMs: number; chatExchanges: number }>();
+        const day = (date: string) => {
+            let entry = byDay.get(date);
+            if (!entry) byDay.set(date, (entry = { voiceMs: 0, chatExchanges: 0 }));
+            return entry;
+        };
+        const slotMs = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
+        const channelMs = new Map<string | null, number>();
         forEachVoiceOverlap(buildVoiceSessions(voiceEvents, range.to.getTime()), ({ channelName, start, end }) => {
             voiceMs += end - start;
+            channelMs.set(channelName, (channelMs.get(channelName) ?? 0) + end - start);
+            for (const piece of splitVoice(start, end)) {
+                day(piece.date).voiceMs += piece.ms;
+                slotMs[piece.weekday][piece.slot] += piece.ms;
+            }
             timeline.push({
                 type: 'voice',
                 at: new Date(start).toISOString(),
@@ -375,26 +391,17 @@ export class RelationsService {
                 channelName,
             });
         });
+        for (const row of chatRows) day(bangkokDay(new Date(row.created_at))).chatExchanges += 1;
         for (const group of groupChatExchanges(
             chatRows.map((row) => ({ at: new Date(row.created_at), channelId: row.channel_id, channelName: row.channel_name })),
         )) {
             timeline.push({ type: 'chat', at: group.at.toISOString(), exchanges: group.exchanges, channelName: group.channelName });
         }
-        for (const row of modRows) {
-            timeline.push({
-                type: 'mod',
-                at: row.createdAt.toISOString(),
-                label: activityEventLabel(row.eventKey).label,
-                actorId: row.executorId!,
-                actorName: row.executorName,
-                targetName: row.userName,
-                summary: row.summary,
-            });
-        }
         timeline.sort((x, y) => y.at.localeCompare(x.at));
 
         const counts = { voiceMinutes: Math.round(voiceMs / 60_000), chatExchanges: chatRows.length, modActions: modRows.length };
         const score = relationScore(counts);
+        const minutes = (ms: number) => Math.round(ms / 60_000);
         return {
             ...(a < b ? { a, b } : { a: b, b: a }),
             days: storedDays,
@@ -404,6 +411,19 @@ export class RelationsService {
             tier: relationTier(score, storedDays),
             timeline: timeline.slice(0, MAX_TIMELINE),
             truncated: timeline.length > MAX_TIMELINE,
+            perDay: [...byDay]
+                .sort(([x], [y]) => x.localeCompare(y))
+                .map(([date, entry]) => ({ date, voiceMinutes: minutes(entry.voiceMs), chatExchanges: entry.chatExchanges })),
+            perSlot: slotMs.map((row) => row.map(minutes)),
+            channels: [...channelMs].sort((x, y) => y[1] - x[1]).map(([name, ms]) => ({ name, voiceMinutes: minutes(ms) })),
+            mods: modRows.map((row) => ({
+                at: row.createdAt.toISOString(),
+                label: activityEventLabel(row.eventKey).label,
+                actorId: row.executorId!,
+                actorName: row.executorName,
+                targetName: row.userName,
+                summary: row.summary,
+            })),
         };
     }
 

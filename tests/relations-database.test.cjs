@@ -147,12 +147,34 @@ test('link detail matches the board totals and explains the connection', async (
     });
     const detail = await relations.linkDetail('g1', '10002', '10001', 30);
     assert.deepEqual([detail.a, detail.b, detail.voiceMinutes, detail.chatExchanges, detail.modActions], ['10001', '10002', 60, 1, 1]);
+    assert.deepEqual([detail.days, detail.tier], [1, 2]);
     assert.deepEqual(
         detail.timeline.map((item) => item.type),
-        ['mod', 'chat', 'voice'],
+        ['chat', 'voice'],
     );
-    assert.equal(detail.timeline[0].actorName, 'Boat');
-    assert.equal(detail.timeline[2].minutes, 60);
+    assert.equal(detail.timeline[1].minutes, 60);
+    assert.equal(detail.mods[0].actorName, 'Boat');
+    assert.deepEqual(detail.channels, [{ name: 'Lobby', voiceMinutes: 60 }]);
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    assert.deepEqual([sum(detail.perDay.map((day) => day.voiceMinutes)), sum(detail.perDay.map((day) => day.chatExchanges))], [60, 1]);
+    assert.equal(sum(detail.perSlot.flat()), 60);
+});
+
+test('graphs count every session even when the timeline is cut', async () => {
+    await prisma.activityEvent.createMany({
+        data: Array.from({ length: 320 }, (_, i) => [
+            vc('voiceJoin', '10001', i * 5 + 10),
+            vc('voiceJoin', '10002', i * 5 + 10),
+            vc('voiceLeave', '10001', i * 5 + 8),
+            vc('voiceLeave', '10002', i * 5 + 8),
+        ]).flat(),
+    });
+    const detail = await relations.linkDetail('g1', '10001', '10002', 30);
+    assert.deepEqual([detail.timeline.length, detail.truncated], [300, true]);
+    assert.equal(
+        detail.perDay.reduce((total, day) => total + day.voiceMinutes, 0),
+        detail.voiceMinutes,
+    );
 });
 
 test('person history includes what they did to others and pages by cursor', async () => {

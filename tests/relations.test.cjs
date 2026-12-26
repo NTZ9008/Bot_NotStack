@@ -9,6 +9,7 @@ const {
     forEachVoiceOverlap,
     groupChatExchanges,
     resolveStatus,
+    splitVoice,
     toRelationPresence,
 } = require('../apps/backend/dist/relations/relations.util');
 const { relationPresenceLine, relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
@@ -305,4 +306,17 @@ test('line color grows with the amount and is scaled within each kind of relatio
     assert.ok(new Set(steps).size === steps.length);
     // ข้อมูลน้อยมากต้องไม่ได้สีสดเต็มที่
     assert.ok(linkColorMix(5, 5) < 60);
+});
+
+test('a voice session is split at Thai midnight and at each part of the day', () => {
+    // อาทิตย์ 1 พ.ย. 2026 23:30 ถึง จันทร์ 06:15 เวลาไทย
+    const pieces = splitVoice(Date.parse('2026-11-01T16:30:00Z'), Date.parse('2026-11-01T23:15:00Z'));
+    assert.deepEqual(
+        pieces.map((p) => [p.date, p.weekday, p.slot, p.ms / 60_000]),
+        [
+            ['2026-11-01', 6, 2, 30],
+            ['2026-11-02', 0, 3, 360],
+            ['2026-11-02', 0, 0, 15],
+        ],
+    );
 });

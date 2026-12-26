@@ -180,10 +180,19 @@ export interface RelationBoard {
     hiddenPeople: number;
 }
 
+export interface RelationModItem {
+    at: string;
+    label: string;
+    actorId: string;
+    actorName: string | null;
+    targetName: string | null;
+    summary: string | null;
+}
+
 export type RelationTimelineItem =
     | { type: 'voice'; at: string; endAt: string; minutes: number; channelName: string | null }
     | { type: 'chat'; at: string; exchanges: number; channelName: string | null }
-    | { type: 'mod'; at: string; label: string; actorId: string; actorName: string | null; targetName: string | null; summary: string | null };
+    | ({ type: 'mod' } & RelationModItem);
 
 export interface RelationLinkDetail extends RelationCounts {
     a: string;
@@ -193,6 +202,12 @@ export interface RelationLinkDetail extends RelationCounts {
     kind: RelationKind;
     tier: RelationTier;
     timeline: RelationTimelineItem[];
+    // ข้อมูลกราฟนับครบทุกรายการ ไม่ถูกตัดตาม timeline — วันเป็นเวลาไทย เรียงเก่าไปใหม่
+    perDay: { date: string; voiceMinutes: number; chatExchanges: number }[];
+    // นาทีในห้องเสียง แถวคือจันทร์–อาทิตย์ คอลัมน์คือเช้า บ่าย ค่ำ ดึก
+    perSlot: number[][];
+    channels: { name: string | null; voiceMinutes: number }[];
+    mods: RelationModItem[];
     // ตัดรายการเก่าออกจาก timeline หรือไม่ (ตัวเลขสรุปยังนับครบ)
     truncated: boolean;
 }
