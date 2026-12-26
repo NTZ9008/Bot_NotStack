@@ -25,13 +25,30 @@ import { layoutRings, RINGS } from './map-layout';
 import { Face, linkText, PersonChip, personName, STATUS_DOT, TIER_LABELS, TierWord, type BoardData, type BoardNav } from './parts';
 import './relations.css';
 
+// ขนาดรูปและชื่อบนวงแหวนต้องตรงกับ RING_BOXES ใน map-layout.ts
 // พื้นที่วาดรอบวงแหวน (px) จุดศูนย์กลางอยู่สูงกว่ากลางเล็กน้อยเพื่อเว้นที่ให้ชื่อใต้คนล่างสุด
 const STAGE = {
     wide: { width: 720, height: 720, cy: 349 },
     compact: { width: 376, height: 414, cy: 201 },
 };
 
-export function PersonView({ guildId, userId, data, nav, range }: { guildId: string; userId: string; data: BoardData; nav: BoardNav; range: string }) {
+export function PersonView({
+    guildId,
+    userId,
+    data,
+    nav,
+    range,
+    tab,
+    onTab,
+}: {
+    guildId: string;
+    userId: string;
+    data: BoardData;
+    nav: BoardNav;
+    range: string;
+    tab: string;
+    onTab(tab: string): void;
+}) {
     const { board, people, byId, presences } = data;
     const person = byId.get(userId)!;
 
@@ -91,7 +108,7 @@ export function PersonView({ guildId, userId, data, nav, range }: { guildId: str
                         />
                         {/* จอแคบไม่มีที่ระหว่างตรงกลางกับชั้นในสุด ชื่ออยู่ที่หัวเรื่องแล้ว */}
                         {isWide && (
-                            <span className="rb-halo absolute top-full left-1/2 mt-1 max-w-[14cqw] -translate-x-1/2 truncate text-[13px] leading-tight font-semibold">
+                            <span className="rb-halo absolute top-full left-1/2 mt-1 max-w-[12.2cqw] -translate-x-1/2 truncate text-[13px] leading-tight font-semibold">
                                 {person.name}
                             </span>
                         )}
@@ -121,11 +138,12 @@ export function PersonView({ guildId, userId, data, nav, range }: { guildId: str
                                 <span
                                     className={cn(
                                         'rb-halo absolute top-full left-1/2 mt-1 -translate-x-1/2 text-[13px] leading-tight font-semibold',
-                                        isWide ? 'max-w-[14cqw]' : 'max-w-[17cqw]',
+                                        isWide ? 'max-w-[12.2cqw]' : 'max-w-[15cqw]',
                                     )}
                                 >
                                     <span className="block truncate">{personName(byId, id)}</span>{' '}
-                                    {amount && <span className="block truncate font-medium text-muted-foreground">{amount}</span>}
+                                    {/* บรรทัดที่สองไม่ย่อตามพื้นที่วาด แคบกว่าเต็มขนาดแล้วจะไปอยู่ใต้รูปคนข้างๆ */}
+                                    {amount && <span className="hidden truncate font-medium text-muted-foreground @min-[720px]:block">{amount}</span>}
                                 </span>
                             </button>
                         );
@@ -177,7 +195,7 @@ export function PersonView({ guildId, userId, data, nav, range }: { guildId: str
             <div className="min-w-0 space-y-4">
                 <PersonFacts guildId={guildId} person={person} presence={presences[userId]} role={roleName(data, person)} />
                 <Card className="p-4">
-                    <Tabs defaultValue="near">
+                    <Tabs value={tab} onValueChange={onTab}>
                         <TabsList aria-label={tr('relations.aboutPerson')} className="h-12! w-full pointer-coarse:h-13!">
                             <TabsTrigger value="near" className="h-full">
                                 {tr('relations.closePeople')}

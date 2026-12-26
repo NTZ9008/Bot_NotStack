@@ -216,10 +216,50 @@ export function layoutMap(groups: readonly BoardGroup[], links: readonly CircleL
     return { groups: result, at };
 }
 
-export const RINGS = { wide: { 4: 120, 3: 214, 2: 294 }, compact: { 4: 64, 3: 115, 2: 156 } };
+export const RINGS = { wide: { 4: 132, 3: 228, 2: 306 }, compact: { 4: 66, 3: 117, 2: 158 } };
 const RING_CAPS = { wide: { total: 12, inner: 7 }, compact: { total: 6, inner: 4 } };
-const LABEL_GAP = 26; // องศาที่เว้นสองข้างของด้านบนไว้ให้ป้ายชื่อชั้น
+const LABEL_GAPS = [20, 30, 40, 50]; // องศาที่ลองเว้นสองข้างของด้านบนไว้ให้ป้ายชื่อชั้น
 const ROTATIONS = 48;
+
+// กรอบของสิ่งที่วาดรอบจุดหนึ่ง: ครึ่งความกว้าง ขอบบน ขอบล่าง
+type Box = readonly [half: number, top: number, bottom: number];
+
+// ขนาดที่ person-view.tsx วาดจริง หน่วยเดียวกับ RINGS แก้ที่หนึ่งต้องแก้อีกที่
+// ตัวหนังสือไม่ย่อตามพื้นที่วาด จึงคิดที่ขนาดเล็กสุดของแต่ละชุด: จอใหญ่ 640px จากเต็ม 720 จอแคบราว 350px จากเต็ม 376 (มือถือกว้าง 375)
+export const RING_BOXES: Record<'wide' | 'compact', { person: Box[]; self: Box[]; label: Record<2 | 3 | 4, Box> }> = {
+    wide: {
+        person: [
+            [27, -27, 27],
+            [44, 31, 64],
+        ],
+        self: [
+            [46, -46, 46],
+            [44, 50, 67],
+        ],
+        label: { 4: [50, -12, 12], 3: [31, -12, 12], 2: [50, -12, 12] },
+    },
+    compact: {
+        person: [
+            [24, -24, 24],
+            [28, 28, 46],
+        ],
+        self: [[28, -28, 28]],
+        label: { 4: [45, -11, 11], 3: [29, -11, 11], 2: [45, -11, 11] },
+    },
+};
+
+// ระยะที่กรอบของสองจุดซ้อนกันลึกที่สุด (0 = ไม่ทับ)
+export function overlap(p: Point, own: readonly Box[], q: Point, others: readonly Box[]): number {
+    let depth = 0;
+    for (const [half, top, bottom] of own) {
+        for (const [otherHalf, otherTop, otherBottom] of others) {
+            const across = half + otherHalf - Math.abs(p.x - q.x);
+            const down = Math.min(p.y + bottom, q.y + otherBottom) - Math.max(p.y + top, q.y + otherTop);
+            depth = Math.max(depth, Math.min(across, down));
+        }
+    }
+    return depth;
+}
 
 export function layoutRings(links: readonly CircleLink[], self: string, compact: boolean) {
     const mode = compact ? 'compact' : 'wide';
@@ -240,25 +280,39 @@ export function layoutRings(links: readonly CircleLink[], self: string, compact:
         }
     }
 
+    const { person, self: selfBoxes, label } = RING_BOXES[mode];
+    const fixed = [
+        { at: { x: 0, y: 0 }, boxes: selfBoxes },
+        ...([4, 3, 2] as const).map((tier) => ({ at: { x: 0, y: -RINGS[mode][tier] }, boxes: [label[tier]] })),
+    ];
     const placed: (Point & { userId: string; tier: RelationTier })[] = [];
     for (const tier of [4, 3, 2] as const) {
-        const ring = seated.filter((person) => person.tier === tier);
+        const ring = seated.filter((seat) => seat.tier === tier);
         const radius = RINGS[mode][tier];
         let best: typeof placed = [];
-        let bestGap = -1;
-        // เว้นเท่ากันในชั้น แล้วหมุนทั้งชั้นหามุมที่ห่างจากคนที่วางแล้วมากที่สุด
-        // เริ่มจากครึ่งช่อง ชั้นในสุดที่ทุกมุมห่างเท่ากันจะได้สมมาตรและไม่บังป้ายด้านบน
-        for (let turn = 0; turn < ROTATIONS && ring.length; turn++) {
-            const mine = ring.map((person, i) => {
-                const degrees = -90 + LABEL_GAP + (360 - 2 * LABEL_GAP) * ((i + ((turn + ROTATIONS / 2) % ROTATIONS) / ROTATIONS) / ring.length);
+        let bestClash = Infinity;
+        let bestGap = 0;
+        // เว้นเท่ากันในชั้น แล้วหมุนทั้งชั้นหามุมที่รูป ชื่อ และป้ายไม่ทับกัน ถ้าเท่ากันเอามุมที่ห่างจากคนอื่นที่สุด
+        // เริ่มจากครึ่งช่อง ชั้นในสุดที่ทุกมุมห่างเท่ากันจะได้สมมาตร
+        for (let step = 0; step < ROTATIONS * LABEL_GAPS.length && ring.length; step++) {
+            const turn = ((step + ROTATIONS / 2) % ROTATIONS) / ROTATIONS;
+            const labelGap = LABEL_GAPS[Math.floor(step / ROTATIONS)]!;
+            const mine = ring.map((seat, i) => {
+                const degrees = -90 + labelGap + ((360 - 2 * labelGap) * (i + turn)) / ring.length;
                 const angle = (degrees * Math.PI) / 180;
-                return { ...person, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+                return { ...seat, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
             });
             let gap = Infinity;
+            let clash = 0;
             mine.forEach((p, i) => {
-                for (const q of [...placed, ...mine.slice(i + 1)]) gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
+                clash = Math.max(clash, ...fixed.map(({ at, boxes }) => overlap(p, person, at, boxes)));
+                for (const q of [...placed, ...mine.slice(i + 1)]) {
+                    clash = Math.max(clash, overlap(p, person, q, person));
+                    gap = Math.min(gap, Math.hypot(p.x - q.x, p.y - q.y));
+                }
             });
-            if (gap > bestGap + 1e-9) {
+            if (clash < bestClash - 1e-9 || (clash < bestClash + 1e-9 && gap > bestGap + 1e-9)) {
+                bestClash = clash;
                 bestGap = gap;
                 best = mine;
             }

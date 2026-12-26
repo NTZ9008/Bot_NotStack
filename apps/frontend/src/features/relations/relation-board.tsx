@@ -48,6 +48,8 @@ export function RelationBoardView({
 }) {
     const [options, setOptions] = useState(DEFAULT_OPTIONS);
     const [openGroup, setOpenGroup] = useState<string | null>(null);
+    // อยู่ที่นี่เพราะหน้าคนถูกสร้างใหม่ตอนเปลี่ยนช่วงเวลา
+    const [personTab, setPersonTab] = useState('near');
     const { grouping, excludedRoles, allLines, showGone, includeBots } = options;
     const days = search.days ?? 30;
 
@@ -144,7 +146,16 @@ export function RelationBoardView({
     } else if (level.level !== 'server') {
         body = (
             <div className={LAYOUT}>
-                <PersonView key={level.person} guildId={guildId} userId={level.person} data={data} nav={nav} range={RANGES()[range]!.long} />
+                <PersonView
+                    key={level.person}
+                    guildId={guildId}
+                    userId={level.person}
+                    data={data}
+                    nav={nav}
+                    range={RANGES()[range]!.long}
+                    tab={personTab}
+                    onTab={setPersonTab}
+                />
             </div>
         );
     } else if (people.length === 0) {

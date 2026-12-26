@@ -28,7 +28,7 @@ const {
     zoomAt,
 } = require('../apps/frontend/src/features/relations/layout.ts');
 const { findCircles, groupByCircle, groupByRole, linksOf, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
-const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
+const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RING_BOXES, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
 const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
 
@@ -439,12 +439,23 @@ test('an opened person keeps their links even when an option hides them', () => 
     assert.deepEqual(linksOf(links, 'a', new Set(['a', 'b'])), [links[2]]);
 });
 
+// กรอบ [ครึ่งความกว้าง, ขอบบน, ขอบล่าง] ของสองจุดทับกันเกินครึ่งหน่วยหรือไม่
+const hits = (p, own, q, others) =>
+    own.some(([half, top, bottom]) =>
+        others.some(
+            ([otherHalf, otherTop, otherBottom]) =>
+                Math.abs(p.x - q.x) < half + otherHalf - 0.5 && Math.min(p.y + bottom, q.y + otherBottom) - Math.max(p.y + top, q.y + otherTop) > 0.5,
+        ),
+    );
+
 test('rings never crowd faces for any mix of tiers and report everyone else', () => {
     const tie = (i, tier) => ({ a: 'me', b: `p${String(i).padStart(2, '0')}`, score: tier * 1000 - i, tier });
-    for (const [compact, cap, inner, gap, face] of [
-        [false, 12, 7, 76, 27],
-        [true, 6, 4, 62, 22],
+    for (const [compact, cap, inner, gap] of [
+        [false, 12, 7, 76],
+        [true, 6, 4, 62],
     ]) {
+        const mode = compact ? 'compact' : 'wide';
+        const { person, self, label } = RING_BOXES[mode];
         for (let four = 0; four <= cap + 1; four++) {
             for (let three = 0; three <= cap; three++) {
                 for (let two = 0; two <= cap; two++) {
@@ -459,12 +470,15 @@ test('rings never crowd faces for any mix of tiers and report everyone else', ()
                     assert.equal(placed.length + rest.length, tiers.length);
                     assert.ok(rest.includes(tie(tiers.length - 1, 1).b));
                     assert.deepEqual(rest, [...rest].sort());
-                    // ป้ายชื่อชั้นในสุด (กว้างราว 88 สูง 20) อยู่บนเส้นวงด้านบน ต้องไม่มีหน้าคนมาบัง
-                    const top = RINGS[compact ? 'compact' : 'wide'][4];
-                    const clear = ({ x, y }) => Math.hypot(Math.max(0, Math.abs(x) - 44), Math.max(0, Math.abs(y + top) - 10)) >= face;
-                    assert.ok(placed.filter((p) => p.tier === 4).every(clear), `${four}/${three}/${two}`);
+                    // รูปกับชื่อของทุกคนต้องไม่ทับกันเอง ไม่ทับคนตรงกลาง และไม่ทับป้ายชื่อชั้นใด
+                    const mix = `${mode} ${four}/${three}/${two}`;
+                    placed.forEach((p, i) => {
+                        for (const q of placed.slice(i + 1)) assert.ok(!hits(p, person, q, person), `${mix} person`);
+                        assert.ok(!hits(p, person, { x: 0, y: 0 }, self), `${mix} self`);
+                        for (const tier of [4, 3, 2]) assert.ok(!hits(p, person, { x: 0, y: -RINGS[mode][tier] }, [label[tier]]), `${mix} label ${tier}`);
+                    });
                     assert.ok(closest(placed) >= gap, `${four}/${three}/${two} ${closest(placed)}`);
-                    for (const p of placed) assert.ok(Math.abs(Math.hypot(p.x, p.y) - RINGS[compact ? 'compact' : 'wide'][p.tier]) < 1e-6);
+                    for (const p of placed) assert.ok(Math.abs(Math.hypot(p.x, p.y) - RINGS[mode][p.tier]) < 1e-6);
                 }
             }
         }
