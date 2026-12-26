@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+    RELATION_BOARD_MAX_LINKS,
     RELATION_CHAT_WINDOW_MINUTES,
     RELATION_LINK_MAX_ITEMS,
     relationKind,
@@ -37,7 +38,6 @@ import {
 
 const DAY_MS = 86_400_000;
 const MAX_PEOPLE = 200; // มากกว่านี้กระดานอ่านไม่รู้เรื่องและลาก/ซูมไม่ลื่น
-const MAX_LINKS = 500;
 const MAX_VOICE_ROWS = 100_000;
 const MAX_CHAT_ROWS = 20_000;
 const DISCORD_LOOKUPS = 5;
@@ -317,7 +317,7 @@ export class RelationsService {
             links: links
                 .filter((link) => onBoard.has(link.a) && onBoard.has(link.b))
                 .sort((x, y) => y.score - x.score)
-                .slice(0, MAX_LINKS),
+                .slice(0, RELATION_BOARD_MAX_LINKS),
             hiddenPeople: Math.max(0, ranked.length - MAX_PEOPLE),
         };
     }

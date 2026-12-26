@@ -89,7 +89,17 @@ function RolePicker({ roles, excluded, onChange }: { roles: RelationRole[]; excl
     );
 }
 
-export function OptionsPopover({ options, roles, onChange }: { options: BoardOptions; roles: RelationRole[]; onChange(patch: Partial<BoardOptions>): void }) {
+export function OptionsPopover({
+    options,
+    roles,
+    modMap,
+    onChange,
+}: {
+    options: BoardOptions;
+    roles: RelationRole[];
+    modMap: boolean;
+    onChange(patch: Partial<BoardOptions>): void;
+}) {
     const switches = [
         { key: 'allLines', label: tr('relations.allLines'), hint: tr('relations.allLinesHint') },
         { key: 'showGone', label: tr('relations.showGone'), hint: tr('relations.showGoneHint') },
@@ -124,7 +134,8 @@ export function OptionsPopover({ options, roles, onChange }: { options: BoardOpt
                     <RolePicker roles={roles} excluded={options.excludedRoles} onChange={(excludedRoles) => onChange({ excludedRoles })} />
                 )}
                 <div className="border-t pt-1.5">
-                    {switches.map(({ key, label, hint }) => (
+                    {/* แผนที่แอดมินแสดงคนที่ออกไปแล้วและเส้นครบเสมอ */}
+                    {(modMap ? switches.filter(({ key }) => key === 'includeBots') : switches).map(({ key, label, hint }) => (
                         <Label key={key} className="flex min-h-12 items-center gap-3 py-1 font-medium">
                             <span className="min-w-0 flex-1">
                                 {label}

@@ -17,13 +17,17 @@ export function ModView({ data, nav, groups }: { data: BoardData; nav: BoardNav;
     return (
         <>
             <Card className={MAP_CARD}>
-                <MapHeading title={tr('relations.modsTitle', { 0: formatNumber(targets) })}>{tr('relations.modsHint')}</MapHeading>
+                <MapHeading title={tr(targets === 1 ? 'relations.modsTitleOne' : 'relations.modsTitle', { 0: formatNumber(targets) })}>
+                    {tr('relations.modsHint')}
+                </MapHeading>
                 <CircleMap data={data} nav={nav} groups={groups} mods={mods} />
             </Card>
             <Card className="min-w-0 gap-1.5 p-4">
                 <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 px-1 text-[0.9375rem] font-bold outline-none">
                     {tr('relations.whoActedOnWhom')}
                 </h2>
+                {/* จอแคบซ่อนแผนที่ คำอธิบายจึงต้องอยู่ที่นี่ */}
+                <p className="px-1 text-[13px] text-muted-foreground @min-[640px]:hidden">{tr('relations.modsHint')}</p>
                 <ul>
                     {pageItems.map(({ actorId, targetId, total }) => (
                         <li key={`${actorId}:${targetId}`}>

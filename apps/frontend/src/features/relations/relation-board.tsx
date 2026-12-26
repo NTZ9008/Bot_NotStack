@@ -61,7 +61,8 @@ export function RelationBoardView({
     const onBoard = useMemo(() => new Set(byId.keys()), [byId]);
     const level = resolveLevel(search, onBoard);
     // คนที่ถูกแบนหรือเตะคือคนที่แท็บแอดมินลงมือพูดถึง จึงเห็นเสมอ
-    const withGone = showGone || (tab === 'mods' && level.level === 'server');
+    const modMap = tab === 'mods' && level.level === 'server';
+    const withGone = showGone || modMap;
     const { people, links } = useMemo(() => {
         const people = board?.people.filter((person) => withGone || person.status === 'member') ?? [];
         const shown = new Set(people.map((person) => person.userId));
@@ -245,7 +246,7 @@ export function RelationBoardView({
                 />
                 <div className="flex min-w-0 flex-1 basis-72 items-center gap-3.5 sm:justify-end">
                     <PersonSearch byId={byId} groups={groups} onPick={nav.openPerson} />
-                    <OptionsPopover options={options} roles={board?.roles ?? []} onChange={(patch) => setOptions({ ...options, ...patch })} />
+                    <OptionsPopover options={options} roles={board?.roles ?? []} modMap={modMap} onChange={(patch) => setOptions({ ...options, ...patch })} />
                 </div>
             </div>
 

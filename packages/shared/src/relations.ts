@@ -72,6 +72,9 @@ export const relationBoardQuerySchema = z.object({
 });
 export type RelationBoardQuery = z.output<typeof relationBoardQuerySchema>;
 
+// จำนวนเส้นสูงสุดบนกระดาน เก็บเส้นที่คะแนนมากที่สุดไว้
+export const RELATION_BOARD_MAX_LINKS = 500;
+
 export const RELATION_PRESENCE_MAX_IDS = 200;
 
 export const relationPresenceQuerySchema = z.object({

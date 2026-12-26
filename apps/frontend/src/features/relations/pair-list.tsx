@@ -1,4 +1,4 @@
-import type { RelationLink } from '@notstack/shared';
+import { RELATION_BOARD_MAX_LINKS, type RelationLink } from '@notstack/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { DataTable } from '@/components/data-table';
@@ -9,9 +9,11 @@ import { cn } from '@/lib/utils';
 import { Face, personName, TierWord, type BoardData, type BoardNav } from './parts';
 
 export function PairList({ data, nav, allLines, range }: { data: BoardData; nav: BoardNav; allLines: boolean; range: string }) {
-    const { byId, links } = data;
+    const { board, byId, links } = data;
     // API เรียงคะแนนมากไปน้อยมาแล้ว
     const pairs = useMemo(() => links.filter((link) => allLines || link.tier > 1), [links, allLines]);
+    // กระดานเต็มแล้วยังมีคู่ที่ไม่ได้ส่งมา จำนวนที่นับได้จึงเป็นแค่ขั้นต่ำ
+    const count = `${formatNumber(pairs.length)}${board.links.length >= RELATION_BOARD_MAX_LINKS ? '+' : ''}`;
     const most = (metric: 'voiceMinutes' | 'chatExchanges') => Math.max(1, ...pairs.map((pair) => pair[metric]));
     const [mostVoice, mostChat] = [most('voiceMinutes'), most('chatExchanges')];
 
@@ -66,7 +68,7 @@ export function PairList({ data, nav, allLines, range }: { data: BoardData; nav:
                     {tr('relations.closestPairs')}
                 </h2>
                 <p className="text-muted-foreground">
-                    {tr(allLines ? 'relations.allPairsCount' : 'relations.pairsCount', { 0: formatNumber(pairs.length), 1: range })}
+                    {tr(allLines ? 'relations.allPairsCount' : 'relations.pairsCount', { 0: count, 1: range })} {tr('relations.closestFirst')}
                 </p>
             </div>
             <div className="[&_nav]:px-4 [&_nav]:pb-3 @min-[640px]:[&_nav]:px-5.5 @min-[640px]:[&_td:first-child]:pl-5.5 @min-[640px]:[&_th:first-child]:pl-5.5 pointer-coarse:[&_nav_button]:size-11 pointer-coarse:[&_select]:h-11! [&_td]:py-2 [&_th]:w-[22%] [&_th:first-child]:w-[34%] pointer-coarse:[&_th_button]:min-h-11">

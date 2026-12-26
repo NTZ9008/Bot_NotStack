@@ -142,7 +142,9 @@ export function CircleMap({
                                         className={cn(
                                             'group absolute -translate-1/2 rounded-full outline-none focus-visible:z-10',
                                             // จางเฉพาะรูปกับชื่อ พื้นใต้รูปต้องทึบอยู่ ไม่ให้เห็นเส้นลอดผ่าน
-                                            dimmed && !lit.has(id) && '[&_img]:opacity-30 [&>.rb-halo]:opacity-30',
+                                            dimmed && !lit.has(id) && '[&_img]:opacity-30',
+                                            // แผนที่แอดมินจางค้างตลอด ชื่อจึงต้องยังอ่านออก
+                                            dimmed && !lit.has(id) && (mods ? '[&>.rb-halo]:text-muted-foreground' : '[&>.rb-halo]:opacity-30'),
                                         )}
                                         style={place(map.at.get(id)!)}
                                     >
