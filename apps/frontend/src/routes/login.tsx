@@ -75,7 +75,9 @@ function LoginPage() {
     const botName = info?.bot?.name ?? DEFAULT_BOT.name;
 
     return (
-        <div className={`landing dark landing-grain relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground ${newYearTheme()}`}>
+        <div
+            className={`landing dark landing-grain relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground ${newYearTheme()}`}
+        >
             {/* ฉากเดียวกับ hero หน้า landing: ไฟส่อง + พื้นเวทีเส้นตาราง + ตัวหนังสือลายน้ำ */}
             <div aria-hidden className="landing-stage-light absolute inset-0 -z-10" />
             {newYearTheme() ? (

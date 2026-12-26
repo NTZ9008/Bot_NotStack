@@ -460,25 +460,25 @@ function Hero({ inviteUrl }: { inviteUrl?: string | null }) {
 
                 {/* 🪷 ชั่วคราว: ช่วงลอยกระทงให้มาสคอตยืนบนกระทงยักษ์ — หลังเทศกาลถอด wrapper นี้ออก */}
                 <LoyKrathongRaft>
-                        <div className="flex items-end">
-                            {HERO_CREW().map((crew, index) => (
-                                <Reveal key={crew.src} delay={crew.delay} className={crew.center ? 'z-10 -mx-1 sm:mx-2' : ''}>
-                                    {/* ขยับขึ้นลงทั้งตัวพร้อมการ์ด ให้ดูเหมือนถืออยู่จริง */}
-                                    <div className="landing-mascot-bob relative" style={{ animationDelay: `${crew.idle}ms` }}>
-                                        <Mascot
-                                            src={festivalCrew?.[index] ?? crew.src}
-                                            motion="none"
-                                            eager
-                                            className={`w-auto [aspect-ratio:auto_0.345] ${crew.mirror ? '-scale-x-100' : ''} ${
-                                                crew.center ? 'h-[clamp(16rem,56svh,40rem)]' : 'h-[clamp(14.5rem,51svh,36rem)]'
-                                            }`}
-                                        />
-                                        {/* ช่วงเทศกาลคนกลางถือของอยู่ (โคม) ไม่ให้ป้ายบัง */}
-                                        {!(festivalCrew && crew.center) && <HeldCard {...crew.card} />}
-                                    </div>
-                                </Reveal>
-                            ))}
-                        </div>
+                    <div className="flex items-end">
+                        {HERO_CREW().map((crew, index) => (
+                            <Reveal key={crew.src} delay={crew.delay} className={crew.center ? 'z-10 -mx-1 sm:mx-2' : ''}>
+                                {/* ขยับขึ้นลงทั้งตัวพร้อมการ์ด ให้ดูเหมือนถืออยู่จริง */}
+                                <div className="landing-mascot-bob relative" style={{ animationDelay: `${crew.idle}ms` }}>
+                                    <Mascot
+                                        src={festivalCrew?.[index] ?? crew.src}
+                                        motion="none"
+                                        eager
+                                        className={`w-auto [aspect-ratio:auto_0.345] ${crew.mirror ? '-scale-x-100' : ''} ${
+                                            crew.center ? 'h-[clamp(16rem,56svh,40rem)]' : 'h-[clamp(14.5rem,51svh,36rem)]'
+                                        }`}
+                                    />
+                                    {/* ช่วงเทศกาลคนกลางถือของอยู่ (โคม) ไม่ให้ป้ายบัง */}
+                                    {!(festivalCrew && crew.center) && <HeldCard {...crew.card} />}
+                                </div>
+                            </Reveal>
+                        ))}
+                    </div>
                 </LoyKrathongRaft>
             </div>
         </section>

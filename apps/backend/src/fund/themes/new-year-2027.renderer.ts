@@ -86,8 +86,23 @@ function drawMidnightClock(ctx: SKRSContext2D, cx: number, cy: number, r: number
 
 // เส้นขอบฟ้าเมืองกลางคืนด้านล่างการ์ด: [x, กว้าง, สูง]
 const TOWERS = [
-    [0, 62, 52], [66, 40, 78], [110, 70, 44], [184, 36, 92], [224, 64, 58], [292, 48, 74], [344, 78, 46], [426, 42, 84], [472, 66, 54],
-    [542, 50, 70], [596, 74, 48], [674, 38, 96], [716, 62, 60], [782, 46, 80], [832, 72, 50], [908, 40, 88], [952, 68, 58],
+    [0, 62, 52],
+    [66, 40, 78],
+    [110, 70, 44],
+    [184, 36, 92],
+    [224, 64, 58],
+    [292, 48, 74],
+    [344, 78, 46],
+    [426, 42, 84],
+    [472, 66, 54],
+    [542, 50, 70],
+    [596, 74, 48],
+    [674, 38, 96],
+    [716, 62, 60],
+    [782, 46, 80],
+    [832, 72, 50],
+    [908, 40, 88],
+    [952, 68, 58],
 ] as const;
 
 function drawSkyline(ctx: SKRSContext2D, height: number): void {
@@ -430,11 +445,7 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
 
         ctx.fillStyle = X.cream;
         ctx.font = bodyFont(500, 17);
-        ctx.fillText(
-            truncateText(ctx, `/ เป้าหมาย ${formatBaht(data.target)}`, Math.max(0, pw - amtW - bahtW - 24)),
-            px + amtW + bahtW + 22,
-            y + 86,
-        );
+        ctx.fillText(truncateText(ctx, `/ เป้าหมาย ${formatBaht(data.target)}`, Math.max(0, pw - amtW - bahtW - 24)), px + amtW + bahtW + 22, y + 86);
 
         // Festive Gradient Progress Bar with Firework Markers
         const barY = y + 114;
@@ -477,11 +488,7 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
         ctx.textAlign = 'left';
         ctx.fillStyle = X.muted;
         ctx.font = bodyFont(500, 14);
-        ctx.fillText(
-            data.remaining > 0 ? `คงเหลือที่ต้องเก็บอีก ${formatBaht(data.remaining)}` : 'เก็บยอดครบตามเป้าหมาย 100% แล้ว!',
-            px,
-            y + 164,
-        );
+        ctx.fillText(data.remaining > 0 ? `คงเหลือที่ต้องเก็บอีก ${formatBaht(data.remaining)}` : 'เก็บยอดครบตามเป้าหมาย 100% แล้ว!', px, y + 164);
         ctx.textAlign = 'right';
         ctx.fillStyle = X.gold;
         ctx.font = bodyFont(700, 14);
@@ -494,7 +501,8 @@ export const ReportThemeNewYear2027: ReportThemeRenderer = {
             {
                 title: 'ยอดคงค้างรวม • OUTSTANDING',
                 value: formatBaht(data.remaining),
-                sub: data.outstandingMemberCount > 0 ? `ค้างชำระ ${data.outstandingMemberCount} คน · ${data.rateLabel}` : `เก็บครบทุกคนแล้ว · ${data.rateLabel}`,
+                sub:
+                    data.outstandingMemberCount > 0 ? `ค้างชำระ ${data.outstandingMemberCount} คน · ${data.rateLabel}` : `เก็บครบทุกคนแล้ว · ${data.rateLabel}`,
                 accent: X.magenta,
                 valColor: data.remaining > 0 ? '#FCA5A5' : X.emeraldText,
                 badge: 'gift' as const,
