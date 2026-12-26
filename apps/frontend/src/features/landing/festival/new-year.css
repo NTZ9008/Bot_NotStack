@@ -56,14 +56,14 @@
     animation-duration: 18s !important; /* ชนะค่า inline ของแต่ละชิ้น */
 }
 
-/* ไฟประดับกะพริบ */
-.ny-bulb {
+/* ไฟประดับหรี่-สว่างทั้งสาย (ไม่กะพริบทีละดวง: ดวงไฟอยู่ใน <pattern> เบราว์เซอร์ต้องวาดใหม่ทุกเฟรม) */
+.ny-lights {
     animation: ny-twinkle 3.2s ease-in-out infinite;
 }
 
 @keyframes ny-twinkle {
     50% {
-        opacity: 0.45;
+        opacity: 0.6;
     }
 }
 
@@ -117,7 +117,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     /* หยุดนิ่ง แต่ยังเห็นอยู่ */
-    .ny-bulb {
+    .ny-lights {
         animation: none;
     }
     .ny-firework {

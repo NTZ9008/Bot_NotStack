@@ -121,11 +121,11 @@ const BULBS = [
 export function NewYearLights() {
     if (!isNewYearSeason()) return null;
     return (
-        <svg aria-hidden className="pointer-events-none absolute inset-x-6 top-full h-3.5 w-[calc(100%-3rem)]">
+        <svg aria-hidden className="ny-lights pointer-events-none absolute inset-x-6 top-full h-3.5 w-[calc(100%-3rem)]">
             <pattern id="ny-lights" width="120" height="14" patternUnits="userSpaceOnUse">
                 <path d="M0 0Q60 13 120 0" fill="none" stroke="currentColor" strokeOpacity="0.35" />
-                {BULBS.map(([x, y, color], index) => (
-                    <circle key={x} cx={x} cy={y} r="3" fill={color} className="ny-bulb" style={{ animationDelay: `${index * -0.8}s` }} />
+                {BULBS.map(([x, y, color]) => (
+                    <circle key={x} cx={x} cy={y} r="3" fill={color} />
                 ))}
             </pattern>
             <rect width="100%" height="100%" fill="url(#ny-lights)" />

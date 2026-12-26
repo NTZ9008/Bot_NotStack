@@ -1,5 +1,8 @@
 # New Year 2027 + YouTube-style Redesign Implementation Plan
 
+> **สถานะ 26 ธ.ค. 2026:** ยกเลิกส่วน redesign แบบ YouTube ตามที่ผู้ใช้ขอ ใช้ UI เดิม
+> ที่ทำจริง: ธีมเหลือ 2 แบบคือสว่างกับมืด (มืดใช้สีของ "สีเดิม") ตกแต่งปีใหม่ 2027 ทั้งสองธีมถึง 15 ม.ค. 2027, แก้สคริปต์ธีมที่ถูก CSP บล็อก และเปลี่ยนการ์ดรายงานเก็บเงินเป็นธีมปีใหม่
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (inline). Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Replace the Christmas theme with New Year 2027 and rebuild the shell, shared components and landing page in a YouTube-like layout language.
