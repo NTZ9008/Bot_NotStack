@@ -9,7 +9,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const [theme] = useTheme()
   return (
     <Sonner
-      theme={theme === "light" ? "light" : "dark"}
+      theme={theme}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-5" />,

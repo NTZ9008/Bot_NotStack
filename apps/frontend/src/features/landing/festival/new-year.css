@@ -1,0 +1,131 @@
+/* ==========================================
+   🎆 ธีมปีใหม่ 2027 (ชั่วคราว) — ลบทั้งไฟล์พร้อม new-year.tsx ได้เลยหลังเทศกาล
+   ========================================== */
+
+/* สีทั้งหน้า: ทับตัวแปรของ .landing — พื้นม่วงเที่ยงคืน, สีหลักม่วง (ตัวหนังสือขาวอ่านออก), ตัวเน้นทอง */
+.landing.ny-theme {
+    --ld-bg: #0d0818;
+    --ld-card: #1a1230;
+    --ld-blue: #6d28d9;
+    --ld-blue-hi: #7c3aed;
+    --ld-blue-deep: #3b1580;
+    --ld-blue-ink: #ffd166;
+}
+
+.ny-sky {
+    container-type: size;
+    background:
+        radial-gradient(1.5px 1.5px at 12% 34%, #fff, transparent), radial-gradient(1.5px 1.5px at 41% 21%, #fff, transparent),
+        radial-gradient(1px 1px at 58% 38%, #fff, transparent), radial-gradient(1.5px 1.5px at 79% 9%, #fff, transparent),
+        radial-gradient(1px 1px at 93% 45%, #fff, transparent), radial-gradient(1px 1px at 24% 8%, #fff, transparent),
+        radial-gradient(80% 60% at 50% 100%, rgb(255 140 90 / 0.4), transparent 70%), linear-gradient(#140a2e, #2b1259 55%, #5b2166);
+}
+
+.ny-tower {
+    fill: #150b2b;
+}
+
+/* หลังเนื้อหาของ Dashboard: เหลือแค่ลายจางๆ ตามสีธีม ตัวหนังสือที่ทับอยู่ต้องอ่านออก */
+.ny-calm {
+    background: linear-gradient(transparent 60%, rgb(255 190 80 / 0.16));
+}
+.ny-calm .ny-city {
+    height: 26%;
+}
+.ny-calm .ny-tower {
+    fill: oklch(0.91 0.03 285);
+}
+.dark .ny-calm {
+    background: linear-gradient(transparent 60%, rgb(180 90 200 / 0.14));
+}
+.dark .ny-calm .ny-tower {
+    fill: oklch(0.255 0.045 272);
+}
+.ny-calm .ny-city rect:not(.ny-tower) {
+    opacity: 0.3;
+}
+.ny-calm .ny-firework {
+    color: color-mix(in srgb, var(--ny-color) 32%, transparent);
+    animation-duration: 9s;
+}
+:root:not(.dark) .ny-calm .ny-firework {
+    color: color-mix(in srgb, var(--ny-color) 55%, transparent);
+}
+.ny-calm .ny-confetti {
+    opacity: 0.4;
+    animation-duration: 18s !important; /* ชนะค่า inline ของแต่ละชิ้น */
+}
+
+/* ไฟประดับหรี่-สว่างทั้งสาย (ไม่กะพริบทีละดวง: ดวงไฟอยู่ใน <pattern> เบราว์เซอร์ต้องวาดใหม่ทุกเฟรม) */
+.ny-lights {
+    animation: ny-twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes ny-twinkle {
+    50% {
+        opacity: 0.6;
+    }
+}
+
+/* เลข 2027 หลังมาสคอต (แทนลายน้ำ NotStack) */
+.ny-year {
+    color: transparent;
+    background: linear-gradient(#fff1c2, #ffd166 45%, #d9862b);
+    background-clip: text;
+    opacity: 0.9;
+}
+
+/* พลุ: บานแล้วจาง */
+.ny-firework {
+    color: var(--ny-color);
+    opacity: 0;
+    animation: ny-burst 3.6s ease-out infinite;
+}
+
+@keyframes ny-burst {
+    0% {
+        scale: 0.1;
+        opacity: 0;
+    }
+    12% {
+        opacity: 1;
+    }
+    55% {
+        scale: 1;
+        opacity: 0.85;
+    }
+    78%,
+    100% {
+        scale: 1.12;
+        opacity: 0;
+    }
+}
+
+/* คอนเฟตติ: ร่วงลง + หมุน + ส่าย */
+.ny-confetti {
+    animation: ny-fall linear infinite;
+}
+
+@keyframes ny-fall {
+    50% {
+        transform: translate(var(--ny-drift), 55cqh) rotate(260deg);
+    }
+    100% {
+        transform: translate(0, 110cqh) rotate(540deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* หยุดนิ่ง แต่ยังเห็นอยู่ */
+    .ny-lights {
+        animation: none;
+    }
+    .ny-firework {
+        animation: none;
+        opacity: 0.7;
+    }
+    .ny-confetti {
+        animation: none;
+        transform: translateY(var(--ny-still)) rotate(30deg);
+    }
+}

@@ -1,4 +1,4 @@
-import { DEFAULT_FUND_REPORT_THEME, isFundReportTheme, type FundReportThemeId, type FundTopicDetail } from '@notstack/shared';
+import { DEFAULT_FUND_REPORT_THEME, fundReportThemeSchema, type FundReportThemeId, type FundTopicDetail } from '@notstack/shared';
 import { Spinner } from '@/components/ui/spinner';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff, MessageSquareShare, Send } from '@/components/icons';
@@ -21,7 +21,7 @@ import { tr } from '../../lib/i18n';
 function readStoredTheme(topicId: number): FundReportThemeId {
     try {
         const stored = localStorage.getItem(`notstack:fund-report-theme:${topicId}`);
-        return isFundReportTheme(stored) ? stored : DEFAULT_FUND_REPORT_THEME;
+        return fundReportThemeSchema.safeParse(stored).data ?? DEFAULT_FUND_REPORT_THEME;
     } catch {
         return DEFAULT_FUND_REPORT_THEME;
     }

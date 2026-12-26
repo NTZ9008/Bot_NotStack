@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 require('./ts-loader.cjs');
 const { escapeHtml, renderDiscordMarkdown } = require('../apps/frontend/src/lib/discord-markdown.ts');
 const { formatBytes, formatMinutes, shortBucketLabel } = require('../apps/frontend/src/lib/format.ts');
@@ -597,13 +599,12 @@ test('i18n useLang/useT render Thai on the server (no document yet)', () => {
     );
 });
 
-test('theme: setTheme toggles dark/classic classes and remembers the choice', (t) => {
-    const { setTheme, useTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
+test('theme: setTheme switches between light and dark and remembers the choice', (t) => {
+    const { setTheme, readTheme, useTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
     const { classes, stored } = fakeBrowser(t);
-    setTheme('classic');
-    assert.deepEqual([...classes].sort(), ['classic', 'dark']);
     setTheme('dark');
     assert.deepEqual([...classes], ['dark']);
+    assert.equal(readTheme(), 'dark');
     setTheme('light');
     assert.deepEqual([...classes], []);
     assert.equal(stored.theme, 'light');
@@ -613,37 +614,59 @@ test('theme: setTheme toggles dark/classic classes and remembers the choice', (t
     );
 });
 
-test('theme: christmas is a dark named theme like classic and is read back from the page', (t) => {
-    const { setTheme, readTheme } = require('../apps/frontend/src/hooks/use-theme.ts');
-    const { classes, stored } = fakeBrowser(t);
-    setTheme('christmas');
-    assert.deepEqual([...classes].sort(), ['christmas', 'dark']);
-    assert.equal(readTheme(), 'christmas');
-    assert.equal(stored.theme, 'christmas');
-    setTheme('classic'); // switching named themes drops the other one
-    assert.deepEqual([...classes].sort(), ['classic', 'dark']);
-    assert.equal(readTheme(), 'classic');
-    setTheme('dark');
-    assert.equal(readTheme(), 'dark');
-    setTheme('light');
-    assert.equal(readTheme(), 'light');
+// รัน public/theme-boot.js ในเบราว์เซอร์จำลอง แล้วคืน class ของ <html>
+function runThemeBoot({ stored = {}, prefersDark = false, storageThrows = false } = {}) {
+    const classes = new Set();
+    const root = { lang: 'th', classList: { add: (...names) => names.forEach((name) => classes.add(name)) } };
+    const guard = (run) => {
+        if (storageThrows) throw new Error('storage disabled');
+        return run();
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../apps/frontend/public/theme-boot.js'), 'utf8'), {
+        document: { documentElement: root },
+        matchMedia: () => ({ matches: prefersDark }),
+        localStorage: {
+            getItem: (key) => guard(() => stored[key] ?? null),
+        },
+    });
+    return { classes: [...classes], lang: root.lang };
+}
+
+test('theme boot: a saved choice wins, no choice follows the system, and retired themes become dark', () => {
+    const boot = (options) => runThemeBoot(options).classes;
+    assert.deepEqual(boot(), []);
+    assert.deepEqual(boot({ prefersDark: true }), ['dark']);
+    assert.deepEqual(boot({ stored: { theme: 'light' }, prefersDark: true }), []);
+    for (const theme of ['dark', 'classic', 'christmas', 'newyear']) assert.deepEqual(boot({ stored: { theme } }), ['dark'], theme);
+    assert.deepEqual(boot({ storageThrows: true, prefersDark: true }), ['dark']);
+    assert.equal(runThemeBoot({ stored: { lang: 'en' } }).lang, 'en');
 });
 
-test('christmas season follows the Bangkok date and ?festival= previews one festival', (t) => {
-    const { isChristmasSeason } = require('../apps/frontend/src/lib/christmas.ts');
+test('new year season follows the Bangkok date and ?festival= previews it', (t) => {
+    const { isNewYearSeason } = require('../apps/frontend/src/lib/new-year.ts');
     t.after(() => delete globalThis.window);
+    t.mock.timers.enable({ apis: ['Date'] });
     const at = (iso, search = '') => {
+        t.mock.timers.setTime(Date.parse(iso));
         globalThis.window = { location: { search } };
-        t.mock.timers.reset();
-        t.mock.timers.enable({ apis: ['Date'], now: new Date(iso) });
-        return isChristmasSeason();
+        return isNewYearSeason();
     };
-    assert.equal(at('2026-11-24T16:59:00Z'), false); // 23:59 24 Nov in Bangkok
-    assert.equal(at('2026-11-24T17:00:00Z'), true); // 00:00 25 Nov in Bangkok
-    assert.equal(at('2027-01-05T16:59:00Z'), true); // 23:59 5 Jan
-    assert.equal(at('2027-01-05T17:00:00Z'), false); // 00:00 6 Jan
-    assert.equal(at('2026-07-01T00:00:00Z', '?festival=christmas'), true);
-    assert.equal(at('2026-12-25T00:00:00Z', '?festival=loy-krathong'), false);
+    assert.equal(at('2026-12-25T16:59:00Z'), false); // 23:59 25 Dec in Bangkok
+    assert.equal(at('2026-12-25T17:00:00Z'), true); // 00:00 26 Dec
+    assert.equal(at('2027-01-15T16:59:00Z'), true); // 23:59 15 Jan
+    assert.equal(at('2027-01-15T17:00:00Z'), false); // 00:00 16 Jan
+    assert.equal(at('2026-07-01T00:00:00Z', '?festival=new-year'), true);
+    assert.equal(at('2026-12-31T00:00:00Z', '?festival=loy-krathong'), false);
+});
+
+test('new year countdown ends exactly at Bangkok midnight', () => {
+    const { countdownTo2027 } = require('../apps/frontend/src/lib/new-year.ts');
+    const midnight = Date.parse('2026-12-31T17:00:00Z');
+    assert.deepEqual(countdownTo2027(midnight - 1000), { days: 0, hours: 0, minutes: 0, seconds: 1 });
+    assert.deepEqual(countdownTo2027(midnight - (2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000), { days: 2, hours: 3, minutes: 4, seconds: 5 });
+    assert.deepEqual(countdownTo2027(midnight - 1), { days: 0, hours: 0, minutes: 0, seconds: 1 }); // never shows 0 before midnight
+    assert.equal(countdownTo2027(midnight), null);
+    assert.equal(countdownTo2027(midnight + 86400_000), null);
 });
 
 test('theme: setTheme still applies when localStorage is blocked', (t) => {
@@ -778,7 +801,7 @@ test('fund report themes metadata covers all 5 themes with Thai and English loca
     const en = require('../apps/frontend/src/locales/en.json');
     const { FUND_REPORT_THEMES, FUND_REPORT_THEME_PALETTES, DEFAULT_FUND_REPORT_THEME } = require('../packages/shared/dist');
 
-    assert.deepEqual([...FUND_REPORT_THEMES], ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'christmas-wonderland']);
+    assert.deepEqual([...FUND_REPORT_THEMES], ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'new-year-2027']);
     assert.equal(DEFAULT_FUND_REPORT_THEME, 'default');
     for (const id of FUND_REPORT_THEMES) {
         assert.ok(FUND_REPORT_THEME_PALETTES[id].background.startsWith('#'));
@@ -802,8 +825,8 @@ test('fund report themes metadata covers all 5 themes with Thai and English loca
         'funds.themeArcadeQuestDesc',
         'funds.themeCozyJourneyName',
         'funds.themeCozyJourneyDesc',
-        'funds.themeChristmasWonderlandName',
-        'funds.themeChristmasWonderlandDesc',
+        'funds.themeNewYear2027Name',
+        'funds.themeNewYear2027Desc',
         'funds.themeUpdating',
     ];
     for (const key of requiredKeys) {

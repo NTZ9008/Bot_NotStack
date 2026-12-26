@@ -18,6 +18,7 @@ import { DiscordIcon } from '@/components/discord-icon';
 import { usePageMeta } from '@/hooks/use-page-meta';
 import { apiUrl, errorMessage } from '@/lib/api';
 import { SplashScreen } from '@/components/splash-screen';
+import { NewYearSky, newYearTheme } from '@/features/landing/festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่
 import { LanguageToggle } from '@/features/landing/language-toggle';
 import '@/features/landing/landing.css';
 import headWhite from '@/features/landing/mascot/head-white.webp';
@@ -74,20 +75,28 @@ function LoginPage() {
     const botName = info?.bot?.name ?? DEFAULT_BOT.name;
 
     return (
-        <div className="landing dark landing-grain relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground">
+        <div
+            className={`landing dark landing-grain relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground ${newYearTheme()}`}
+        >
             {/* ฉากเดียวกับ hero หน้า landing: ไฟส่อง + พื้นเวทีเส้นตาราง + ตัวหนังสือลายน้ำ */}
             <div aria-hidden className="landing-stage-light absolute inset-0 -z-10" />
-            <div aria-hidden className="landing-stage-floor absolute -inset-x-1/2 bottom-0 -z-10 h-[40%]" />
-            <p
-                aria-hidden
-                className="landing-watermark absolute inset-x-0 top-[14%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
-            >
-                Login
-            </p>
+            {newYearTheme() ? (
+                <NewYearSky />
+            ) : (
+                <>
+                    <div aria-hidden className="landing-stage-floor absolute -inset-x-1/2 bottom-0 -z-10 h-[40%]" />
+                    <p
+                        aria-hidden
+                        className="landing-watermark absolute inset-x-0 top-[14%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
+                    >
+                        Login
+                    </p>
+                </>
+            )}
 
             <header className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-3 pt-3 sm:px-6">
                 <Link to="/" viewTransition className="landing-brand group flex min-w-0 items-center gap-2.5 rounded-xl pr-2">
-                    <span className="grid size-11 shrink-0 place-items-end overflow-hidden rounded-xl bg-gradient-to-br from-[#3a55ff] to-[#1c2fd6] ring-1 ring-white/20">
+                    <span className="grid size-11 shrink-0 place-items-end overflow-hidden rounded-xl bg-gradient-to-br from-[var(--ld-blue-hi)] to-[var(--ld-blue-deep)] ring-1 ring-white/20">
                         <img
                             src={headWhite}
                             alt=""
@@ -141,7 +150,7 @@ function LoginPage() {
                     <div aria-hidden className="absolute -inset-6 -z-10 rounded-full bg-[var(--ld-blue)]/25 blur-3xl" />
                     {/* การ์ดหัวโดม (โค้งแบบเดียวกับ footer ของ landing) */}
                     <div className="relative rounded-[50%_50%_2.5rem_2.5rem/6rem_6rem_2.5rem_2.5rem] border border-white/12 bg-[var(--ld-card)]/85 px-6 pt-14 pb-7 shadow-2xl shadow-black/50 backdrop-blur-xl sm:px-9">
-                        <span className="absolute top-0 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-end overflow-hidden rounded-full bg-gradient-to-br from-[#3a55ff] to-[#1c2fd6] shadow-xl shadow-[#2a45ff]/40 ring-4 ring-[var(--ld-bg)]">
+                        <span className="absolute top-0 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-end overflow-hidden rounded-full bg-gradient-to-br from-[var(--ld-blue-hi)] to-[var(--ld-blue-deep)] shadow-xl shadow-[var(--ld-blue)]/40 ring-4 ring-[var(--ld-bg)]">
                             <img src={headWhite} alt="" className="size-20 translate-y-1.5" />
                         </span>
                         <h2 className="text-center text-2xl font-black tracking-tight">Login</h2>
@@ -186,7 +195,7 @@ function LoginPage() {
                                 {(isSubmitting) => (
                                     <Button
                                         type="submit"
-                                        className="h-12 w-full rounded-full bg-[var(--ld-blue)] font-semibold text-white shadow-lg shadow-[#2a45ff]/40 hover:bg-[#3d56ff] active:scale-[0.98]"
+                                        className="h-12 w-full rounded-full bg-[var(--ld-blue)] font-semibold text-white shadow-lg shadow-[var(--ld-blue)]/40 hover:bg-[var(--ld-blue-hi)] active:scale-[0.98]"
                                         disabled={isSubmitting}
                                     >
                                         {isSubmitting && <Spinner />}

@@ -282,10 +282,13 @@ export type BatchFundPaymentData = z.output<typeof batchFundPaymentSchema>;
 // ==========================================
 // 🎨 REPORT CARD THEMES — ธีมการ์ดรายงานและตัวคำนวณข้อมูลกลางสำหรับทุกธีม
 // ==========================================
-export const FUND_REPORT_THEMES = ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'christmas-wonderland'] as const;
+export const FUND_REPORT_THEMES = ['default', 'minimal-finance', 'arcade-quest', 'cozy-journey', 'new-year-2027'] as const;
 export type FundReportThemeId = (typeof FUND_REPORT_THEMES)[number];
 export const DEFAULT_FUND_REPORT_THEME: FundReportThemeId = 'default';
-export const fundReportThemeSchema = z.enum(FUND_REPORT_THEMES);
+// ชื่อธีมเดิมที่เบราว์เซอร์อาจจำไว้ (หรือแท็บที่เปิดค้างตอน deploy) ถือเป็นธีมปีใหม่ที่มาแทน
+export const fundReportThemeSchema = z
+    .enum([...FUND_REPORT_THEMES, 'christmas-wonderland'])
+    .transform((theme): FundReportThemeId => (theme === 'christmas-wonderland' ? 'new-year-2027' : theme));
 
 export const sendFundReportSchema = z.object({
     // ไม่ส่ง = ใช้ห้องรายงานที่ตั้งไว้ในหัวข้อ
@@ -295,7 +298,7 @@ export const sendFundReportSchema = z.object({
     // ธีมการ์ดรายงาน (ไม่ส่ง = default)
     theme: fundReportThemeSchema.optional(),
 });
-export type SendFundReportInput = z.input<typeof sendFundReportSchema>;
+export type SendFundReportInput = z.output<typeof sendFundReportSchema>;
 
 export interface FundReportThemePalette {
     background: string;
@@ -339,12 +342,12 @@ export const FUND_REPORT_THEME_PALETTES: Record<FundReportThemeId, FundReportThe
         accent: '#F4B183',
         text: '#55483E',
     },
-    'christmas-wonderland': {
-        background: '#0B2925',
-        surface: '#123C32',
-        primary: '#E7C779',
-        secondary: '#C94145',
-        accent: '#C8E6F0',
+    'new-year-2027': {
+        background: '#120A26',
+        surface: '#231542',
+        primary: '#FFD166',
+        secondary: '#D6336C',
+        accent: '#9BE7F5',
         text: '#FFFDF7',
     },
 };

@@ -7,6 +7,7 @@ import { ConfirmProvider } from '@/components/confirm-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { loadLang, useLang } from './lib/i18n';
+import { isNewYearSeason } from './lib/new-year';
 import { queryClient, router } from './router';
 
 // เปลี่ยนภาษาแบบไม่โหลดหน้าใหม่: remount ทั้งแอป (ข้อความที่แปลตอน render) + โหลดข้อมูล API ใหม่ (api.ts แปลป้ายกำกับตอนรับข้อมูล)
@@ -22,6 +23,9 @@ function LangBoundary({ children }: { children: React.ReactNode }) {
     }, [lang]);
     return <Fragment key={lang}>{children}</Fragment>;
 }
+
+// 🎆 ชั่วคราว: สีตกแต่งปีใหม่ (.new-year ใน index.css)
+if (isNewYearSeason()) document.documentElement.classList.add('new-year');
 
 // โหลดไม่สำเร็จก็ render ต่อ (ข้อความที่ไม่มีคำแปลแสดงภาษาไทย)
 void loadLang(document.documentElement.lang === 'en' ? 'en' : 'th')

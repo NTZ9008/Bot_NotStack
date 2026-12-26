@@ -7,6 +7,7 @@ import { House } from '@/components/icons';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { NewYearLights } from '@/features/landing/festival/new-year'; // 🎆 ชั่วคราว: ลบได้หลังปีใหม่
 import headWhite from '@/features/landing/mascot/head-white.webp';
 import { trText, useT } from '@/lib/i18n';
 import { CommandPalette } from './command-palette';
@@ -61,6 +62,7 @@ export function TopBar() {
     return (
         <header className="fixed inset-x-0 top-0 z-30 px-3 pt-3 md:px-4">
             <div className="relative mx-auto flex h-16 max-w-[1440px] items-center gap-2 rounded-2xl bg-card/80 px-2.5 shadow-soft ring-1 ring-border backdrop-blur-xl">
+                <NewYearLights />
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <SidebarTrigger className="size-9 rounded-full" />
