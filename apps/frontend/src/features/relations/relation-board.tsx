@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { relationBoardQuery, relationPresenceQuery } from '@/api/relations';
-import { AlertTriangle, FileText, MessageCircle, UserX, type LucideIcon } from '@/components/icons';
+import { AlertTriangle, FileText, MessageCircle, ShieldAlert, UserX, type LucideIcon } from '@/components/icons';
 import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,7 +16,9 @@ import { OptionsPopover, Segmented, type BoardOptions } from './board-options';
 import { circleButtonId, CircleList } from './circle-list';
 import { CircleMap } from './circle-map';
 import { groupByCircle, groupByRole, type BoardGroup } from './circles';
-import type { BoardData, BoardNav } from './parts';
+import { ModView } from './mod-view';
+import { PairList } from './pair-list';
+import { MAP_CARD, MapHeading, TAB_LABELS, type BoardData, type BoardNav } from './parts';
 import { PairView } from './pair-view';
 import { PersonSearch } from './person-search';
 import { PersonView } from './person-view';
@@ -28,14 +30,13 @@ const RANGES = byLang(() => [
     { days: 90, label: tr('relations.daysOption', { 0: 90 }), long: tr('common.last90Days') },
     { days: 365, label: tr('relations.allTime'), long: tr('relations.everythingStored') },
 ]);
-const VIEWS = byLang(() => [{ value: 'circles', label: tr('relations.circles') }]);
+const TABS = ['circles', 'pairs', 'mods'] as const;
 
 const NO_PRESENCES: Record<string, RelationPresence> = {};
 const DEFAULT_OPTIONS: BoardOptions = { grouping: 'circle', excludedRoles: new Set(), allLines: false, showGone: false, includeBots: false };
 
-// แผนที่กับแผงรายวงอยู่ข้างกันเมื่อแผนที่ยังกว้างเกิน 640px และเหลือแค่แผงเมื่อแคบกว่านั้น
+// แผนที่กับแผงอยู่ข้างกันเมื่อแผนที่ยังกว้างเกิน 640px
 const LAYOUT = 'grid items-start gap-4 @min-[960px]:grid-cols-[minmax(0,1fr)_300px] @min-[960px]:gap-5';
-const MAP_CARD = 'gap-0 py-0 @max-[639px]:hidden';
 
 export function RelationBoardView({
     guildId,
@@ -52,16 +53,20 @@ export function RelationBoardView({
     const [personTab, setPersonTab] = useState('near');
     const { grouping, excludedRoles, allLines, showGone, includeBots } = options;
     const days = search.days ?? 30;
+    const tab = search.tab ?? 'circles';
 
     const query = useQuery(relationBoardQuery(guildId, { days, includeBots }));
     const board = query.data;
     const byId = useMemo(() => new Map(board?.people.map((person) => [person.userId, person])), [board]);
     const onBoard = useMemo(() => new Set(byId.keys()), [byId]);
+    const level = resolveLevel(search, onBoard);
+    // คนที่ถูกแบนหรือเตะคือคนที่แท็บแอดมินลงมือพูดถึง จึงเห็นเสมอ
+    const withGone = showGone || (tab === 'mods' && level.level === 'server');
     const { people, links } = useMemo(() => {
-        const people = board?.people.filter((person) => showGone || person.status === 'member') ?? [];
+        const people = board?.people.filter((person) => withGone || person.status === 'member') ?? [];
         const shown = new Set(people.map((person) => person.userId));
         return { people, links: board?.links.filter((link) => shown.has(link.a) && shown.has(link.b)) ?? [] };
-    }, [board, showGone]);
+    }, [board, withGone]);
     const groups = useMemo(
         () => (grouping === 'role' ? groupByRole(people, board?.roles ?? [], excludedRoles) : groupByCircle(people, links)),
         [grouping, people, links, board, excludedRoles],
@@ -85,25 +90,36 @@ export function RelationBoardView({
         });
     };
 
-    const level = resolveLevel(search, onBoard);
-
     // ปุ่มที่กดหายไปพร้อมชั้นเดิม จึงพาโฟกัสไปหัวเรื่องของชั้นใหม่ ยกเว้นตอนเปิดหน้าครั้งแรก
+    // ส่วนการเปลี่ยนแท็บ โฟกัสอยู่ที่แถบแท็บตามเดิม
     const content = useRef<HTMLDivElement>(null);
-    const lastPlace = useRef<string>(undefined);
+    const last = useRef<{ tab: string; place: string }>(undefined);
     let place: string | undefined;
     if (board) place = level.level === 'pair' ? `${level.person}:${level.with}` : level.level === 'server' ? 'server' : level.person;
     useEffect(() => {
         if (!place) return;
-        if (lastPlace.current && lastPlace.current !== place) {
+        if (last.current?.tab === tab && last.current.place !== place) {
             // หัวเรื่องของแผนที่ถูกซ่อนบนจอแคบ ใช้อันแรกที่มองเห็น
             const headings = content.current?.querySelectorAll<HTMLElement>('[data-level-heading]') ?? [];
             [...headings].find((heading) => heading.checkVisibility())?.focus();
         }
-        lastPlace.current = place;
-    }, [place]);
+        last.current = { tab, place };
+    }, [tab, place]);
 
     const data: BoardData | undefined = board && { board, people, byId, links, presences, presenceAvailable: presence.data?.available === true };
     const range = RANGES().findIndex((item) => item.days === days);
+    const longer = RANGES()[range + 1];
+    const viewLonger = longer && (
+        <Button className="h-11" onClick={() => setDays(longer.days)}>
+            {tr('relations.viewRange', { 0: longer.long })}
+        </Button>
+    );
+    const count = { 0: formatNumber(people.length) };
+    const noPairs = (
+        <Message icon={MessageCircle} title={tr('relations.noPairsTitle', { 0: RANGES()[range]!.long })} action={viewLonger}>
+            {longer ? tr('relations.noPairsHint', count) : tr('relations.noPairsAtAll', count)}
+        </Message>
+    );
 
     let body: ReactNode;
     if (!data) {
@@ -173,25 +189,24 @@ export function RelationBoardView({
                 {tr('relations.noPairsAtAll', { 0: formatNumber(byId.size) })}
             </Message>
         );
+    } else if (tab === 'pairs') {
+        body = links.some((link) => allLines || link.tier > 1) ? <PairList data={data} nav={nav} allLines={allLines} range={RANGES()[range]!.long} /> : noPairs;
+    } else if (tab === 'mods') {
+        body =
+            data.board.mods.length > 0 ? (
+                <div className={LAYOUT}>
+                    <ModView data={data} nav={nav} groups={groups} />
+                </div>
+            ) : (
+                <Message icon={ShieldAlert} title={tr('relations.noModsTitle')} action={viewLonger}>
+                    {tr('relations.modsHint')}
+                </Message>
+            );
     } else {
-        const count = { 0: formatNumber(people.length) };
-        const longer = RANGES()[range + 1];
         body = (
             <div className={LAYOUT}>
                 {grouping === 'circle' && !groups.some((group) => group.kind === 'circle') ? (
-                    <Message
-                        icon={MessageCircle}
-                        title={tr('relations.noPairsTitle', { 0: RANGES()[range]!.long })}
-                        action={
-                            longer && (
-                                <Button className="h-11" onClick={() => setDays(longer.days)}>
-                                    {tr('relations.viewRange', { 0: longer.long })}
-                                </Button>
-                            )
-                        }
-                    >
-                        {longer ? tr('relations.noPairsHint', count) : tr('relations.noPairsAtAll', count)}
-                    </Message>
+                    noPairs
                 ) : (
                     <Card className={MAP_CARD}>
                         <MapHeading title={mapTitle(grouping, groups, count[0])}>
@@ -213,12 +228,12 @@ export function RelationBoardView({
     }
 
     return (
-        <Tabs defaultValue="circles" className="gap-4">
+        <Tabs value={tab} onValueChange={(next) => onSearch(parseRelationSearch({ tab: next, days: search.days }))} className="gap-4">
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
                 <TabsList className="h-12! pointer-coarse:h-13!">
-                    {VIEWS().map((view) => (
-                        <TabsTrigger key={view.value} value={view.value} className="h-full px-4">
-                            {view.label}
+                    {TABS.map((value) => (
+                        <TabsTrigger key={value} value={value} className="h-full px-4">
+                            {TAB_LABELS()[value]}
                         </TabsTrigger>
                     ))}
                 </TabsList>
@@ -235,7 +250,7 @@ export function RelationBoardView({
             </div>
 
             {/* ในแท็บมีปุ่มให้ไล่โฟกัสอยู่แล้ว ตัวแผงจึงไม่ต้องเป็นจุดหยุดที่มองไม่เห็น */}
-            <TabsContent ref={content} value="circles" tabIndex={-1} className="@container min-w-0">
+            <TabsContent ref={content} value={tab} tabIndex={-1} className="@container min-w-0">
                 {body}
             </TabsContent>
 
@@ -258,17 +273,6 @@ function mapTitle(grouping: BoardOptions['grouping'], groups: BoardGroup[], peop
     const circles = groups.filter((group) => group.kind === 'circle');
     if (circles.length === 1) return tr('relations.oneCircleOf', { 0: formatNumber(circles[0]!.members.length) });
     return tr('relations.circlesTitle', { 0: people, 1: circles.length });
-}
-
-function MapHeading({ title, children }: { title: string; children: ReactNode }) {
-    return (
-        <div className="px-5.5 pt-4 pb-3.5">
-            <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-balance outline-none">
-                {title}
-            </h2>
-            <p className="text-muted-foreground">{children}</p>
-        </div>
-    );
 }
 
 function Message({ icon, title, action, children }: { icon: LucideIcon; title: string; action?: ReactNode; children: ReactNode }) {

@@ -1,5 +1,6 @@
 import type { RelationBoard, RelationLink, RelationPerson, RelationPresence, RelationPresenceStatus, RelationTier } from '@notstack/shared';
-import { Link } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { ChevronLeft, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { fallbackAvatar, formatMinutes, formatNumber } from '@/lib/format';
@@ -20,6 +21,22 @@ export interface BoardData {
 export interface BoardNav {
     openPerson(id: string): void;
     openPair(a: string, b: string): void;
+}
+
+export const TAB_LABELS = byLang(() => ({ circles: tr('relations.circles'), pairs: tr('relations.pairList'), mods: tr('relations.adminActions') }));
+
+// แผนที่เหลือแค่แผงข้างๆ เมื่อพื้นที่แคบกว่า 640px
+export const MAP_CARD = 'gap-0 py-0 @max-[639px]:hidden';
+
+export function MapHeading({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <div className="px-5.5 pt-4 pb-3.5">
+            <h2 data-level-heading tabIndex={-1} className="scroll-mt-24 text-lg font-bold text-balance outline-none">
+                {title}
+            </h2>
+            <p className="text-muted-foreground">{children}</p>
+        </div>
+    );
 }
 
 export const STATUS_DOT: Record<RelationPresenceStatus, string> = {
@@ -72,15 +89,16 @@ export function PersonChip({ data, userId, label, onClick }: { data: BoardData; 
     );
 }
 
-// ทางกลับขึ้นชั้นบน person ใส่เฉพาะหน้าคู่ เป็นลิงก์กลับไปหน้าคนที่เปิดอยู่ก่อน
+// ทางกลับขึ้นชั้นบน ชั้นแรกคือแท็บที่เปิดมา person ใส่เฉพาะหน้าคู่ เป็นลิงก์กลับไปหน้าคนที่เปิดอยู่ก่อน
 export function Crumbs({ guildId, person, current }: { guildId: string; person?: { id: string; name: string }; current: string }) {
+    const { tab } = useSearch({ from: '/_app/servers/$guildId/_manage/relations' });
     const link = { from: '/servers/$guildId/relations', to: '/servers/$guildId/relations', params: { guildId }, resetScroll: false } as const;
     return (
         <nav aria-label={tr('relations.levels')} className="-ml-2.5 flex items-center gap-0.5 text-sm">
             <Button asChild variant="link" className="h-11 gap-1 px-2.5 text-ink">
                 <Link {...link} search={({ tab, days }) => ({ tab, days })}>
                     <ChevronLeft aria-hidden="true" />
-                    {tr('relations.wholeServer')}
+                    {tab ? TAB_LABELS()[tab] : tr('relations.wholeServer')}
                 </Link>
             </Button>
             <span aria-hidden="true">›</span>

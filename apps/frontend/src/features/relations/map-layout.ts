@@ -97,12 +97,13 @@ function pickFaces(groups: readonly BoardGroup[], links: readonly CircleLink[], 
         .filter((group) => group.kind !== 'loners' && group.members.length > 0)
         .sort((a, b) => Number(required(b) > 0) - Number(required(a) > 0) || b.members.length - a.members.length)
         .slice(0, MAX_CIRCLES);
-    if (home.size <= MAX_FACES) picked.push(...groups.filter((group) => group.kind === 'loners'));
+    const small = home.size <= MAX_FACES;
+    picked.push(...groups.filter((group) => group.kind === 'loners' && (small || required(group) > 0)));
+    // เซิร์ฟเวอร์ใหญ่มีคนที่ยังไม่ผูกกับใครเยอะ ให้ที่นั่งเท่าคนที่ต้องเห็น ไม่แย่งที่ของวงเพื่อน
+    const size = (group: BoardGroup) =>
+        group.kind === 'loners' && !small ? Math.max(required(group), Math.min(group.members.length, SMALL_GROUP)) : group.members.length;
 
-    const show = seats(
-        picked.map((group) => group.members.length),
-        picked.map(required),
-    );
+    const show = seats(picked.map(size), picked.map(required));
     return picked.map((group, i) => {
         const ranked = [...group.members].sort(
             (x, y) => Number(first.has(y)) - Number(first.has(x)) || (inside.get(y) ?? 0) - (inside.get(x) ?? 0) || (x < y ? -1 : 1),

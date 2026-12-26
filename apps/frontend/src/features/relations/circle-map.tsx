@@ -25,6 +25,7 @@ const FACE_SIZE: Record<RelationTier, string> = {
     4: 'size-[max(2.75rem,7cqw)]',
 };
 const BEND_FROM = 190;
+const CHIP = 'absolute grid size-11 -translate-1/2 place-items-center rounded-full border border-muted-foreground/60 bg-card text-sm font-bold';
 
 const place = ({ x, y }: Point) => ({ left: `${(x / MAP_WIDTH) * 100}%`, top: `${(y / MAP_HEIGHT) * 100}%` });
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -41,7 +42,7 @@ export function CircleMap({
     data,
     nav,
     groups,
-    allLines,
+    allLines = false,
     mods,
     onMore,
     onAllLines,
@@ -49,10 +50,10 @@ export function CircleMap({
     data: BoardData;
     nav: BoardNav;
     groups: BoardGroup[];
-    allLines: boolean;
+    allLines?: boolean;
     mods?: RelationModPair[];
-    onMore(groupId: string): void;
-    onAllLines(next: boolean): void;
+    onMore?(groupId: string): void;
+    onAllLines?(next: boolean): void;
 }) {
     const [pointed, setFocus] = useState<{ person?: string; line?: string } | null>(null);
     const { byId, links, presences } = data;
@@ -159,26 +160,34 @@ export function CircleMap({
                                         </span>
                                     </button>
                                 ))}
-                                {shown.chip && (
+                                {shown.chip && onMore && (
                                     <button
                                         type="button"
                                         aria-label={tr('relations.moreInGroup', { 0: formatNumber(shown.more), 1: name })}
                                         onClick={() => onMore(group.id)}
-                                        className="absolute size-11 -translate-1/2 rounded-full border border-muted-foreground/60 bg-card text-sm font-bold outline-none hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring"
+                                        className={cn(CHIP, 'outline-none hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring')}
                                         style={place(shown.chip)}
                                     >
                                         +{formatNumber(shown.more)}
                                     </button>
                                 )}
+                                {shown.chip && !onMore && (
+                                    <span className={CHIP} style={place(shown.chip)}>
+                                        +{formatNumber(shown.more)}
+                                    </span>
+                                )}
                             </div>
                         );
                     })}
-                    {focus && <Tip data={data} focus={focus} lines={lines} at={map.at} />}
+                    {focus && <Tip data={data} focus={focus} lines={lines} at={map.at} mods={mods} />}
                 </div>
             </div>
             <div className="rb-map flex min-h-13 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-1 text-[13px] text-muted-foreground">
                 {mods ? (
-                    <Sample className="border-t-3 border-dashed border-destructive">{tr('relations.modLegend')}</Sample>
+                    <>
+                        <Sample className="border-t-3 border-dashed border-destructive">{tr('relations.modLegend')}</Sample>
+                        {mods.length > lines.length && <span>{tr('relations.modsNotOnMap', { 0: formatNumber(mods.length - lines.length) })}</span>}
+                    </>
                 ) : (
                     ([1, 2, 3, 4] as const)
                         .filter((tier) => tier > 1 || allLines)
@@ -191,7 +200,7 @@ export function CircleMap({
                 {!mods && hidden > 0 && (
                     <span className="flex items-center">
                         {allLines ? tr('relations.allLinesShown', { 0: formatNumber(lines.length) }) : tr('relations.hiddenLines', { 0: formatNumber(hidden) })}
-                        <Button variant="link" className="h-11 px-2 text-[13px] text-ink" onClick={() => onAllLines(!allLines)}>
+                        <Button variant="link" className="h-11 px-2 text-[13px] text-ink" onClick={() => onAllLines?.(!allLines)}>
                             {allLines ? tr('relations.showMainLines') : tr('relations.showEveryLine')}
                         </Button>
                     </span>
@@ -210,7 +219,19 @@ function Sample({ tier, className, children }: { tier?: RelationTier; className?
     );
 }
 
-function Tip({ data, focus, lines, at }: { data: BoardData; focus: { person?: string; line?: string }; lines: MapLine[]; at: Map<string, Point> }) {
+function Tip({
+    data,
+    focus,
+    lines,
+    at,
+    mods,
+}: {
+    data: BoardData;
+    focus: { person?: string; line?: string };
+    lines: MapLine[];
+    at: Map<string, Point>;
+    mods?: RelationModPair[];
+}) {
     const { byId } = data;
     // lines เรียงจากน้อยไปมาก ตัวสุดท้ายที่เจอคือเส้นที่แน่นที่สุด
     const line = lines.findLast(({ id, a, b, link }) => id === focus.line || ((link?.tier ?? 4) > 1 && (a === focus.person || b === focus.person)));
@@ -230,15 +251,29 @@ function Tip({ data, focus, lines, at }: { data: BoardData; focus: { person?: st
             style={place(point)}
         >
             <strong className="block truncate">{title}</strong>
-            {!line && tr('relations.notTiedInRange')}
-            {line && focus.person && <span className="block truncate">{tr('relations.closestTo', { 0: personName(byId, other!) })}</span>}
+            {mods && focus.person && <ModCounts mods={mods} person={focus.person} />}
+            {!mods && !line && tr('relations.notTiedInRange')}
+            {!mods && line && focus.person && <span className="block truncate">{tr('relations.closestTo', { 0: personName(byId, other!) })}</span>}
             {line?.link && !focus.person && (
                 <>
                     <TierWord tier={line.link.tier} />
                     <span className="block text-muted-foreground">{linkText(line.link)}</span>
                 </>
             )}
-            {line?.total && tr('relations.actedTimes', { 0: formatNumber(line.total) })}
+            {line?.total && !focus.person && tr('relations.actedTimes', { 0: formatNumber(line.total) })}
         </div>
+    );
+}
+
+// นับจากทุกรายการ ไม่ใช่เฉพาะเส้นที่อีกฝั่งได้ขึ้นแผนที่
+function ModCounts({ mods, person }: { mods: RelationModPair[]; person: string }) {
+    const count = (side: 'actorId' | 'targetId') => mods.reduce((sum, mod) => sum + (mod[side] === person ? mod.total : 0), 0);
+    const [did, got] = [count('actorId'), count('targetId')];
+    return (
+        <>
+            {did > 0 && <span className="block">{tr('relations.actedTimes', { 0: formatNumber(did) })}</span>}
+            {got > 0 && <span className="block">{tr('relations.wasActedOnTimes', { 0: formatNumber(got) })}</span>}
+            {did + got === 0 && tr('relations.noModActions')}
+        </>
     );
 }

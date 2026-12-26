@@ -417,6 +417,16 @@ test('leftover people are on the map only on small servers', () => {
     assert.ok(!on([...small.ids, 'alone', 'also'], small.links));
 });
 
+test('required leftover people are on the map of a big server without crowding out the circles', () => {
+    const { ids, links } = servers(200, 12);
+    const alone = Array.from({ length: 40 }, (_, i) => `alone${i}`);
+    const first = new Set(['alone7', 'alone31']);
+    const map = checkMap(groupByCircle(members([...ids, ...alone]), links), links, first);
+    for (const id of first) assert.ok(map.at.has(id), id);
+    assert.equal(map.groups.length, 7);
+    assert.equal(map.groups.find((g) => g.id === 'loners').shown.length, 4);
+});
+
 test('only the two strongest lines of each shown person are drawn', () => {
     const { ids, links } = servers(30, 3);
     const shown = new Set(ids.slice(0, 20));
