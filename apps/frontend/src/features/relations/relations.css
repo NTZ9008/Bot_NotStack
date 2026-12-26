@@ -457,6 +457,24 @@
         0 0 5px var(--card);
 }
 
+/* ตารางวัน × ช่วงเวลา ยิ่งอยู่ด้วยกันนานยิ่งเข้ม ชั้นเข้มสุดกลับสีตัวหนังสือให้ยังอ่านออก */
+.rb-heat [data-level] {
+    background: var(--muted);
+}
+.rb-heat [data-level='1'] {
+    background: color-mix(in oklab, var(--info) 14%, var(--card));
+}
+.rb-heat [data-level='2'] {
+    background: color-mix(in oklab, var(--info) 32%, var(--card));
+}
+.rb-heat [data-level='3'] {
+    background: color-mix(in oklab, var(--info) 54%, var(--card));
+}
+.rb-heat [data-level='4'] {
+    color: var(--card);
+    background: var(--info);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .rb-line {
         transition: none;

@@ -1,5 +1,7 @@
 import type { RelationBoard, RelationLink, RelationPerson, RelationPresence, RelationPresenceStatus, RelationTier } from '@notstack/shared';
-import { X } from '@/components/icons';
+import { Link } from '@tanstack/react-router';
+import { ChevronLeft, X } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { fallbackAvatar, formatMinutes, formatNumber } from '@/lib/format';
 import { byLang, tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -67,6 +69,36 @@ export function PersonChip({ data, userId, label, onClick }: { data: BoardData; 
             <Face person={data.byId.get(userId)} userId={userId} presence={data.presences[userId]} className="size-7.5" />
             <span className="truncate">{personName(data.byId, userId)}</span>
         </button>
+    );
+}
+
+// ทางกลับขึ้นชั้นบน person ใส่เฉพาะหน้าคู่ เป็นลิงก์กลับไปหน้าคนที่เปิดอยู่ก่อน
+export function Crumbs({ guildId, person, current }: { guildId: string; person?: { id: string; name: string }; current: string }) {
+    const link = { from: '/servers/$guildId/relations', to: '/servers/$guildId/relations', params: { guildId }, resetScroll: false } as const;
+    return (
+        <nav aria-label={tr('relations.levels')} className="-ml-2.5 flex items-center gap-0.5 text-sm">
+            <Button asChild variant="link" className="h-11 gap-1 px-2.5 text-ink">
+                <Link {...link} search={({ tab, days }) => ({ tab, days })}>
+                    <ChevronLeft aria-hidden="true" />
+                    {tr('relations.wholeServer')}
+                </Link>
+            </Button>
+            <span aria-hidden="true">›</span>
+            {person && (
+                <>
+                    <Button asChild variant="link" className="h-11 min-w-0 shrink px-2.5 text-ink">
+                        <Link {...link} search={({ tab, days }) => ({ tab, days, person: person.id })}>
+                            <span className="truncate">{person.name}</span>
+                        </Link>
+                    </Button>
+                    <span aria-hidden="true">›</span>
+                </>
+            )}
+            {/* ชื่อคนก่อนหน้ายาวแค่ไหนก็ต้องไม่บีบชื่อที่เปิดอยู่จนอ่านไม่ออก */}
+            <span aria-current="page" className={cn('truncate px-2.5 font-semibold', person ? 'max-w-2/5 shrink-0' : 'min-w-0')}>
+                {current}
+            </span>
+        </nav>
     );
 }
 

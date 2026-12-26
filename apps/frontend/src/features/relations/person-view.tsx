@@ -10,7 +10,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { relationHistoryQuery } from '@/api/relations';
-import { Award, ChevronLeft, FileText } from '@/components/icons';
+import { Award, FileText } from '@/components/icons';
 import { Pagination, usePagedItems } from '@/components/pagination';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ import { tr, trText } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { linksOf } from './circles';
 import { layoutRings, RINGS } from './map-layout';
-import { Face, linkText, PersonChip, personName, STATUS_DOT, TIER_LABELS, TierWord, type BoardData, type BoardNav } from './parts';
+import { Crumbs, Face, linkText, PersonChip, personName, STATUS_DOT, TIER_LABELS, TierWord, type BoardData, type BoardNav } from './parts';
 import './relations.css';
 
 // ขนาดรูปและชื่อบนวงแหวนต้องตรงกับ RING_BOXES ใน map-layout.ts
@@ -158,24 +158,7 @@ export function PersonView({
         <>
             <Card className="@container min-w-0 gap-0 py-0">
                 <div className="px-4 pt-3 pb-3.5 @min-[640px]:px-5.5">
-                    <nav aria-label={tr('relations.levels')} className="-ml-2.5 flex items-center gap-0.5 text-sm">
-                        <Button asChild variant="link" className="h-11 gap-1 px-2.5 text-ink">
-                            <Link
-                                from="/servers/$guildId/relations"
-                                to="/servers/$guildId/relations"
-                                params={{ guildId }}
-                                search={({ tab, days }) => ({ tab, days })}
-                                resetScroll={false}
-                            >
-                                <ChevronLeft aria-hidden="true" />
-                                {tr('relations.wholeServer')}
-                            </Link>
-                        </Button>
-                        <span aria-hidden="true">›</span>
-                        <span aria-current="page" className="min-w-0 truncate px-2.5 font-semibold">
-                            {person.name}
-                        </span>
-                    </nav>
+                    <Crumbs guildId={guildId} current={person.name} />
                     <h2 data-level-heading tabIndex={-1} className="line-clamp-3 scroll-mt-36 text-lg font-bold wrap-anywhere outline-none">
                         {title}
                     </h2>

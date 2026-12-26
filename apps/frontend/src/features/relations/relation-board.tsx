@@ -16,8 +16,8 @@ import { OptionsPopover, Segmented, type BoardOptions } from './board-options';
 import { circleButtonId, CircleList } from './circle-list';
 import { CircleMap } from './circle-map';
 import { groupByCircle, groupByRole, type BoardGroup } from './circles';
-import { LinkSheet } from './detail-sheets';
 import type { BoardData, BoardNav } from './parts';
+import { PairView } from './pair-view';
 import { PersonSearch } from './person-search';
 import { PersonView } from './person-view';
 import { parseRelationSearch, resolveLevel, type RelationSearch } from './selection';
@@ -86,16 +86,15 @@ export function RelationBoardView({
     };
 
     const level = resolveLevel(search, onBoard);
-    const pairLink = level.level === 'pair' ? board?.links.find(({ a, b }) => [a, b].includes(level.person) && [a, b].includes(level.with)) : undefined;
 
-    // ปุ่มที่กดหายไปพร้อมชั้นเดิม จึงพาโฟกัสไปหัวเรื่องของชั้นใหม่ ยกเว้นตอนเปิดหน้าครั้งแรก (แผงของคู่ย้ายโฟกัสเอง)
+    // ปุ่มที่กดหายไปพร้อมชั้นเดิม จึงพาโฟกัสไปหัวเรื่องของชั้นใหม่ ยกเว้นตอนเปิดหน้าครั้งแรก
     const content = useRef<HTMLDivElement>(null);
     const lastPlace = useRef<string>(undefined);
     let place: string | undefined;
-    if (board) place = pairLink ? 'pair' : level.level === 'server' ? 'server' : level.person;
+    if (board) place = level.level === 'pair' ? `${level.person}:${level.with}` : level.level === 'server' ? 'server' : level.person;
     useEffect(() => {
         if (!place) return;
-        if (lastPlace.current && lastPlace.current !== place && place !== 'pair') {
+        if (lastPlace.current && lastPlace.current !== place) {
             // หัวเรื่องของแผนที่ถูกซ่อนบนจอแคบ ใช้อันแรกที่มองเห็น
             const headings = content.current?.querySelectorAll<HTMLElement>('[data-level-heading]') ?? [];
             [...headings].find((heading) => heading.checkVisibility())?.focus();
@@ -143,7 +142,9 @@ export function RelationBoardView({
                 {tr('relations.noDataInThisPeriodYet')}
             </Message>
         );
-    } else if (level.level !== 'server') {
+    } else if (level.level === 'pair') {
+        body = <PairView key={place} guildId={guildId} a={level.person} b={level.with} days={days} data={data} nav={nav} />;
+    } else if (level.level === 'person') {
         body = (
             <div className={LAYOUT}>
                 <PersonView
@@ -247,15 +248,6 @@ export function RelationBoardView({
                 )}
                 {presence.data?.available === false && <p>{tr('relations.onlineStatusIsntAvailableYetThe')}</p>}
             </div>
-
-            <LinkSheet
-                guildId={guildId}
-                link={pairLink ?? null}
-                days={days}
-                peopleById={byId}
-                onClose={() => level.level === 'pair' && goTo(level.person)}
-                onSelectPerson={nav.openPerson}
-            />
         </Tabs>
     );
 }
