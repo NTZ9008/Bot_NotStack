@@ -120,3 +120,10 @@ export function strongestLinks<T extends CircleLink>(links: readonly T[], shown:
 export function linksOf<T extends CircleLink>(links: readonly T[], self: string, shown: ReadonlySet<string>): T[] {
     return links.filter(({ a, b }) => (a === self && shown.has(b)) || (b === self && shown.has(a)));
 }
+
+// คนที่แสดงอยู่และผูกกับทั้งสองคนเกินระดับเบาบาง
+export function mutualFriends(links: readonly CircleLink[], a: string, b: string, shown: ReadonlySet<string>): string[] {
+    const knownTo = (id: string) => linksOf(links, id, shown).flatMap((link) => (link.tier > 1 ? [link.a === id ? link.b : link.a] : []));
+    const second = new Set(knownTo(b));
+    return knownTo(a).filter((id) => second.has(id));
+}

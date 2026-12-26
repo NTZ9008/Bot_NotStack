@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
     RELATION_CHAT_WINDOW_MINUTES,
+    RELATION_LINK_MAX_ITEMS,
     relationKind,
     relationScore,
     relationTier,
@@ -39,7 +40,6 @@ const MAX_PEOPLE = 200; // มากกว่านี้กระดานอ�
 const MAX_LINKS = 500;
 const MAX_VOICE_ROWS = 100_000;
 const MAX_CHAT_ROWS = 20_000;
-const MAX_TIMELINE = 300;
 const DISCORD_LOOKUPS = 5;
 const MEMBER_CHUNK = 100; // จำนวน user id สูงสุดต่อคำขอของ Discord gateway
 const MEMBER_FETCH_MS = 8_000;
@@ -361,7 +361,7 @@ export class RelationsService {
                     ],
                 },
                 orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-                take: MAX_TIMELINE,
+                take: RELATION_LINK_MAX_ITEMS,
             }),
         ]);
 
@@ -409,8 +409,8 @@ export class RelationsService {
             score,
             kind: relationKind(counts),
             tier: relationTier(score, storedDays),
-            timeline: timeline.slice(0, MAX_TIMELINE),
-            truncated: timeline.length > MAX_TIMELINE,
+            timeline: timeline.slice(0, RELATION_LINK_MAX_ITEMS),
+            truncated: timeline.length > RELATION_LINK_MAX_ITEMS,
             perDay: [...byDay]
                 .sort(([x], [y]) => x.localeCompare(y))
                 .map(([date, entry]) => ({ date, voiceMinutes: minutes(entry.voiceMs), chatExchanges: entry.chatExchanges })),

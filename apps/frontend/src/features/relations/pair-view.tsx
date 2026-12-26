@@ -1,4 +1,4 @@
-import { RELATION_CHAT_WINDOW_MINUTES, type RelationLinkDetail, type RelationTimelineItem } from '@notstack/shared';
+import { RELATION_CHAT_WINDOW_MINUTES, RELATION_LINK_MAX_ITEMS, type RelationLinkDetail, type RelationTimelineItem } from '@notstack/shared';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { relationLinkQuery } from '@/api/relations';
@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatMinutes, formatNumber } from '@/lib/format';
 import { byLang, dateLocale, tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { linksOf } from './circles';
+import { mutualFriends } from './circles';
 import { pairBars } from './pair-series';
 import { Crumbs, Face, PersonChip, personName, TierWord, type BoardData, type BoardNav } from './parts';
 import './relations.css';
@@ -21,7 +21,6 @@ const CARD = 'min-w-0 gap-0 p-4 @min-[640px]:p-5';
 const TITLE = 'text-lg leading-snug font-bold text-balance';
 const COLUMNS = 'grid items-start gap-4 @min-[960px]:grid-cols-[minmax(0,1fr)_340px] @min-[960px]:gap-5';
 const PAGER = 'pt-2 pointer-coarse:[&_button]:size-11 pointer-coarse:[&_select]:h-11!';
-const MODS_LIMIT = 300; // เซิร์ฟเวอร์ส่งรายการแอดมินลงมือมาไม่เกินนี้
 
 const THAI_TIME = 'Asia/Bangkok';
 // วันที่จาก API เป็นวันไทยอยู่แล้ว จึงอ่านเป็น UTC ไม่ให้เลื่อนวัน ส่วนเหตุการณ์เป็นเวลาจริง ต้องแปลงเป็นเวลาไทย
@@ -49,6 +48,8 @@ export function PairView({ guildId, a, b, days, data, nav }: { guildId: string; 
     const { byId, presences } = data;
     const query = useQuery(relationLinkQuery(guildId, a, b, days));
     const detail = query.data;
+    // คู่ที่ไม่ได้เจอกันเลยยังได้ระดับ 1 จาก API จึงไม่แสดงทั้งระดับและเส้น
+    const tier = detail && detail.perDay.length > 0 ? detail.tier : undefined;
 
     const face = (id: string) => (
         <button
@@ -75,7 +76,7 @@ export function PairView({ guildId, a, b, days, data, nav }: { guildId: string; 
                     <div className="flex shrink-0 items-center">
                         {face(a)}
                         <span aria-hidden="true" className="rb-map w-11">
-                            {detail && <span data-tier={detail.tier} className="rb-sample block rounded-none!" />}
+                            {tier && <span data-tier={tier} className="rb-sample block rounded-none!" />}
                         </span>
                         {face(b)}
                     </div>
@@ -86,7 +87,8 @@ export function PairView({ guildId, a, b, days, data, nav }: { guildId: string; 
                             <span className="max-w-full truncate">{personName(byId, b)}</span>
                         </h2>
                         <div className="flex min-h-6 items-center text-[15px] font-semibold text-ink">
-                            {detail ? <TierWord tier={detail.tier} /> : !query.isError && <Skeleton className="h-4 w-28" />}
+                            {tier && <TierWord tier={tier} />}
+                            {!detail && !query.isError && <Skeleton className="h-4 w-28" />}
                         </div>
                     </div>
                 </div>
@@ -129,12 +131,7 @@ function Total({ icon, label, children }: { icon: ReactNode; label: string; chil
 function PairDetail({ detail, a, b, data, nav }: { detail: RelationLinkDetail; a: string; b: string; data: BoardData; nav: BoardNav }) {
     const { perDay, channels, mods, timeline, voiceMinutes } = detail;
     const met = perDay.length > 0;
-    const mutual = useMemo(() => {
-        const shown = new Set(data.people.map((person) => person.userId));
-        const knownTo = (id: string) => linksOf(data.board.links, id, shown).flatMap((link) => (link.tier > 1 ? [link.a === id ? link.b : link.a] : []));
-        const second = new Set(knownTo(b));
-        return knownTo(a).filter((id) => second.has(id));
-    }, [data.board, data.people, a, b]);
+    const mutual = useMemo(() => mutualFriends(data.board.links, a, b, new Set(data.people.map((person) => person.userId))), [data.board, data.people, a, b]);
 
     return (
         <div className={COLUMNS}>
@@ -341,7 +338,7 @@ function ModBox({ detail: { a, b, mods }, byId }: { detail: RelationLinkDetail; 
     const { pageItems, pagination } = usePagedItems(mods, { pageSize: 10 });
     const oneWay = mods.every((mod) => mod.actorId === mods[0]!.actorId);
     const names = ({ actorId }: (typeof mods)[number]) => tr('relations.actedOn', { 0: personName(byId, actorId), 1: personName(byId, actorId === a ? b : a) });
-    const count = tr('relations.timesCount', { 0: mods.length >= MODS_LIMIT ? `${MODS_LIMIT}+` : formatNumber(mods.length) });
+    const count = tr('relations.timesCount', { 0: mods.length >= RELATION_LINK_MAX_ITEMS ? `${RELATION_LINK_MAX_ITEMS}+` : formatNumber(mods.length) });
     return (
         <div className="mb-2 rounded-xl border border-destructive/30 bg-destructive/6 px-3.5 py-3">
             <p className="flex items-start gap-2 font-bold text-destructive">

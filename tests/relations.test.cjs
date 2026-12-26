@@ -27,7 +27,7 @@ const {
     zoneRect,
     zoomAt,
 } = require('../apps/frontend/src/features/relations/layout.ts');
-const { findCircles, groupByCircle, groupByRole, linksOf, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
+const { findCircles, groupByCircle, groupByRole, linksOf, mutualFriends, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RING_BOXES, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
 const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
@@ -439,6 +439,21 @@ test('an opened person keeps their links even when an option hides them', () => 
     assert.deepEqual(linksOf(links, 'a', new Set(['a', 'b'])), [links[2]]);
 });
 
+test('mutual friends know both people and are visible', () => {
+    const link = (a, b, tier) => ({ a, b, score: 200, tier });
+    const links = [
+        link('me', 'you', 4),
+        link('both', 'me', 2),
+        link('both', 'you', 3),
+        link('faint', 'me', 3),
+        link('faint', 'you', 1),
+        link('hidden', 'me', 3),
+        link('hidden', 'you', 3),
+        link('mine', 'me', 4),
+    ];
+    assert.deepEqual(mutualFriends(links, 'me', 'you', new Set(['me', 'you', 'both', 'faint', 'mine'])), ['both']);
+});
+
 // กรอบ [ครึ่งความกว้าง, ขอบบน, ขอบล่าง] ของสองจุดทับกันเกินครึ่งหน่วยหรือไม่
 const hits = (p, own, q, others) =>
     own.some(([half, top, bottom]) =>
@@ -510,7 +525,14 @@ test('pair bars are daily, weekly or monthly and keep every minute', () => {
     );
 });
 
-test('daily pair bars keep the partial day before the first bar', () => {
-    const [first] = pairBars([{ date: '2026-11-26', voiceMinutes: 5, chatExchanges: 3 }], 30, '2026-12-26');
-    assert.deepEqual(first, { from: '2026-11-27', to: '2026-11-27', voiceMinutes: 5, chatExchanges: 3 });
+test('daily pair bars date the partial day before the first bar honestly', () => {
+    const perDay = [
+        { date: '2026-11-26', voiceMinutes: 5, chatExchanges: 3 },
+        { date: '2026-11-27', voiceMinutes: 7, chatExchanges: 1 },
+    ];
+    const bars = pairBars(perDay, 30, '2026-12-26');
+    assert.equal(bars.length, 30);
+    assert.deepEqual(bars[0], { from: '2026-11-26', to: '2026-11-27', voiceMinutes: 12, chatExchanges: 4 });
+    // ไม่มีข้อมูลก่อนแท่งแรก วันที่ต้องไม่ขยับ
+    assert.equal(pairBars(perDay.slice(1), 30, '2026-12-26')[0].from, '2026-11-27');
 });

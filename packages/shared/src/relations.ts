@@ -88,6 +88,9 @@ export const relationPresenceQuerySchema = z.object({
         ),
 });
 
+// จำนวนรายการล่าสุดที่ส่งในรายละเอียดของคู่ ทั้งลำดับเหตุการณ์และแอดมินลงมือ
+export const RELATION_LINK_MAX_ITEMS = 300;
+
 export const relationHistoryQuerySchema = z.object({
     cursor: z.coerce.number().int().positive().optional().catch(undefined),
 });

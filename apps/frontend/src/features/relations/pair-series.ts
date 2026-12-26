@@ -19,8 +19,9 @@ export function pairBars(perDay: RelationLinkDetail['perDay'], days: number, tod
         bars.unshift({ from: from < start ? start : from, to, voiceMinutes: 0, chatExchanges: 0 });
     }
     for (const day of perDay) {
-        // ช่วงย้อนหลังแตะวันก่อนแท่งแรกได้บางส่วน จึงรวมเข้าแท่งแรก
+        // ช่วงย้อนหลังแตะวันก่อนแท่งแรกได้บางส่วน จึงรวมเข้าแท่งแรกและขยายวันที่ของแท่งให้ครอบด้วย
         const bar = bars.findLast((b) => b.from <= day.date) ?? bars[0]!;
+        if (day.date < bar.from) bar.from = day.date;
         bar.voiceMinutes += day.voiceMinutes;
         bar.chatExchanges += day.chatExchanges;
     }
