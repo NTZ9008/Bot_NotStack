@@ -8,7 +8,7 @@ export interface RelationSearch {
 
 export type RelationLevel = { level: 'server' } | { level: 'person'; person: string } | { level: 'pair'; person: string; with: string };
 
-// router แปลงค่าที่เป็นตัวเลขให้เป็น number เอง ส่วน id จริงยาวเกิน safe integer จึงยังเป็น string
+// ลิงก์ที่ router เขียนเองใส่เครื่องหมายคำพูดให้ id จึงยังเป็น string ส่วน id ที่พิมพ์เองโดยไม่ใส่จะกลายเป็น number ที่ไม่ปลอดภัยและถูกทิ้ง
 function userId(value: unknown): string | undefined {
     const id = typeof value === 'string' || Number.isSafeInteger(value) ? String(value) : '';
     return /^\d{5,25}$/.test(id) ? id : undefined;

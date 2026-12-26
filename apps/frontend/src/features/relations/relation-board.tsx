@@ -55,6 +55,15 @@ export function RelationBoardView({
     const days = search.days ?? 30;
     const tab = search.tab ?? 'circles';
 
+    // ล้างตำแหน่งการ์ดที่กระดานเดิมจำไว้
+    useEffect(() => {
+        try {
+            for (const key of Object.keys(localStorage)) if (key.startsWith('notstack:relation-board:')) localStorage.removeItem(key);
+        } catch {
+            // เบราว์เซอร์ปิด storage ไว้ ก็ไม่มีอะไรให้ล้าง
+        }
+    }, []);
+
     const query = useQuery(relationBoardQuery(guildId, { days, includeBots }));
     const board = query.data;
     const byId = useMemo(() => new Map(board?.people.map((person) => [person.userId, person])), [board]);

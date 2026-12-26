@@ -104,7 +104,8 @@ export function CircleMap({
                                 style={line.total ? { strokeWidth: Math.min(8, 2 + line.total) } : undefined}
                             />
                         ))}
-                        {drawn.map((line) => (
+                        {/* เส้นที่โผล่เฉพาะตอนชี้คนไม่รับเมาส์ ชี้โดนแล้วจะหายทันที */}
+                        {drawn.filter(onMap).map((line) => (
                             <path
                                 key={line.id}
                                 d={curve(map.at.get(line.a)!, map.at.get(line.b)!)}

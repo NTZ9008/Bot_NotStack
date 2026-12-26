@@ -192,10 +192,15 @@ export const PAGE_GUIDES = byLang(
             },
             relations: {
                 title: tr('common.relationsBoard'),
-                summary: tr('common.seeWhichMembersAreConnectedAnd'),
-                steps: [tr('common.dragTheBoardToPanUse'), tr('common.clickAPersonToSeeTheir'), tr('common.pickATimeRangeOrFilter')],
-                saving: tr('common.viewOnlyDraggedCardPositionsAre'),
-                tip: tr('common.peopleWithACrossHaveLeft'),
+                summary: tr('common.relationsGuideSummary'),
+                steps: [
+                    tr('common.relationsGuideCircles'),
+                    tr('common.relationsGuidePerson'),
+                    tr('common.relationsGuidePair'),
+                    tr('common.relationsGuideTabs'),
+                ],
+                saving: tr('common.relationsGuideSaving'),
+                tip: tr('common.relationsGuideTip'),
             },
             audit: {
                 title: tr('common.serverHistory'),

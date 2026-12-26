@@ -12,8 +12,9 @@ export function PairList({ data, nav, allLines, range }: { data: BoardData; nav:
     const { board, byId, links } = data;
     // API เรียงคะแนนมากไปน้อยมาแล้ว
     const pairs = useMemo(() => links.filter((link) => allLines || link.tier > 1), [links, allLines]);
-    // กระดานเต็มแล้วยังมีคู่ที่ไม่ได้ส่งมา จำนวนที่นับได้จึงเป็นแค่ขั้นต่ำ
-    const count = `${formatNumber(pairs.length)}${board.links.length >= RELATION_BOARD_MAX_LINKS ? '+' : ''}`;
+    // กระดานเต็มแล้วยังมีคู่ที่ไม่ได้ส่งมา จำนวนที่นับได้จึงเป็นแค่ขั้นต่ำ เว้นแต่ที่ถูกตัดมีแต่เส้นบางซึ่งไม่ได้นับอยู่แล้ว
+    const cut = board.links.length >= RELATION_BOARD_MAX_LINKS && (allLines || board.links.at(-1)!.tier > 1);
+    const count = `${formatNumber(pairs.length)}${cut ? '+' : ''}`;
     const most = (metric: 'voiceMinutes' | 'chatExchanges') => Math.max(1, ...pairs.map((pair) => pair[metric]));
     const [mostVoice, mostChat] = [most('voiceMinutes'), most('chatExchanges')];
 

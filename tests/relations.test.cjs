@@ -12,21 +12,7 @@ const {
     splitVoice,
     toRelationPresence,
 } = require('../apps/backend/dist/relations/relations.util');
-const { relationPresenceLine, relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
-const {
-    CARD_HEIGHT,
-    CARD_WIDTH,
-    compactVoiceTime,
-    computeGroupedLayout,
-    computeLayout,
-    fitView,
-    linkColorMix,
-    stringMidpoint,
-    stringPath,
-    voiceHeat,
-    zoneRect,
-    zoomAt,
-} = require('../apps/frontend/src/features/relations/layout.ts');
+const { relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
 const { findCircles, groupByCircle, groupByRole, linksOf, mutualFriends, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RING_BOXES, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
@@ -78,7 +64,7 @@ test('a visit shorter than a minute is not a shared voice session', () => {
 });
 
 test('closeness ignores moderation and scales with the days that really have data', () => {
-    assert.equal(relationScore({ voiceMinutes: 10, chatExchanges: 5, modActions: 2 }), 20);
+    assert.equal(relationScore({ voiceMinutes: 10, chatExchanges: 5 }), 20);
     assert.deepEqual(
         [29, 30, 119, 120, 479, 480].map((score) => relationTier(score, 30)),
         [1, 2, 2, 3, 3, 4],
@@ -91,7 +77,7 @@ test('closeness ignores moderation and scales with the days that really have dat
         [89, 90, 360, 1440].map((score) => relationTier(score, 90)),
         [1, 2, 3, 4],
     );
-    const link = createLink('9', '1', { voiceMinutes: 500, chatExchanges: 0, modActions: 9 }, 30);
+    const link = createLink('9', '1', { voiceMinutes: 500, chatExchanges: 0 }, 30);
     assert.deepEqual([link.id, link.a, link.b, link.score, link.tier], ['1:9', '1', '9', 500, 4]);
 });
 
@@ -152,39 +138,6 @@ test('chat timeline groups exchanges by Thai day and room', () => {
     );
 });
 
-test('board layout is deterministic and leaves every card visible', () => {
-    const ids = Array.from({ length: 60 }, (_, i) => `user${i}`);
-    const edges = ids.slice(1).map((id, i) => ({ a: ids[i % 7], b: id, tier: (i % 4) + 1 }));
-    const first = computeLayout(ids, edges);
-    assert.deepEqual([...first], [...computeLayout(ids, edges)]);
-    const points = [...first.values()];
-    for (let i = 0; i < points.length; i++) {
-        for (let j = i + 1; j < points.length; j++) {
-            assert.ok(Math.abs(points[i].x - points[j].x) >= CARD_WIDTH || Math.abs(points[i].y - points[j].y) >= CARD_HEIGHT, `cards ${i} and ${j} overlap`);
-        }
-    }
-});
-
-test('zoom keeps the point under the cursor and fit shows the whole board', () => {
-    const view = { x: 40, y: -20, k: 1 };
-    const next = zoomAt(view, 2, 300, 200);
-    assert.equal((300 - next.x) / next.k, 300 - view.x);
-    assert.equal((200 - next.y) / next.k, 200 - view.y);
-    assert.equal(zoomAt(view, 99, 0, 0).k, 2.5);
-
-    const fit = fitView(
-        [
-            { x: -1000, y: -1000 },
-            { x: 1000, y: 1000 },
-        ],
-        800,
-        600,
-    );
-    assert.ok(fit.k < 1);
-    assert.ok(fit.x + -1062 * fit.k >= 0 && fit.x + 1062 * fit.k <= 800);
-    assert.match(stringPath({ x: 0, y: 0 }, { x: 100, y: 0 }), /^M0 0Q50 10 100 0$/);
-});
-
 test('each person joins only their highest selected role, and people who left get their own group', () => {
     const roles = [
         { id: 'admin', name: 'Admin', color: '#f00' },
@@ -213,28 +166,6 @@ test('each person joins only their highest selected role, and people who left ge
     ]);
 });
 
-test('grouped layout keeps every group in its own zone', () => {
-    const groups = [12, 1, 7, 3, 20].map((size, g) => ({
-        id: `g${g}`,
-        name: `g${g}`,
-        color: null,
-        members: Array.from({ length: size }, (_, i) => `u${g}-${i}`),
-    }));
-    const edges = groups.flatMap((group) => group.members.slice(1).map((id) => ({ a: group.members[0], b: id, tier: 2 })));
-    const layout = computeGroupedLayout(groups, edges);
-    const zones = groups.map((group) => zoneRect(group.members.map((id) => layout.get(id))));
-    for (let i = 0; i < zones.length; i++) {
-        for (let j = i + 1; j < zones.length; j++) {
-            const [a, b] = [zones[i], zones[j]];
-            assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, `zones ${i} and ${j} overlap`);
-        }
-    }
-    // กลุ่มที่แทบไม่มีเส้นเชื่อมต้องไม่กระจายจนกรอบใหญ่เกินจำเป็น
-    const loose = { id: 'loose', name: 'loose', color: null, members: Array.from({ length: 20 }, (_, i) => `x${i}`) };
-    const zone = zoneRect([...computeGroupedLayout([loose], []).values()]);
-    assert.ok(zone.width < 1500 && zone.height < 1500, `zone too large: ${zone.width}x${zone.height}`);
-});
-
 test('presence keeps the game, the custom status and treats invisible as offline', () => {
     const presence = toRelationPresence({
         status: 'dnd',
@@ -244,8 +175,6 @@ test('presence keeps the game, the custom status and treats invisible as offline
         ],
     });
     assert.deepEqual(presence, { status: 'dnd', activity: { kind: 'playing', name: 'VALORANT', detail: 'Ranked' }, customStatus: '🔥 อย่ากวนนะ' });
-    assert.equal(relationPresenceLine(presence), 'กำลังเล่น VALORANT');
-    assert.equal(relationPresenceLine({ ...presence, activity: null }), '🔥 อย่ากวนนะ');
     assert.deepEqual(toRelationPresence({ status: 'invisible', activities: [] }), { status: 'offline', activity: null, customStatus: null });
     // อีโมจิของเซิร์ฟเวอร์แสดงเป็นข้อความไม่ได้
     assert.equal(
@@ -280,35 +209,6 @@ test('the bot only requests the privileged presence intent when explicitly enabl
     assert.equal(create(false).client.options.intents.has(GatewayIntentBits.GuildPresences), false);
     assert.equal(create(true).client.options.intents.has(GatewayIntentBits.GuildPresences), true);
     assert.equal(create(false).client.options.intents.has(GatewayIntentBits.GuildMembers), true);
-});
-
-test('voice time stays readable on a card and only long sessions stand out', () => {
-    assert.deepEqual([45, 60, 150, 599, 600, 7200].map(compactVoiceTime), ['45 นาที', '1 ชม.', '2.5 ชม.', '10 ชม.', '10 ชม.', '120 ชม.']);
-    assert.deepEqual(
-        [
-            [0, 100],
-            [40, 40],
-            [60, 3000],
-            [1000, 3000],
-            [2000, 3000],
-            [3000, 3000],
-        ].map(([minutes, max]) => voiceHeat(minutes, max)),
-        [0, 1, 1, 2, 3, 3],
-    );
-    assert.deepEqual(stringMidpoint({ x: 0, y: 0 }, { x: 100, y: 0 }), { x: 50, y: 5 });
-});
-
-test('line color grows with the amount and is scaled within each kind of relationship', () => {
-    assert.equal(linkColorMix(0, 2000), 18);
-    assert.equal(linkColorMix(2000, 2000), 100);
-    const steps = [10, 100, 500, 2000].map((score) => linkColorMix(score, 2000));
-    assert.deepEqual(
-        steps,
-        [...steps].sort((a, b) => a - b),
-    );
-    assert.ok(new Set(steps).size === steps.length);
-    // ข้อมูลน้อยมากต้องไม่ได้สีสดเต็มที่
-    assert.ok(linkColorMix(5, 5) < 60);
 });
 
 test('a voice session is split at Thai midnight and at each part of the day', () => {
@@ -376,6 +276,9 @@ function checkMap(groups, links, first) {
     const faces = map.groups.flatMap((g) => g.shown);
     assert.ok(map.groups.filter((g) => g.id !== 'loners').length <= 6);
     assert.ok(faces.length <= 28);
+    const drawn = map.groups.reduce((sum, g) => sum + g.shown.length + g.more, 0);
+    if (drawn >= 28) assert.equal(faces.length, 28);
+    if (faces.length < 28) assert.ok(map.groups.every((g) => g.more === 0));
     assert.equal(map.at.size, faces.length);
     for (const g of map.groups) {
         const size = groups.find((x) => x.id === g.id).members.length;
@@ -440,6 +343,14 @@ test('only the two strongest lines of each shown person are drawn', () => {
             .slice(0, 2);
     for (const line of lines) assert.ok(best(line.a).includes(line) || best(line.b).includes(line));
     for (const id of shown) for (const line of best(id)) assert.ok(lines.includes(line));
+
+    // คะแนนเท่ากันต้องได้เส้นชุดเดิมไม่ว่าข้อมูลเรียงมาอย่างไร
+    const even = ['b', 'c', 'd', 'e'].map((b) => ({ a: 'a', b, score: 200, tier: 3 }));
+    const pick = (list) =>
+        strongestLinks(list, new Set(['a', 'b', 'c', 'd', 'e']))
+            .map((l) => l.b)
+            .sort();
+    assert.deepEqual(pick([...even].reverse()), pick(even));
 });
 
 test('an opened person keeps their links even when an option hides them', () => {
@@ -514,6 +425,9 @@ test('a shared link opens the right level and a stale one falls back', () => {
     assert.deepEqual(parseRelationSearch({ tab: 'pairs', days: '90', person: 100001, with: 'x' }), { tab: 'pairs', days: 90, person: '100001' });
     assert.deepEqual(parseRelationSearch({ tab: 'nope', days: '30' }), {});
     assert.deepEqual(parseRelationSearch({ with: '100002' }), {});
+    assert.deepEqual(parseRelationSearch({ days: 7 }), { days: 7 });
+    // id ที่พิมพ์เองโดยไม่ใส่เครื่องหมายคำพูดเกิน safe integer เลขท้ายเพี้ยนไปแล้วจึงต้องทิ้ง
+    assert.deepEqual(parseRelationSearch({ person: Number('930000000000000001') }), {});
     const board = new Set(['100001', '100002']);
     assert.deepEqual(resolveLevel({ person: '100001', with: '100002' }, board), { level: 'pair', person: '100001', with: '100002' });
     assert.deepEqual(resolveLevel({ person: '100001', with: '100001' }, board), { level: 'person', person: '100001' });

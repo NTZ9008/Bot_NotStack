@@ -375,7 +375,6 @@ function Timeline({ items }: { items: RelationTimelineItem[] }) {
         <>
             <ol>
                 {pageItems.map((item, i) => {
-                    if (item.type === 'mod') return null; // แอดมินลงมืออยู่ในกล่องของตัวเอง
                     const voice = item.type === 'voice';
                     const Icon = voice ? Mic : MessageCircle;
                     const at = new Date(item.at);

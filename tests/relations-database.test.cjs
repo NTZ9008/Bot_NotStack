@@ -99,7 +99,7 @@ test('board combines voice, chat and moderation and keeps people who left', asyn
     assert.equal(board.people.find((person) => person.userId === '10001').voiceMinutes, 80);
     assert.equal(board.people.find((person) => person.userId === '10002').voiceMinutes, 60);
     const friends = board.links.find((link) => link.id === '10001:10002');
-    assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.modActions, friends.kind, friends.tier], [60, 2, 0, 'voice', 2]);
+    assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.tier], [60, 2, 2]);
     assert.ok(!board.links.some((link) => link.id === '10001:10003'));
     assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
     assert.ok(!board.links.some((link) => link.a === '10009' || link.b === '10009'), 'bot links stay hidden unless requested');
@@ -146,7 +146,7 @@ test('link detail matches the board totals and explains the connection', async (
         ],
     });
     const detail = await relations.linkDetail('g1', '10002', '10001', 30);
-    assert.deepEqual([detail.a, detail.b, detail.voiceMinutes, detail.chatExchanges, detail.modActions], ['10001', '10002', 60, 1, 1]);
+    assert.deepEqual([detail.a, detail.b, detail.voiceMinutes, detail.chatExchanges, detail.mods.length], ['10001', '10002', 60, 1, 1]);
     assert.deepEqual([detail.days, detail.tier], [1, 2]);
     assert.deepEqual(
         detail.timeline.map((item) => item.type),
@@ -158,6 +158,36 @@ test('link detail matches the board totals and explains the connection', async (
     const sum = (values) => values.reduce((total, value) => total + value, 0);
     assert.deepEqual([sum(detail.perDay.map((day) => day.voiceMinutes)), sum(detail.perDay.map((day) => day.chatExchanges))], [60, 1]);
     assert.equal(sum(detail.perSlot.flat()), 60);
+});
+
+test('link detail lists days oldest first, channels busiest first and admin actions newest first', async () => {
+    const DAY = 60 * 24;
+    const session = (start, minutes, channelId, channelName) =>
+        ['10001', '10002'].flatMap((userId) => [
+            { ...vc('voiceJoin', userId, start), channelId, channelName },
+            { ...vc('voiceLeave', userId, start - minutes), channelId, channelName },
+        ]);
+    await prisma.activityEvent.createMany({
+        data: [
+            ...session(2 * DAY, 20, '30001', 'Quiet'),
+            ...session(DAY, 90, '30002', 'Busy'),
+            row('memberTimeout', '10002', 50, { executorId: '10001', executorName: 'Boat', summary: 'older' }),
+            row('memberKick', '10002', 10, { executorId: '10001', executorName: 'Boat', summary: 'newer' }),
+        ],
+    });
+    const detail = await relations.linkDetail('g1', '10001', '10002', 30);
+    // รอบที่คร่อมเที่ยงคืนไทยจะได้มากกว่าสองวัน จึงเช็คแค่ลำดับ
+    const dates = detail.perDay.map((day) => day.date);
+    assert.ok(dates.length >= 2);
+    assert.deepEqual(dates, [...dates].sort());
+    assert.deepEqual(
+        detail.channels.map((channel) => channel.name),
+        ['Busy', 'Quiet'],
+    );
+    assert.deepEqual(
+        detail.mods.map((mod) => mod.summary),
+        ['newer', 'older'],
+    );
 });
 
 test('graphs count every session even when the timeline is cut', async () => {

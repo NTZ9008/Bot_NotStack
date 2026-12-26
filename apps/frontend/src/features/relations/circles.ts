@@ -6,6 +6,9 @@ export type CircleLink = Pick<RelationLink, 'a' | 'b' | 'score' | 'tier'>;
 const LINES_PER_PERSON = 2;
 const RESOLUTION = 0.7; // ต่ำกว่า 1 = ยอมให้วงใหญ่ขึ้น เซิร์ฟเวอร์เล็กจะไม่ถูกซอยเป็นวงจิ๋ว
 
+// ลำดับตายตัวของเส้น ไม่ให้ผลขึ้นกับลำดับข้อมูลที่ส่งมา
+const byPair = (x: CircleLink, y: CircleLink) => (`${x.a}:${x.b}` < `${y.a}:${y.b}` ? -1 : 1);
+
 // Louvain: ย้ายทีละจุดไปวงที่ทำให้เส้นอยู่ในวงมากกว่าที่คาดไว้ที่สุด แล้วยุบแต่ละวงเป็นจุดเดียวทำซ้ำจนไม่มีใครย้าย
 function louvain(count: number, edges: [number, number, number][]): number[][] {
     let groups = Array.from({ length: count }, (_, i) => [i]);
@@ -52,7 +55,7 @@ function louvain(count: number, edges: [number, number, number][]): number[][] {
 export function findCircles(ids: readonly string[], links: readonly CircleLink[]): { circles: string[][]; loners: string[] } {
     const people = [...new Set(ids)].sort();
     const index = new Map(people.map((id, i) => [id, i]));
-    const strong = links.filter((link) => link.tier > 1 && index.has(link.a) && index.has(link.b)).sort((x, y) => (`${x.a}:${x.b}` < `${y.a}:${y.b}` ? -1 : 1));
+    const strong = links.filter((link) => link.tier > 1 && index.has(link.a) && index.has(link.b)).sort(byPair);
     const groups = louvain(
         people.length,
         strong.map((link) => [index.get(link.a)!, index.get(link.b)!, Math.log1p(link.score)]),
@@ -104,7 +107,7 @@ export function groupByRole(people: readonly RelationPerson[], roles: readonly R
 export function strongestLinks<T extends CircleLink>(links: readonly T[], shown: ReadonlySet<string>): T[] {
     const picked = new Map<string, number>();
     const keep = new Set<T>();
-    for (const link of [...links].sort((x, y) => y.score - x.score)) {
+    for (const link of [...links].sort((x, y) => y.score - x.score || byPair(x, y))) {
         if (link.tier === 1 || !shown.has(link.a) || !shown.has(link.b)) continue;
         for (const id of [link.a, link.b]) {
             const count = picked.get(id) ?? 0;

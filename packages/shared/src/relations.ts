@@ -5,44 +5,23 @@ import type { ActivityPage } from './admin';
 // 🕵️ RELATION BOARD — กระดานความสัมพันธ์ของสมาชิก คำนวณจากตาราง activity_events ล้วนๆ
 // voice = อยู่ห้องเสียงเดียวกัน, chat = ส่งข้อความต่อกันในห้องเดียวกัน, mod = แอดมินลงมือกับอีกคน
 // ==========================================
-export type RelationKind = 'voice' | 'chat' | 'mod';
 export type RelationTier = 1 | 2 | 3 | 4;
 export type RelationPersonStatus = 'member' | 'left' | 'kicked' | 'banned';
 
 export interface RelationCounts {
     voiceMinutes: number;
     chatExchanges: number;
-    modActions: number;
 }
 
 // ส่งข้อความต่อกันภายในเวลานี้ถึงจะนับว่า "คุยกัน"
 export const RELATION_CHAT_WINDOW_MINUTES = 3;
 
-// 1 นาทีในห้องเสียง = 1 คะแนน
-const RELATION_WEIGHT = { voice: 1, chat: 2, mod: 15 } as const;
 // คะแนนขั้นต่ำของเส้นระดับ 2 / 3 / 4 (ต่ำกว่านี้เป็นเส้นด้ายธรรมดา ไม่มีสี)
 export const RELATION_TIER_SCORES = [30, 120, 480] as const;
 
-const parts = ({ voiceMinutes, chatExchanges, modActions }: RelationCounts) =>
-    [
-        ['voice', voiceMinutes * RELATION_WEIGHT.voice],
-        ['chat', chatExchanges * RELATION_WEIGHT.chat],
-        ['mod', modActions * RELATION_WEIGHT.mod],
-    ] as const;
-
-// ความสนิทนับเฉพาะห้องเสียงกับแชท — แอดมินลงมือไม่ใช่ความสนิท
-export function relationScore({ voiceMinutes, chatExchanges }: Pick<RelationCounts, 'voiceMinutes' | 'chatExchanges'>): number {
-    return voiceMinutes * RELATION_WEIGHT.voice + chatExchanges * RELATION_WEIGHT.chat;
-}
-
-// ความสัมพันธ์แบบไหนให้คะแนนมากสุด — เท่ากันให้ลำดับ voice ก่อน chat ก่อน mod
-export function relationKind(counts: RelationCounts): RelationKind {
-    return parts(counts).reduce((best, part) => (part[1] > best[1] ? part : best))[0];
-}
-
-// คะแนนของประเภทที่เด่นที่สุด ใช้กำหนดความสดของสีเส้น
-export function relationKindScore(counts: RelationCounts): number {
-    return Math.max(...parts(counts).map(([, value]) => value));
+// 1 นาทีในห้องเสียง = 1 คะแนน, คุยต่อกัน 1 ครั้ง = 2 คะแนน — แอดมินลงมือไม่ใช่ความสนิท
+export function relationScore({ voiceMinutes, chatExchanges }: RelationCounts): number {
+    return voiceMinutes + chatExchanges * 2;
 }
 
 // เกณฑ์คิดต่อ 30 วันของข้อมูลจริง ช่วงที่สั้นกว่านั้นไม่ลดเกณฑ์ลง
@@ -50,12 +29,6 @@ export function relationTier(score: number, days: number): RelationTier {
     const scale = Math.max(1, days / 30);
     return (1 + RELATION_TIER_SCORES.filter((min) => score >= min * scale).length) as RelationTier;
 }
-
-export const RELATION_KIND_LABELS: Record<RelationKind, string> = {
-    voice: 'อยู่ห้องเสียงด้วยกัน',
-    chat: 'คุยกันในแชท',
-    mod: 'แอดมินลงมือ',
-};
 
 export const RELATION_STATUS_LABELS: Record<Exclude<RelationPersonStatus, 'member'>, string> = {
     left: 'ออกจากเซิร์ฟเวอร์',
@@ -129,12 +102,6 @@ export const RELATION_ACTIVITY_LABELS: Record<RelationActivityKind, string> = {
     competing: 'กำลังแข่ง',
 };
 
-// ข้อความสั้นบนการ์ด — สิ่งที่ทำอยู่สำคัญกว่าข้อความสถานะ
-export function relationPresenceLine(presence: RelationPresence | null | undefined): string {
-    if (presence?.activity) return `${RELATION_ACTIVITY_LABELS[presence.activity.kind]} ${presence.activity.name}`;
-    return presence?.customStatus ?? '';
-}
-
 export interface RelationRole {
     id: string;
     name: string;
@@ -161,7 +128,6 @@ export interface RelationLink extends RelationCounts {
     a: string;
     b: string;
     score: number;
-    kind: RelationKind;
     tier: RelationTier;
 }
 
@@ -197,18 +163,16 @@ export interface RelationModItem {
 
 export type RelationTimelineItem =
     | { type: 'voice'; at: string; endAt: string; minutes: number; channelName: string | null }
-    | { type: 'chat'; at: string; exchanges: number; channelName: string | null }
-    | ({ type: 'mod' } & RelationModItem);
+    | { type: 'chat'; at: string; exchanges: number; channelName: string | null };
 
 export interface RelationLinkDetail extends RelationCounts {
     a: string;
     b: string;
     days: number;
     score: number;
-    kind: RelationKind;
     tier: RelationTier;
     timeline: RelationTimelineItem[];
-    // ข้อมูลกราฟนับครบทุกรายการ ไม่ถูกตัดตาม timeline — วันเป็นเวลาไทย เรียงเก่าไปใหม่
+    // perDay, perSlot, channels ไม่ถูกตัดตาม timeline ส่วน mods เก็บแค่ RELATION_LINK_MAX_ITEMS รายการล่าสุด — วันเป็นเวลาไทย เรียงเก่าไปใหม่
     perDay: { date: string; voiceMinutes: number; chatExchanges: number }[];
     // นาทีในห้องเสียง แถวคือจันทร์–อาทิตย์ คอลัมน์คือเช้า บ่าย ค่ำ ดึก
     perSlot: number[][];

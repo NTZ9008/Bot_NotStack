@@ -3,7 +3,6 @@ import {
     RELATION_BOARD_MAX_LINKS,
     RELATION_CHAT_WINDOW_MINUTES,
     RELATION_LINK_MAX_ITEMS,
-    relationKind,
     relationScore,
     relationTier,
     type RelationBoard,
@@ -266,14 +265,7 @@ export class RelationsService {
         for (const row of chatRows) tally(row.a, row.b).chatExchanges += Number(row.total);
 
         const links = [...tallies.values()]
-            .map((entry) =>
-                createLink(
-                    entry.a,
-                    entry.b,
-                    { voiceMinutes: Math.round(entry.voiceMs / 60_000), chatExchanges: entry.chatExchanges, modActions: 0 },
-                    storedDays,
-                ),
-            )
+            .map((entry) => createLink(entry.a, entry.b, { voiceMinutes: Math.round(entry.voiceMs / 60_000), chatExchanges: entry.chatExchanges }, storedDays))
             .filter((link) => link.score > 0);
 
         const candidates = new Map(
@@ -399,7 +391,7 @@ export class RelationsService {
         }
         timeline.sort((x, y) => y.at.localeCompare(x.at));
 
-        const counts = { voiceMinutes: Math.round(voiceMs / 60_000), chatExchanges: chatRows.length, modActions: modRows.length };
+        const counts = { voiceMinutes: Math.round(voiceMs / 60_000), chatExchanges: chatRows.length };
         const score = relationScore(counts);
         const minutes = (ms: number) => Math.round(ms / 60_000);
         return {
@@ -407,7 +399,6 @@ export class RelationsService {
             days: storedDays,
             ...counts,
             score,
-            kind: relationKind(counts),
             tier: relationTier(score, storedDays),
             timeline: timeline.slice(0, RELATION_LINK_MAX_ITEMS),
             truncated: timeline.length > RELATION_LINK_MAX_ITEMS,

@@ -933,7 +933,6 @@ test('overview inspect helpers compute clamped bucket ranges, deltas, CSV export
         'roomAccess.colUser',
         'roomAccess.colTimeLeft',
         'funds.mobileTopicLabel',
-        'relations.showLegend',
     ];
     for (const key of newFeatureKeys) {
         assert.ok(typeof th[key] === 'string' && th[key].length > 0, `missing th key: ${key}`);

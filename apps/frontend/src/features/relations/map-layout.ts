@@ -90,7 +90,8 @@ function spot(i: number, n: number): Point {
 function pickFaces(groups: readonly BoardGroup[], links: readonly CircleLink[], first: ReadonlySet<string>) {
     const home = new Map(groups.flatMap((group) => group.members.map((id) => [id, group.id] as const)));
     const inside = new Map<string, number>();
-    for (const { a, b, score } of links) if (home.get(a) === home.get(b)) for (const id of [a, b]) inside.set(id, (inside.get(id) ?? 0) + score);
+    for (const { a, b, score, tier } of links)
+        if (tier > 1 && home.get(a) === home.get(b)) for (const id of [a, b]) inside.set(id, (inside.get(id) ?? 0) + score);
 
     const required = (group: BoardGroup) => group.members.filter((id) => first.has(id)).length;
     const picked = groups
