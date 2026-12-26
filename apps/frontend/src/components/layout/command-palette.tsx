@@ -538,7 +538,7 @@ export function CommandPalette() {
         <>
             <Button
                 variant="outline"
-                className="h-10 justify-start gap-2 border-transparent bg-muted px-3 text-muted-foreground ring-1 ring-border hover:bg-accent hover:text-accent-foreground md:w-52 xl:w-64 2xl:w-56"
+                className="size-10 gap-3 border-transparent bg-muted p-0 font-normal text-muted-foreground md:h-10 md:w-full md:max-w-xl md:min-w-0 md:shrink md:justify-start md:border-input md:bg-card md:pr-1.5 md:pl-4 dark:md:bg-background"
                 onClick={() => setOpen(true)}
             >
                 <Search className="size-4" />
@@ -551,7 +551,7 @@ export function CommandPalette() {
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent
                     showCloseButton
-                    className="top-[18%] translate-y-0 overflow-hidden rounded-xl! p-0 sm:max-w-xl [&_[data-slot=command-input-wrapper]]:pr-10 [&_[data-slot=command-list]]:max-h-[min(60svh,26rem)]"
+                    className="top-[18%] translate-y-0 overflow-hidden rounded-2xl! p-0 sm:max-w-xl [&_[data-slot=command-input-wrapper]]:pr-10 [&_[data-slot=command-list]]:max-h-[min(60svh,26rem)]"
                 >
                     <DialogHeader className="sr-only">
                         <DialogTitle>{tr('layout.searchOrRunACommand')}</DialogTitle>

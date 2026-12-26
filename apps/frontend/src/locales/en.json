@@ -70,7 +70,6 @@
     "ai.whenOffTheBotWontReply": "When off, the bot won’t reply when mentioned and won’t use AI to filter profanity in this server",
     "app.breadcrumb": "Breadcrumb",
     "app.home": "Home",
-    "app.mainNav": "Main menu",
     "app.openingPage": "Opening page",
     "app.skipToContent": "Skip to main content",
     "audit.all": "(all)",
@@ -3552,5 +3551,7 @@
     "layout.newYearPromoTry": "Try it now",
     "landing.happyNewYear": "🎆 Happy New Year 2027!",
     "landing.newYearIn": "New Year 2027 in",
-    "landing.newYearDays": "{days}d"
+    "landing.newYearDays": "{days}d",
+    "app.menu": "Menu",
+    "app.quickNav": "Quick menu"
 }

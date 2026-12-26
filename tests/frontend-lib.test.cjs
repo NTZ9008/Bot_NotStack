@@ -35,7 +35,7 @@ test('activity bucket labels are shortened for chart axes and highlights', () =>
     assert.equal(shortBucketLabel('2026-11-22 00:00', 'day'), '22/11');
 });
 
-const { visibleNavGroups, findNavItem } = require('../apps/frontend/src/components/layout/nav-items.ts');
+const { visibleNavGroups, findNavItem, mobileNavItems } = require('../apps/frontend/src/components/layout/nav-items.ts');
 const { pluginIcon, pluginAccent, pluginCopy, pluginCategoryLabel } = require('../apps/frontend/src/lib/plugin-ui.ts');
 const { PLUGIN_CATEGORIES, PLUGIN_IDS, PLUGIN_REGISTRY } = require('../packages/shared/src/plugins.ts');
 const navItems = (admin, access, installedPlugins) =>
@@ -60,6 +60,14 @@ const CORE_GUILD_SLUGS = [
 ];
 
 const PLUGIN_GUILD_SLUGS = ['funds', 'grafana-alerts', 'jira', 'pm25', 'pr-bot', 'reaction-roles', 'reminders', 'tickets', 'uptime'];
+
+test('mobile bottom bar only links to pages this member can open', () => {
+    const paths = (...args) => mobileNavItems(...args).map((item) => item.to);
+    assert.deepEqual(paths(undefined, undefined), ['/servers', '/account']);
+    assert.deepEqual(paths('1', undefined), ['/servers', '/servers/$guildId/levels', '/account']); // access still loading
+    assert.deepEqual(paths('1', 'view'), ['/servers', '/servers/$guildId/levels', '/account']);
+    assert.deepEqual(paths('1', 'manage'), ['/servers', '/servers/$guildId/overview', '/servers/$guildId/levels', '/account']);
+});
 
 test('navigation keeps core features always visible and reveals plugin routes only when installed', () => {
     const withoutPlugins = navItems(false, 'manage', []);

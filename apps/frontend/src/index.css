@@ -88,6 +88,9 @@
     --highlight: oklch(0.45 0.25 268);
 
     --radius: 0.5rem;
+    /* ความสูงแถบบนของ Dashboard / แถบเมนูล่าง (มีเฉพาะมือถือ ดูด้านล่าง) */
+    --dash-top: calc(3.5rem + env(safe-area-inset-top));
+    --dash-bottom: 0px;
     /* เงาของชิ้นที่ลอย (เมนู / dialog) — การ์ดไม่มีเงา ใช้เส้นขอบ */
     --soft-shadow: 0 4px 32px rgb(0 0 0 / 12%);
 
@@ -287,6 +290,14 @@
     .newyear body::before,
     .newyear body::after {
         animation: none;
+    }
+}
+
+/* แถบเมนูล่างของมือถือ (mobile-nav.tsx) — ของที่ลอยติดขอบล่างและการเลื่อนหน้าหลบแถบด้วยค่านี้ */
+@media (max-width: 767px) {
+    :root:has([data-mobile-nav]) {
+        --dash-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+        scroll-padding-bottom: var(--dash-bottom);
     }
 }
 

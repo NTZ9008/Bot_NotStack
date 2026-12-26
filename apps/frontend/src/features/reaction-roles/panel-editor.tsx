@@ -514,7 +514,7 @@ export function PanelEditor({ panel, channels, roles, saving, publishing, deleti
                     </Card>
                 </div>
 
-                <div className="space-y-2.5 xl:sticky xl:top-20 xl:self-start">
+                <div className="space-y-2.5 xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
                     <div className="flex items-center justify-between">
                         <p className="text-xs font-medium text-muted-foreground">{t('reactionRoles.previewTitle')}</p>
                         <Badge variant="outline" className="gap-1 text-[10px]">

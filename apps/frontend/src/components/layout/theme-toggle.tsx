@@ -23,10 +23,10 @@ function Segmented<T extends string>({
         options.findIndex((o) => o.value === value),
     );
     return (
-        <div role="group" aria-label={label} className="relative grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-muted p-1 ring-1 ring-border">
+        <div role="group" aria-label={label} className="relative grid shrink-0 auto-cols-fr grid-flow-col rounded-full bg-muted p-1">
             <span
                 aria-hidden
-                className="absolute inset-y-1 left-1 rounded-full bg-card shadow-sm ring-1 ring-border transition-transform duration-500 ease-spring motion-reduce:transition-none dark:bg-primary dark:ring-0"
+                className="absolute inset-y-1 left-1 rounded-full bg-foreground transition-transform duration-500 ease-spring motion-reduce:transition-none"
                 style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
             />
             {options.map(({ value: v, label: text, short, icon: Icon }) => (
@@ -39,7 +39,7 @@ function Segmented<T extends string>({
                     onClick={() => onChange(v)}
                     className={cn(
                         'relative flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold text-muted-foreground transition-colors duration-200 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-                        value === v && 'text-accent-foreground dark:text-white',
+                        value === v && 'text-background hover:text-background',
                     )}
                 >
                     {Icon && <Icon className="size-4" />}

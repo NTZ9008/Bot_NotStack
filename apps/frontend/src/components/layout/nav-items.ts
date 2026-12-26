@@ -356,6 +356,17 @@ export function visibleNavGroups(isAdmin: boolean, guild: Pick<GuildSummary, 'ac
 
 const ALL_ITEMS = byLang(() => [...GUILD_GROUPS(), ...GLOBAL_GROUPS()].flatMap((group) => group.items));
 
+// แถบล่างบนมือถือ: หน้าที่ใช้บ่อย เฉพาะที่เข้าได้จริง (ยังโหลดสิทธิ์ไม่เสร็จ = ยังไม่โชว์หน้าที่ต้องจัดการได้)
+export function mobileNavItems(guildId: string | undefined, access: GuildSummary['access'] | undefined): NavItem[] {
+    const paths = [
+        '/servers',
+        ...(guildId && access === 'manage' ? ['/servers/$guildId/overview'] : []),
+        ...(guildId ? ['/servers/$guildId/levels'] : []),
+        '/account',
+    ];
+    return ALL_ITEMS().filter((item) => paths.includes(item.to)).sort((a, b) => paths.indexOf(a.to) - paths.indexOf(b.to));
+}
+
 // หน้าปัจจุบันจาก path ของ route (เช่น /servers/$guildId/config)
 export function findNavItem(routePath: string | undefined): NavItem | undefined {
     if (!routePath) return undefined;

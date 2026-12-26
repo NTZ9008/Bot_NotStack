@@ -2,10 +2,10 @@
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f5f6fd" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#060818" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
@@ -93,11 +93,11 @@
       /* Splash ตอนเปิดเว็บ — แสดงทันทีจาก HTML ก่อน JavaScript/CSS หลักโหลดเสร็จ (React ใช้ class เดียวกันใน SplashScreen) */
       html,
       body {
-        background: #f5f6fd;
+        background: #f9f9f9;
       }
       html.dark,
       html.dark body {
-        background: #060818;
+        background: #0f0f0f;
       }
       /* เนื้อหาที่ build ใส่ไว้ล่วงหน้าใน #root (src/lib/seo.ts) — อยู่ใต้ splash, React แทนที่ตอนโหลดเสร็จ */
       .seo-prerender {
@@ -139,7 +139,7 @@
         align-items: center;
         justify-content: center;
         gap: 14px;
-        background: #f5f6fd;
+        background: #f9f9f9;
         color: #1f1f1f;
         font-family: 'Inter Variable', 'Noto Sans Thai Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
         z-index: 50;
@@ -150,7 +150,7 @@
         background: #0f172a;
       }
       html.dark .app-splash {
-        background: #060818;
+        background: #0f0f0f;
         color: #ededed;
       }
       /* 🎆 ธีมปีใหม่ (ชั่วคราว): ม่วงเที่ยงคืน ; body โปร่งให้เห็นละอองทอง (body::before ใน index.css) ที่อยู่ระหว่างพื้นกับเนื้อหา */

@@ -66,7 +66,7 @@ export function NewsPreview({
     };
 
     return (
-        <Card className="xl:sticky xl:top-20 xl:self-start">
+        <Card className="xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
             <CardHeader className="border-b">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">

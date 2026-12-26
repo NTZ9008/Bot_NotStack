@@ -254,7 +254,7 @@ function LevelUpEditor({ guildId, meta, initial, theme }: { guildId: string; met
                     </Card>
                 </fieldset>
 
-                <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
+                <div className="min-w-0 xl:sticky xl:top-[calc(var(--dash-top)+1rem)] xl:self-start">
                     {draft.showCard ? (
                         <RankPreview
                             queryKey={[...rankCardKey(guildId), 'level-up']}

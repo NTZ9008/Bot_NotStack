@@ -70,7 +70,6 @@
     "ai.whenOffTheBotWontReply": "เมื่อปิด บอทจะไม่ตอบแชทเมื่อถูกแท็กและไม่ใช้ AI ช่วยกรองคำหยาบในเซิร์ฟเวอร์นี้",
     "app.breadcrumb": "ตำแหน่งหน้า",
     "app.home": "หน้าแรก",
-    "app.mainNav": "เมนูหลัก",
     "app.openingPage": "กำลังเปิดหน้า",
     "app.skipToContent": "ข้ามไปยังเนื้อหาหลัก",
     "audit.all": "(ทั้งหมด)",
@@ -3552,5 +3551,7 @@
     "layout.newYearPromoTry": "ลองใช้เลย",
     "landing.happyNewYear": "🎆 สวัสดีปีใหม่ 2027!",
     "landing.newYearIn": "ปีใหม่ 2027 ในอีก",
-    "landing.newYearDays": "{days} วัน"
+    "landing.newYearDays": "{days} วัน",
+    "app.menu": "เมนู",
+    "app.quickNav": "เมนูด่วน"
 }

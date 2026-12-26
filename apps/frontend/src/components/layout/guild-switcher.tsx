@@ -39,7 +39,7 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
                     <DropdownMenuTrigger asChild>
                         <SidebarMenuButton
                             size="lg"
-                            className="h-14 rounded-2xl bg-sidebar-accent/60 ring-1 ring-sidebar-border transition-colors duration-200 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:ring-0"
+                            className="h-14 rounded-2xl border border-sidebar-border data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:border-0"
                             tooltip={t('layout.selectAServer')}
                         >
                             {current ? (
@@ -49,7 +49,7 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
                                     <LayoutGrid />
                                 </span>
                             )}
-                            <div className="grid min-w-0 flex-1 text-left leading-tight">
+                            <div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:sr-only">
                                 <span className="truncate text-sm font-medium">{current?.name ?? t('layout.selectAServer')}</span>
                                 <span className="truncate text-xs text-muted-foreground">
                                     {current
@@ -59,7 +59,7 @@ export function GuildSwitcher({ guildId }: { guildId: string | undefined }) {
                                         : t('layout.countServers', { count: list?.guilds.length ?? 0 })}
                                 </span>
                             </div>
-                            <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
+                            <ChevronsUpDown className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-60" align="start" side={isMobile ? 'bottom' : 'right'}>

@@ -64,7 +64,7 @@ function GuildCard({ guild }: { guild: GuildSummary }) {
     const manage = guild.access === 'manage';
     return (
         <article
-            className="dash-spot group flex flex-col gap-4 rounded-2xl border bg-card p-4 transition-colors sm:p-5"
+            className="dash-spot group flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 transition-colors sm:p-5"
         >
             <div className="flex items-center gap-3.5">
                 <GuildIcon guild={guild} className="size-12 text-base" />

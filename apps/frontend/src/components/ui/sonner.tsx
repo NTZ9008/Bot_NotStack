@@ -4,13 +4,16 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { useTheme } from "@/hooks/use-theme"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon, XIcon } from '@/components/icons'
 
-// unstyled: วาดเองด้วย token ของระบบ (พื้น popover, ขอบ, มุม 4px) — สีสถานะอยู่แค่แถบซ้ายกับไอคอน
+// unstyled: วาดเองด้วย token ของระบบ (พื้น popover, ขอบ, มุม 12px) — สีสถานะอยู่แค่แถบซ้ายกับไอคอน
 const Toaster = ({ ...props }: ToasterProps) => {
   const [theme] = useTheme()
   return (
     <Sonner
       theme={theme === "light" ? "light" : "dark"}
       className="toaster group"
+      // อยู่เหนือแถบเมนูล่างของมือถือเสมอ
+      offset={{ bottom: "calc(var(--dash-bottom) + 1.5rem)" }}
+      mobileOffset={{ bottom: "calc(var(--dash-bottom) + 1rem)" }}
       icons={{
         success: <CircleCheckIcon className="size-5" />,
         info: <InfoIcon className="size-5" />,
