@@ -29,6 +29,8 @@ const {
 } = require('../apps/frontend/src/features/relations/layout.ts');
 const { findCircles, groupByCircle, groupByRole, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
+const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
+const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
 
 const MIN = 60_000;
 const voice = (eventKey, userId, minute, channelId = 'v1') => ({ eventKey, userId, channelId, channelName: channelId, at: minute * MIN });
@@ -456,4 +458,34 @@ test('rings never crowd faces for any mix of tiers and report everyone else', ()
             }
         }
     }
+});
+
+test('a shared link opens the right level and a stale one falls back', () => {
+    assert.deepEqual(parseRelationSearch({ tab: 'pairs', days: '90', person: 100001, with: 'x' }), { tab: 'pairs', days: 90, person: '100001' });
+    assert.deepEqual(parseRelationSearch({ tab: 'nope', days: '30' }), {});
+    assert.deepEqual(parseRelationSearch({ with: '100002' }), {});
+    const board = new Set(['100001', '100002']);
+    assert.deepEqual(resolveLevel({ person: '100001', with: '100002' }, board), { level: 'pair', person: '100001', with: '100002' });
+    assert.deepEqual(resolveLevel({ person: '100001', with: '100001' }, board), { level: 'person', person: '100001' });
+    assert.deepEqual(resolveLevel({ person: '100001', with: '100009' }, board), { level: 'person', person: '100001' });
+    assert.deepEqual(resolveLevel({ person: '100009', with: '100001' }, board), { level: 'server' });
+});
+
+test('pair bars are daily, weekly or monthly and keep every minute', () => {
+    const perDay = [
+        { date: '2026-10-01', voiceMinutes: 10, chatExchanges: 1 },
+        { date: '2026-12-26', voiceMinutes: 20, chatExchanges: 2 },
+    ];
+    assert.equal(pairBars(perDay, 30, '2026-12-26').length, 30);
+    assert.equal(pairBars(perDay, 90, '2026-12-26').length, 13);
+    assert.equal(pairBars(perDay, 200, '2026-12-26').at(-1).from, '2026-12-01');
+    assert.equal(
+        pairBars(perDay, 90, '2026-12-26').reduce((sum, bar) => sum + bar.voiceMinutes, 0),
+        30,
+    );
+});
+
+test('daily pair bars keep the partial day before the first bar', () => {
+    const [first] = pairBars([{ date: '2026-11-26', voiceMinutes: 5, chatExchanges: 3 }], 30, '2026-12-26');
+    assert.deepEqual(first, { from: '2026-11-27', to: '2026-11-27', voiceMinutes: 5, chatExchanges: 3 });
 });
