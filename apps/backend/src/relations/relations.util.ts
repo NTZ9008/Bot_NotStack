@@ -1,5 +1,6 @@
 import {
-    relationKind,
+    RELATION_BOARD_LINKS_PER_PERSON,
+    RELATION_BOARD_MAX_LINKS,
     relationScore,
     relationTier,
     type RelationActivityKind,
@@ -83,10 +84,22 @@ export function forEachVoiceOverlap(sessions: readonly VoiceSession[], visit: (o
     }
 }
 
-export function createLink(a: string, b: string, counts: RelationCounts): RelationLink {
+export function createLink(a: string, b: string, counts: RelationCounts, days: number): RelationLink {
     const score = relationScore(counts);
     const [first, second] = a < b ? [a, b] : [b, a];
-    return { id: `${first}:${second}`, a: first, b: second, ...counts, score, kind: relationKind(counts), tier: relationTier(score) };
+    return { id: `${first}:${second}`, a: first, b: second, ...counts, score, tier: relationTier(score, days) };
+}
+
+// คะแนนเท่ากันเรียงตาม id ให้ข้อมูลเดิมได้เส้นชุดเดิมเสมอ
+export function selectBoardLinks(links: readonly RelationLink[]): RelationLink[] {
+    const seen = new Map<string, number>();
+    return [...links]
+        .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1))
+        .filter(({ a, b }, index) => {
+            const [rankA, rankB] = [seen.get(a) ?? 0, seen.get(b) ?? 0];
+            seen.set(a, rankA + 1).set(b, rankB + 1);
+            return index < RELATION_BOARD_MAX_LINKS || Math.min(rankA, rankB) < RELATION_BOARD_LINKS_PER_PERSON;
+        });
 }
 
 export interface MembershipEvent {
@@ -120,6 +133,24 @@ export function resolveStatus(isMember: boolean | null, events: readonly Members
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+export const bangkokDay = (at: number | Date): string => dayFormat.format(at);
+
+const THAI_OFFSET_MS = 7 * 60 * 60 * 1000; // ไทยไม่มี DST จึงใช้ offset คงที่ได้
+const DAY_PART_MS = 6 * 60 * 60 * 1000;
+
+// ตัดช่วงเสียงที่ 0, 6, 12, 18 น. เวลาไทย — weekday 0 = จันทร์, slot 0–3 = เช้า บ่าย ค่ำ ดึก
+export function splitVoice(start: number, end: number): { date: string; weekday: number; slot: number; ms: number }[] {
+    const pieces: ReturnType<typeof splitVoice> = [];
+    for (let at = start; at < end;) {
+        const local = at + THAI_OFFSET_MS;
+        const part = Math.floor(local / DAY_PART_MS);
+        const stop = Math.min((part + 1) * DAY_PART_MS - THAI_OFFSET_MS, end);
+        pieces.push({ date: bangkokDay(at), weekday: (new Date(local).getUTCDay() + 6) % 7, slot: (part + 3) % 4, ms: stop - at });
+        at = stop;
+    }
+    return pieces;
+}
 
 export interface ChatExchangeRow {
     at: Date;

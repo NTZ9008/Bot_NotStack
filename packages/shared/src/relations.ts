@@ -5,54 +5,30 @@ import type { ActivityPage } from './admin';
 // 🕵️ RELATION BOARD — กระดานความสัมพันธ์ของสมาชิก คำนวณจากตาราง activity_events ล้วนๆ
 // voice = อยู่ห้องเสียงเดียวกัน, chat = ส่งข้อความต่อกันในห้องเดียวกัน, mod = แอดมินลงมือกับอีกคน
 // ==========================================
-export type RelationKind = 'voice' | 'chat' | 'mod';
 export type RelationTier = 1 | 2 | 3 | 4;
 export type RelationPersonStatus = 'member' | 'left' | 'kicked' | 'banned';
 
 export interface RelationCounts {
     voiceMinutes: number;
     chatExchanges: number;
-    modActions: number;
 }
 
 // ส่งข้อความต่อกันภายในเวลานี้ถึงจะนับว่า "คุยกัน"
 export const RELATION_CHAT_WINDOW_MINUTES = 3;
 
-// 1 นาทีในห้องเสียง = 1 คะแนน
-const RELATION_WEIGHT = { voice: 1, chat: 2, mod: 15 } as const;
 // คะแนนขั้นต่ำของเส้นระดับ 2 / 3 / 4 (ต่ำกว่านี้เป็นเส้นด้ายธรรมดา ไม่มีสี)
 export const RELATION_TIER_SCORES = [30, 120, 480] as const;
 
-const parts = ({ voiceMinutes, chatExchanges, modActions }: RelationCounts) =>
-    [
-        ['voice', voiceMinutes * RELATION_WEIGHT.voice],
-        ['chat', chatExchanges * RELATION_WEIGHT.chat],
-        ['mod', modActions * RELATION_WEIGHT.mod],
-    ] as const;
-
-export function relationScore(counts: RelationCounts): number {
-    return parts(counts).reduce((total, [, value]) => total + value, 0);
+// 1 นาทีในห้องเสียง = 1 คะแนน, คุยต่อกัน 1 ครั้ง = 2 คะแนน — แอดมินลงมือไม่ใช่ความสนิท
+export function relationScore({ voiceMinutes, chatExchanges }: RelationCounts): number {
+    return voiceMinutes + chatExchanges * 2;
 }
 
-// ความสัมพันธ์แบบไหนให้คะแนนมากสุด — เท่ากันให้ลำดับ voice ก่อน chat ก่อน mod
-export function relationKind(counts: RelationCounts): RelationKind {
-    return parts(counts).reduce((best, part) => (part[1] > best[1] ? part : best))[0];
+// เกณฑ์คิดต่อ 30 วันของข้อมูลจริง ช่วงที่สั้นกว่านั้นไม่ลดเกณฑ์ลง
+export function relationTier(score: number, days: number): RelationTier {
+    const scale = Math.max(1, days / 30);
+    return (1 + RELATION_TIER_SCORES.filter((min) => score >= min * scale).length) as RelationTier;
 }
-
-// คะแนนของประเภทที่เด่นที่สุด ใช้กำหนดความสดของสีเส้น
-export function relationKindScore(counts: RelationCounts): number {
-    return Math.max(...parts(counts).map(([, value]) => value));
-}
-
-export function relationTier(score: number): RelationTier {
-    return (1 + RELATION_TIER_SCORES.filter((min) => score >= min).length) as RelationTier;
-}
-
-export const RELATION_KIND_LABELS: Record<RelationKind, string> = {
-    voice: 'อยู่ห้องเสียงด้วยกัน',
-    chat: 'คุยกันในแชท',
-    mod: 'แอดมินลงมือ',
-};
 
 export const RELATION_STATUS_LABELS: Record<Exclude<RelationPersonStatus, 'member'>, string> = {
     left: 'ออกจากเซิร์ฟเวอร์',
@@ -69,6 +45,11 @@ export const relationBoardQuerySchema = z.object({
 });
 export type RelationBoardQuery = z.output<typeof relationBoardQuerySchema>;
 
+// เส้นที่ส่งให้กระดาน: เส้นที่คะแนนมากที่สุดของทั้งกระดาน บวกเส้นที่แน่นที่สุดของแต่ละคน
+// ไม่งั้นคนเงียบจะเสียเส้นให้คนที่คุยเยอะจนดูเหมือนไม่ผูกกับใคร
+export const RELATION_BOARD_MAX_LINKS = 500;
+export const RELATION_BOARD_LINKS_PER_PERSON = 10;
+
 export const RELATION_PRESENCE_MAX_IDS = 200;
 
 export const relationPresenceQuerySchema = z.object({
@@ -84,6 +65,9 @@ export const relationPresenceQuerySchema = z.object({
                 : [],
         ),
 });
+
+// จำนวนรายการล่าสุดที่ส่งในรายละเอียดของคู่ ทั้งลำดับเหตุการณ์และแอดมินลงมือ
+export const RELATION_LINK_MAX_ITEMS = 300;
 
 export const relationHistoryQuerySchema = z.object({
     cursor: z.coerce.number().int().positive().optional().catch(undefined),
@@ -103,27 +87,6 @@ export interface RelationPresenceResponse {
     // false = ไม่ได้เปิด Presence Intent ของบอท จึงไม่มีข้อมูลสถานะ
     available: boolean;
     presences: Record<string, RelationPresence>;
-}
-
-export const RELATION_STATUS_TEXT: Record<RelationPresenceStatus, string> = {
-    online: 'ออนไลน์',
-    idle: 'ไม่อยู่',
-    dnd: 'ห้ามรบกวน',
-    offline: 'ออฟไลน์',
-};
-
-export const RELATION_ACTIVITY_LABELS: Record<RelationActivityKind, string> = {
-    playing: 'กำลังเล่น',
-    streaming: 'กำลังสตรีม',
-    listening: 'กำลังฟัง',
-    watching: 'กำลังดู',
-    competing: 'กำลังแข่ง',
-};
-
-// ข้อความสั้นบนการ์ด — สิ่งที่ทำอยู่สำคัญกว่าข้อความสถานะ
-export function relationPresenceLine(presence: RelationPresence | null | undefined): string {
-    if (presence?.activity) return `${RELATION_ACTIVITY_LABELS[presence.activity.kind]} ${presence.activity.name}`;
-    return presence?.customStatus ?? '';
 }
 
 export interface RelationRole {
@@ -152,35 +115,76 @@ export interface RelationLink extends RelationCounts {
     a: string;
     b: string;
     score: number;
-    kind: RelationKind;
     tier: RelationTier;
+}
+
+export interface RelationModPair {
+    actorId: string;
+    targetId: string;
+    total: number;
 }
 
 export interface RelationBoard {
     from: string;
     to: string;
+    // จำนวนวันที่มีข้อมูลจริง ไม่เกินช่วงที่ขอ
+    days: number;
+    // เรียงจากมากไปน้อย
+    mods: RelationModPair[];
     people: RelationPerson[];
+    // เรียงจากมากไปน้อย ตัดตาม RELATION_BOARD_MAX_LINKS และ RELATION_BOARD_LINKS_PER_PERSON
     links: RelationLink[];
+    // จำนวนเส้นทั้งหมดระหว่างคนบนกระดานก่อนตัด รวมเส้นเบาบาง
+    totalLinks: number;
     // role ของคนบนกระดาน เรียงจากสูงสุดลงมา
     roles: RelationRole[];
     // จำนวนคนที่ไม่ได้ขึ้นกระดาน (เกินจำนวนสูงสุด เลือกคนที่มีความสัมพันธ์มากสุดก่อน)
     hiddenPeople: number;
 }
 
+export interface RelationModItem {
+    at: string;
+    label: string;
+    actorId: string;
+    actorName: string | null;
+    targetName: string | null;
+    summary: string | null;
+}
+
 export type RelationTimelineItem =
     | { type: 'voice'; at: string; endAt: string; minutes: number; channelName: string | null }
-    | { type: 'chat'; at: string; exchanges: number; channelName: string | null }
-    | { type: 'mod'; at: string; label: string; actorId: string; actorName: string | null; targetName: string | null; summary: string | null };
+    | { type: 'chat'; at: string; exchanges: number; channelName: string | null };
 
 export interface RelationLinkDetail extends RelationCounts {
     a: string;
     b: string;
+    days: number;
     score: number;
-    kind: RelationKind;
     tier: RelationTier;
     timeline: RelationTimelineItem[];
+    // perDay, perSlot, channels ไม่ถูกตัดตาม timeline ส่วน mods เก็บแค่ RELATION_LINK_MAX_ITEMS รายการล่าสุด — วันเป็นเวลาไทย เรียงเก่าไปใหม่
+    perDay: { date: string; voiceMinutes: number; chatExchanges: number }[];
+    // นาทีในห้องเสียง แถวคือจันทร์–อาทิตย์ คอลัมน์คือเช้า บ่าย ค่ำ ดึก
+    perSlot: number[][];
+    channels: { name: string | null; voiceMinutes: number }[];
+    mods: RelationModItem[];
     // ตัดรายการเก่าออกจาก timeline หรือไม่ (ตัวเลขสรุปยังนับครบ)
     truncated: boolean;
 }
 
 export type RelationHistoryPage = ActivityPage;
+
+export const RELATION_STATUS_TEXT: Record<RelationPresenceStatus, string> = {
+    online: 'ออนไลน์',
+    idle: 'ไม่อยู่',
+    dnd: 'ห้ามรบกวน',
+    offline: 'ออฟไลน์',
+};
+
+export const RELATION_ACTIVITY_LABELS: Record<RelationActivityKind, string> = {
+    playing: 'กำลังเล่น',
+    streaming: 'กำลังสตรีม',
+    listening: 'กำลังฟัง',
+    watching: 'กำลังดู',
+    competing: 'กำลังแข่ง',
+};

@@ -99,14 +99,35 @@ test('board combines voice, chat and moderation and keeps people who left', asyn
     assert.equal(board.people.find((person) => person.userId === '10001').voiceMinutes, 80);
     assert.equal(board.people.find((person) => person.userId === '10002').voiceMinutes, 60);
     const friends = board.links.find((link) => link.id === '10001:10002');
-    assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.modActions, friends.kind, friends.tier], [60, 2, 0, 'voice', 2]);
-    const kicked = board.links.find((link) => link.id === '10001:10003');
-    assert.deepEqual([kicked.modActions, kicked.kind], [1, 'mod']);
+    assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.tier], [60, 2, 2]);
+    assert.ok(!board.links.some((link) => link.id === '10001:10003'));
+    assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
+    assert.equal(board.totalLinks, board.links.length);
     assert.ok(!board.links.some((link) => link.a === '10009' || link.b === '10009'), 'bot links stay hidden unless requested');
 
     const withBots = await relations.board('g1', 30, true);
     assert.ok(withBots.people.some((person) => person.userId === '10009' && person.isBot));
-    assert.ok(withBots.links.some((link) => link.id === '10002:10009'));
+    assert.ok(withBots.mods.some((pair) => pair.actorId === '10009'));
+});
+
+test('people known only from moderation still get a place on a full board', async () => {
+    const DAY = 60 * 24;
+    // 210 คน 105 คู่ คุยกันคู่ละครั้งในห้องของตัวเอง และมีเหตุการณ์มากกว่าคนที่ถูกลงมือ
+    const talkers = Array.from({ length: 210 }, (_, i) => chat(String(50000 + i), DAY - (i % 2), String(60000 + Math.floor(i / 2))));
+    await prisma.activityEvent.createMany({
+        data: [...talkers, ...talkers, row('memberKick', '10003', 50, { executorId: '10001', executorName: 'Boat' })],
+    });
+    const board = await relations.board('g1', 30, false);
+    assert.deepEqual([board.people.length, board.hiddenPeople], [200, 12]);
+    const ids = new Set(board.people.map((person) => person.userId));
+    assert.ok(ids.has('10001') && ids.has('10003'));
+    assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
+});
+
+test('board reports the days that really have data', async () => {
+    await prisma.activityEvent.createMany({ data: [chat('10001', 60 * 24 * 4 + 30), chat('10002', 5)] });
+    assert.equal((await relations.board('g1', 365, false)).days, 5);
+    assert.equal((await relations.board('g1', 3, false)).days, 3);
 });
 
 test('someone with no membership event is still crossed out when Discord cannot find them', async () => {
@@ -140,13 +161,68 @@ test('link detail matches the board totals and explains the connection', async (
         ],
     });
     const detail = await relations.linkDetail('g1', '10002', '10001', 30);
-    assert.deepEqual([detail.a, detail.b, detail.voiceMinutes, detail.chatExchanges, detail.modActions], ['10001', '10002', 60, 1, 1]);
+    assert.deepEqual([detail.a, detail.b, detail.voiceMinutes, detail.chatExchanges, detail.mods.length], ['10001', '10002', 60, 1, 1]);
+    assert.deepEqual([detail.days, detail.tier], [1, 2]);
     assert.deepEqual(
         detail.timeline.map((item) => item.type),
-        ['mod', 'chat', 'voice'],
+        ['chat', 'voice'],
     );
-    assert.equal(detail.timeline[0].actorName, 'Boat');
-    assert.equal(detail.timeline[2].minutes, 60);
+    assert.equal(detail.timeline[1].minutes, 60);
+    assert.equal(detail.mods[0].actorName, 'Boat');
+    assert.deepEqual(detail.channels, [{ name: 'Lobby', voiceMinutes: 60 }]);
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    assert.deepEqual([sum(detail.perDay.map((day) => day.voiceMinutes)), sum(detail.perDay.map((day) => day.chatExchanges))], [60, 1]);
+    assert.equal(sum(detail.perSlot.flat()), 60);
+});
+
+test('link detail lists days oldest first, channels busiest first and admin actions newest first', async () => {
+    const DAY = 60 * 24;
+    const session = (start, minutes, channelId, channelName) =>
+        ['10001', '10002'].flatMap((userId) => [
+            { ...vc('voiceJoin', userId, start), channelId, channelName },
+            { ...vc('voiceLeave', userId, start - minutes), channelId, channelName },
+        ]);
+    await prisma.activityEvent.createMany({
+        data: [
+            // แชทเก่ากว่าทุกรอบเสียง วันของมันจึงถูกเพิ่มเข้าไปทีหลังสุด ถ้าไม่เรียงจะอยู่ท้าย
+            chat('10001', 5 * DAY),
+            chat('10002', 5 * DAY - 1),
+            ...session(2 * DAY, 20, '30001', 'Quiet'),
+            ...session(DAY, 90, '30002', 'Busy'),
+            row('memberTimeout', '10002', 50, { executorId: '10001', executorName: 'Boat', summary: 'older' }),
+            row('memberKick', '10002', 10, { executorId: '10001', executorName: 'Boat', summary: 'newer' }),
+        ],
+    });
+    const detail = await relations.linkDetail('g1', '10001', '10002', 30);
+    // รอบที่คร่อมเที่ยงคืนไทยจะได้มากกว่าสองวัน จึงเช็คแค่ลำดับ
+    const dates = detail.perDay.map((day) => day.date);
+    assert.ok(dates.length >= 3);
+    assert.deepEqual(dates, [...dates].sort());
+    assert.deepEqual(
+        detail.channels.map((channel) => channel.name),
+        ['Busy', 'Quiet'],
+    );
+    assert.deepEqual(
+        detail.mods.map((mod) => mod.summary),
+        ['newer', 'older'],
+    );
+});
+
+test('graphs count every session even when the timeline is cut', async () => {
+    await prisma.activityEvent.createMany({
+        data: Array.from({ length: 320 }, (_, i) => [
+            vc('voiceJoin', '10001', i * 5 + 10),
+            vc('voiceJoin', '10002', i * 5 + 10),
+            vc('voiceLeave', '10001', i * 5 + 8),
+            vc('voiceLeave', '10002', i * 5 + 8),
+        ]).flat(),
+    });
+    const detail = await relations.linkDetail('g1', '10001', '10002', 30);
+    assert.deepEqual([detail.timeline.length, detail.truncated], [300, true]);
+    assert.equal(
+        detail.perDay.reduce((total, day) => total + day.voiceMinutes, 0),
+        detail.voiceMinutes,
+    );
 });
 
 test('person history includes what they did to others and pages by cursor', async () => {

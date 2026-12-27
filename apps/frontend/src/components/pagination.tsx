@@ -113,8 +113,13 @@ export interface MorePages {
 
 // แบ่งหน้ารายการที่อยู่ในเครื่องแล้ว; ถ้าส่ง more (useInfiniteQuery) มา กดถัดไปที่หน้าสุดท้ายจะโหลดหน้าต่อจาก API ให้เอง
 // เปลี่ยน resetKey (เช่นคำค้น/ตัวกรอง) → กลับไปหน้า 1
-export function usePagedItems<T>(items: T[], { pageSize = PAGE_SIZE, more, resetKey }: { pageSize?: number; more?: MorePages; resetKey?: unknown } = {}) {
-    const [state, setState] = useState({ page: 1, resetKey });
+export function usePagedItems<T>(items: T[], {
+    pageSize = PAGE_SIZE,
+    initialPage = 1,
+    more,
+    resetKey,
+}: { pageSize?: number; initialPage?: number; more?: MorePages; resetKey?: unknown } = {}) {
+    const [state, setState] = useState({ page: initialPage, resetKey });
     const [size, setSize] = useState(pageSize);
     let page = state.page;
     if (!Object.is(state.resetKey, resetKey)) {

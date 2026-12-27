@@ -13,6 +13,9 @@ const puppeteer = reqBackend('puppeteer-core');
 const E2E_GUILD_ID = '930000000000000001';
 const RESULTS_DIR = path.join(REPO_ROOT, 'test-results', 'e2e');
 
+// หกคนสองวง: สามคนในวงอยู่ห้องเสียงเดียวกันนานพอจะได้ระดับสนิท คนแรกชื่อยาว 32 ตัวไม่มีเว้นวรรคไว้จับหน้าล้นจอ
+const PEOPLE = ['Abcdefghijklmnopqrstuvwxyz012345', 'Bee', 'Cat', 'Dan', 'Eve', 'Fon'].map((name, i) => ({ id: `93000000000000010${i + 1}`, name }));
+
 let server;
 let gateway;
 let webUrl;
@@ -160,12 +163,13 @@ after(async () => {
     if (server) {
         await server.prisma.guildPlugin.deleteMany({ where: { guildId: E2E_GUILD_ID } }).catch(() => {});
         await server.prisma.config.deleteMany({ where: { guildId: E2E_GUILD_ID } }).catch(() => {});
+        await server.prisma.activityEvent.deleteMany({ where: { guildId: E2E_GUILD_ID } }).catch(() => {});
         await server.prisma.guild.deleteMany({ where: { id: E2E_GUILD_ID } }).catch(() => {});
         await server.stop();
     }
 });
 
-test('E2E [1/5]: public Landing, Privacy, Terms pages render cleanly and protected routes redirect to /login', async () => {
+test('E2E [1/6]: public Landing, Privacy, Terms pages render cleanly and protected routes redirect to /login', async () => {
     await withBrowserSession('e2e-1-public-and-auth-guard', async (page) => {
         await page.goto(`${webUrl}/`, { waitUntil: 'networkidle0' });
         await page.waitForSelector('h1', { visible: true });
@@ -189,7 +193,7 @@ test('E2E [1/5]: public Landing, Privacy, Terms pages render cleanly and protect
     });
 });
 
-test('E2E [2/5]: login error handling, Admin authentication, session persistence across reload, and /account view', async () => {
+test('E2E [2/6]: login error handling, Admin authentication, session persistence across reload, and /account view', async () => {
     await withBrowserSession('e2e-2-login-and-session-persistence', async (page) => {
         await page.goto(`${webUrl}/login`, { waitUntil: 'networkidle0' });
 
@@ -218,7 +222,7 @@ test('E2E [2/5]: login error handling, Admin authentication, session persistence
     });
 });
 
-test('E2E [3/5]: Admin creates a new user in /users UI and non-admin browser session is blocked from /users', async () => {
+test('E2E [3/6]: Admin creates a new user in /users UI and non-admin browser session is blocked from /users', async () => {
     await withBrowserSession('e2e-3a-admin-create-user', async (page) => {
         await loginThroughUi(page, server.adminUsername, server.adminPassword);
         await page.goto(`${webUrl}/users`, { waitUntil: 'networkidle0' });
@@ -267,7 +271,7 @@ test('E2E [3/5]: Admin creates a new user in /users UI and non-admin browser ses
     });
 });
 
-test('E2E [4/5]: Server plugin catalog installs github-pr, dynamically reveals sidebar route, and opens PR Bot settings', async () => {
+test('E2E [4/6]: Server plugin catalog installs github-pr, dynamically reveals sidebar route, and opens PR Bot settings', async () => {
     await withBrowserSession('e2e-4-server-plugin-flow', async (page) => {
         await loginThroughUi(page, server.adminUsername, server.adminPassword);
 
@@ -309,7 +313,7 @@ test('E2E [4/5]: Server plugin catalog installs github-pr, dynamically reveals s
     });
 });
 
-test('E2E [5/5]: System & Server Audit Logs display browser-triggered mutations and Profile Menu logout clears session', async () => {
+test('E2E [5/6]: System & Server Audit Logs display browser-triggered mutations and Profile Menu logout clears session', async () => {
     await withBrowserSession('e2e-5-audit-logs-and-logout', async (page) => {
         await loginThroughUi(page, server.adminUsername, server.adminPassword);
 
@@ -345,5 +349,99 @@ test('E2E [5/5]: System & Server Audit Logs display browser-triggered mutations 
         // Navigating back to /servers confirms session cookie was destroyed
         await page.goto(`${webUrl}/servers`, { waitUntil: 'networkidle0' });
         await waitForPathname(page, '/login');
+    });
+});
+
+// เวลานับย้อนจากตอนรัน ข้อมูลจึงอยู่ในช่วง 30 วันเสมอ
+async function seedRelationEvents() {
+    const start = Date.now() - 2 * 86_400_000;
+    const event = (eventKey, person, minute, extra) => ({
+        guildId: E2E_GUILD_ID,
+        eventKey,
+        userId: person.id,
+        userName: person.name,
+        createdAt: new Date(start + minute * 60_000),
+        ...extra,
+    });
+    const rooms = [
+        { channelId: '930000000000000201', channelName: 'room-one', members: PEOPLE.slice(0, 3), minutes: 200 },
+        { channelId: '930000000000000202', channelName: 'room-two', members: PEOPLE.slice(3), minutes: 150 },
+    ];
+    const data = rooms.flatMap(({ members, minutes, ...channel }) =>
+        // คนที่สามของห้องออกก่อน 20 นาที ไม่ให้ "สนิทที่สุด" เสมอกันจนผลขึ้นกับลำดับแถว
+        members.flatMap((person, i) => [event('voiceJoin', person, 0, channel), event('voiceLeave', person, i === 2 ? minutes - 20 : minutes, channel)]),
+    );
+    data.push(event('memberTimeout', PEOPLE[3], 300, { executorId: PEOPLE[0].id, executorName: PEOPLE[0].name }));
+    await server.prisma.activityEvent.createMany({ data });
+}
+
+// หาด้วย role และชื่อที่อ่านออกเสียง แบบเดียวกับที่โปรแกรมอ่านหน้าจอเจอ
+const byRole = (page, role, name) => page.waitForSelector(`::-p-aria([name="${name}"][role="${role}"])`, { visible: true });
+
+const waitForSearch = (page, expected) =>
+    page.waitForFunction(
+        (want) => {
+            const params = new URLSearchParams(window.location.search);
+            // router ใส่เครื่องหมายคำพูดครอบ id ใน URL
+            return Object.entries(want).every(([key, value]) => (params.get(key)?.replaceAll('"', '') ?? null) === value);
+        },
+        {},
+        expected,
+    );
+
+test('E2E [6/6]: relations board walks from server to person to pair and back', async () => {
+    await seedRelationEvents();
+    const [long, bee] = PEOPLE;
+    const serverHeading = '6 คน แบ่งได้ 2 วง';
+    const personHeading = `${long.name} สนิทกับ ${bee.name} ที่สุด`;
+    const pairHeading = `${long.name} กับ ${bee.name}`;
+
+    await withBrowserSession('e2e-6-relations-walk', async (page) => {
+        await loginThroughUi(page, server.adminUsername, server.adminPassword);
+        const base = `${webUrl}/servers/${E2E_GUILD_ID}/relations`;
+
+        await page.goto(base, { waitUntil: 'networkidle0' });
+        await byRole(page, 'heading', serverHeading);
+        await (await byRole(page, 'button', `${long.name} ดูว่าสนิทกับใคร`)).click();
+
+        await waitForSearch(page, { person: long.id, with: null });
+        await byRole(page, 'heading', personHeading);
+        await page.waitForFunction((text) => document.activeElement?.tagName === 'H2' && document.activeElement.textContent === text, {}, personHeading);
+
+        // ปุ่มบนวงแหวนชื่อขึ้นต้นด้วยคนนั้นและลงท้ายว่า "ดูคู่นี้" ส่วนรายชื่อข้างๆ ไม่ใช่
+        const onRing = `::-p-xpath(//button[starts-with(@aria-label, "${bee.name} ") and contains(@aria-label, "ดูคู่นี้")])`;
+        await (await page.waitForSelector(onRing, { visible: true })).click();
+        await waitForSearch(page, { person: long.id, with: bee.id });
+        await byRole(page, 'heading', pairHeading);
+        // ตัวเลขรวมของคู่: อยู่ห้องเดียวกัน 200 นาที
+        await page.waitForFunction(() =>
+            [...document.querySelectorAll('dt')].some(
+                (dt) => dt.textContent === 'อยู่ห้องเสียงด้วยกัน' && dt.nextElementSibling?.textContent === '3 ชม. 20 นาที',
+            ),
+        );
+
+        await page.goBack();
+        await waitForSearch(page, { person: long.id, with: null });
+        await byRole(page, 'heading', personHeading);
+        await page.goBack();
+        await waitForSearch(page, { person: null, with: null });
+        await byRole(page, 'heading', serverHeading);
+
+        await page.setViewport({ width: 375, height: 812 });
+        const views = [
+            // จอแคบซ่อนหัวเรื่องของแผนที่ ชั้นเซิร์ฟเวอร์จึงรอหัวเรื่องของรายการวง
+            ['', 'วงเพื่อน'],
+            // id ยาวเกินตัวเลขที่ปลอดภัย ต้องใส่เครื่องหมายคำพูดแบบที่ router เขียนเอง
+            [`?person="${long.id}"`, personHeading],
+            [`?person="${long.id}"&with="${bee.id}"`, pairHeading],
+            ['?tab=pairs', 'ใครสนิทกับใครที่สุด'],
+            ['?tab=mods', 'ใครลงมือกับใคร'],
+        ];
+        for (const [search, heading] of views) {
+            await page.goto(`${base}${search}`, { waitUntil: 'networkidle0' });
+            await byRole(page, 'heading', heading);
+            const width = await page.evaluate(() => document.documentElement.scrollWidth);
+            assert.ok(width <= 375, `"${search || 'server'}" is ${width}px wide at 375px`);
+        }
     });
 });

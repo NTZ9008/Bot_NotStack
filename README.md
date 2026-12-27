@@ -106,7 +106,7 @@ Each server turns each feature on and off on its own **Configuration** page.
 - **Activity Log, Overview & Inspect Modal:** every captured event is stored in the database and drives interactive charts, leaderboards, and a mobile-first drill-down Inspect Modal (trends, hourly heatmap, voice sessions, raw event feed, CSV export).
 - **Custom Summary & Formal Thai PDF Reports:** build multi-module reports (voice pairing, messages, server activity, GitHub PRs, Grafana alerts, Jira cards) and export formal A4 Thai PDF reports via headless Chromium (with automatic idle browser cleanup).
 - **Live Globe:** real-time Server-Sent Events (`/api/live`) streaming guild events onto an interactive 3D globe (`globe.gl` / `three`).
-- **Relations Board:** interactive canvas visualizing member interactions and optional live presence status.
+- **Relations Board:** view-only map of friend circles built from voice time and chat replies, with person and pair views, a ranked pair list, admin actions, and optional live presence status.
 - **Voice Listen:** stream real-time mixed PCM audio from a Discord voice channel directly to authorized server managers on the dashboard.
 - **Dashboard audit log:** who changed which setting, when and from which IP.
 - **Daily log files** for the home server (chat, voice history and special-role requests), viewable by system admins.

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
     RELATION_CHAT_WINDOW_MINUTES,
-    relationKind,
+    RELATION_LINK_MAX_ITEMS,
     relationScore,
     relationTier,
     type RelationBoard,
@@ -21,26 +21,28 @@ import { activityEventLabel } from '../log-manager/utils/activity-humanize.util'
 import { VOICE_KEYS } from '../log-manager/utils/activity-stats.util';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+    bangkokDay,
     buildVoiceSessions,
     createLink,
     forEachVoiceOverlap,
     groupChatExchanges,
     pairKey,
     resolveStatus,
+    selectBoardLinks,
+    splitVoice,
     toRelationPresence,
     type MembershipEvent,
     type VoiceEvent,
 } from './relations.util';
 
 const DAY_MS = 86_400_000;
-const MAX_PEOPLE = 200; // มากกว่านี้กระดานอ่านไม่รู้เรื่องและลาก/ซูมไม่ลื่น
-const MAX_LINKS = 500;
+const MAX_PEOPLE = 200; // ไม่เกิน RELATION_PRESENCE_MAX_IDS หน้าเว็บบอกจำนวนคนที่เหลือ
 const MAX_VOICE_ROWS = 100_000;
 const MAX_CHAT_ROWS = 20_000;
-const MAX_TIMELINE = 300;
 const DISCORD_LOOKUPS = 5;
 const MEMBER_CHUNK = 100; // จำนวน user id สูงสุดต่อคำขอของ Discord gateway
 const MEMBER_FETCH_MS = 8_000;
+const MOD_RANK_WEIGHT = 15; // ใช้จัดอันดับว่าใครได้ขึ้นกระดาน ไม่นับเป็นความสนิท
 
 const MOD_KEYS = [
     'memberBan',
@@ -69,11 +71,10 @@ interface Range {
 interface Tally {
     voiceMs: number;
     chatExchanges: number;
-    modActions: number;
 }
 
 // ==========================================
-// 🕵️ RELATIONS — รวม activity_events เป็นคนและเส้นความสัมพันธ์สำหรับหน้ากระดานนักสืบ
+// 🕵️ RELATIONS — รวม activity_events เป็นคนและเส้นความสัมพันธ์สำหรับหน้ากระดานความสัมพันธ์
 // ==========================================
 @Injectable()
 export class RelationsService {
@@ -86,6 +87,13 @@ export class RelationsService {
     private range(guildId: string, days: number, includeBots: boolean): Range {
         const to = new Date();
         return { guildId, from: new Date(to.getTime() - days * DAY_MS), to, includeBots };
+    }
+
+    // วันที่มีข้อมูลจริง — ดูเหตุการณ์แรกของทั้ง guild ไม่กรองช่วง ไม่งั้นเซิร์ฟเวอร์ที่เงียบจะได้วันน้อยเกินจริง
+    private async storedDays({ guildId, from, to }: Range): Promise<number> {
+        const first = await this.prisma.activityEvent.findFirst({ where: { guildId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
+        const stored = first ? Math.ceil((to.getTime() - first.createdAt.getTime()) / DAY_MS) : 0;
+        return Math.max(1, Math.min(Math.round((to.getTime() - from.getTime()) / DAY_MS), stored));
     }
 
     private async voiceEvents({ guildId, from, to, includeBots }: Range, userIds?: string[]): Promise<VoiceEvent[]> {
@@ -233,7 +241,8 @@ export class RelationsService {
 
     async board(guildId: string, days: number, includeBots: boolean): Promise<RelationBoard> {
         const range = this.range(guildId, days, includeBots);
-        const [peopleRows, chatRows, modRows, voiceEvents] = await Promise.all([
+        const [storedDays, peopleRows, chatRows, modRows, voiceEvents] = await Promise.all([
+            this.storedDays(range),
             this.peopleRows(range),
             this.chatPairs(range),
             this.modRows(range),
@@ -244,7 +253,7 @@ export class RelationsService {
         const tally = (a: string, b: string) => {
             const key = pairKey(a, b);
             let entry = tallies.get(key);
-            if (!entry) tallies.set(key, (entry = { a, b, voiceMs: 0, chatExchanges: 0, modActions: 0 }));
+            if (!entry) tallies.set(key, (entry = { a, b, voiceMs: 0, chatExchanges: 0 }));
             return entry;
         };
         const voiceSessions = buildVoiceSessions(voiceEvents, range.to.getTime());
@@ -254,16 +263,9 @@ export class RelationsService {
             tally(a, b).voiceMs += end - start;
         });
         for (const row of chatRows) tally(row.a, row.b).chatExchanges += Number(row.total);
-        for (const row of modRows) tally(row.executor_id, row.user_id).modActions += Number(row.total);
 
         const links = [...tallies.values()]
-            .map((entry) =>
-                createLink(entry.a, entry.b, {
-                    voiceMinutes: Math.round(entry.voiceMs / 60_000),
-                    chatExchanges: entry.chatExchanges,
-                    modActions: entry.modActions,
-                }),
-            )
+            .map((entry) => createLink(entry.a, entry.b, { voiceMinutes: Math.round(entry.voiceMs / 60_000), chatExchanges: entry.chatExchanges }, storedDays))
             .filter((link) => link.score > 0);
 
         const candidates = new Map(
@@ -282,6 +284,11 @@ export class RelationsService {
             weight.set(link.a, (weight.get(link.a) ?? 0) + link.score);
             weight.set(link.b, (weight.get(link.b) ?? 0) + link.score);
         }
+        const mods = modRows.map((row) => ({ actorId: row.executor_id, targetId: row.user_id, total: Number(row.total) }));
+        for (const { actorId, targetId, total } of mods) {
+            weight.set(actorId, (weight.get(actorId) ?? 0) + total * MOD_RANK_WEIGHT);
+            weight.set(targetId, (weight.get(targetId) ?? 0) + total * MOD_RANK_WEIGHT);
+        }
         const ranked = [...candidates.values()].sort((x, y) => (weight.get(y.userId) ?? 0) - (weight.get(x.userId) ?? 0) || y.events - x.events);
         const { people: resolved, rolesById } = await this.buildPeople(guildId, ranked.slice(0, MAX_PEOPLE), voiceMs);
         const people = includeBots ? resolved : resolved.filter((person) => !person.isBot);
@@ -291,16 +298,17 @@ export class RelationsService {
             .sort((a, b) => b.comparePositionTo(a))
             .map((role) => ({ id: role.id, name: role.name, color: role.hexColor === '#000000' ? null : role.hexColor }));
         const onBoard = new Set(people.map((person) => person.userId));
+        const boardLinks = links.filter((link) => onBoard.has(link.a) && onBoard.has(link.b));
 
         return {
             from: range.from.toISOString(),
             to: range.to.toISOString(),
+            days: storedDays,
+            mods: mods.filter((pair) => onBoard.has(pair.actorId) && onBoard.has(pair.targetId)).sort((x, y) => y.total - x.total),
             people,
             roles,
-            links: links
-                .filter((link) => onBoard.has(link.a) && onBoard.has(link.b))
-                .sort((x, y) => y.score - x.score)
-                .slice(0, MAX_LINKS),
+            links: selectBoardLinks(boardLinks),
+            totalLinks: boardLinks.length,
             hiddenPeople: Math.max(0, ranked.length - MAX_PEOPLE),
         };
     }
@@ -329,7 +337,8 @@ export class RelationsService {
 
     async linkDetail(guildId: string, a: string, b: string, days: number): Promise<RelationLinkDetail> {
         const range = this.range(guildId, days, true);
-        const [voiceEvents, chatRows, modRows] = await Promise.all([
+        const [storedDays, voiceEvents, chatRows, modRows] = await Promise.all([
+            this.storedDays(range),
             this.voiceEvents(range, [a, b]),
             this.chatExchanges(range, a, b),
             this.prisma.activityEvent.findMany({
@@ -342,15 +351,29 @@ export class RelationsService {
                         { executorId: b, userId: a },
                     ],
                 },
-                orderBy: { id: 'desc' },
-                take: MAX_TIMELINE,
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                take: RELATION_LINK_MAX_ITEMS,
             }),
         ]);
 
         const timeline: RelationTimelineItem[] = [];
         let voiceMs = 0;
+        // สะสมเป็นมิลลิวินาทีแล้วค่อยปัดเป็นนาทีตอนส่ง ไม่ให้เศษของแต่ละรอบหายหรือพอก
+        const byDay = new Map<string, { voiceMs: number; chatExchanges: number }>();
+        const day = (date: string) => {
+            let entry = byDay.get(date);
+            if (!entry) byDay.set(date, (entry = { voiceMs: 0, chatExchanges: 0 }));
+            return entry;
+        };
+        const slotMs = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
+        const channelMs = new Map<string | null, number>();
         forEachVoiceOverlap(buildVoiceSessions(voiceEvents, range.to.getTime()), ({ channelName, start, end }) => {
             voiceMs += end - start;
+            channelMs.set(channelName, (channelMs.get(channelName) ?? 0) + end - start);
+            for (const piece of splitVoice(start, end)) {
+                day(piece.date).voiceMs += piece.ms;
+                slotMs[piece.weekday][piece.slot] += piece.ms;
+            }
             timeline.push({
                 type: 'voice',
                 at: new Date(start).toISOString(),
@@ -359,34 +382,38 @@ export class RelationsService {
                 channelName,
             });
         });
+        for (const row of chatRows) day(bangkokDay(new Date(row.created_at))).chatExchanges += 1;
         for (const group of groupChatExchanges(
             chatRows.map((row) => ({ at: new Date(row.created_at), channelId: row.channel_id, channelName: row.channel_name })),
         )) {
             timeline.push({ type: 'chat', at: group.at.toISOString(), exchanges: group.exchanges, channelName: group.channelName });
         }
-        for (const row of modRows) {
-            timeline.push({
-                type: 'mod',
+        timeline.sort((x, y) => y.at.localeCompare(x.at));
+
+        const counts = { voiceMinutes: Math.round(voiceMs / 60_000), chatExchanges: chatRows.length };
+        const score = relationScore(counts);
+        const minutes = (ms: number) => Math.round(ms / 60_000);
+        return {
+            ...(a < b ? { a, b } : { a: b, b: a }),
+            days: storedDays,
+            ...counts,
+            score,
+            tier: relationTier(score, storedDays),
+            timeline: timeline.slice(0, RELATION_LINK_MAX_ITEMS),
+            truncated: timeline.length > RELATION_LINK_MAX_ITEMS,
+            perDay: [...byDay]
+                .sort(([x], [y]) => x.localeCompare(y))
+                .map(([date, entry]) => ({ date, voiceMinutes: minutes(entry.voiceMs), chatExchanges: entry.chatExchanges })),
+            perSlot: slotMs.map((row) => row.map(minutes)),
+            channels: [...channelMs].sort((x, y) => y[1] - x[1]).map(([name, ms]) => ({ name, voiceMinutes: minutes(ms) })),
+            mods: modRows.map((row) => ({
                 at: row.createdAt.toISOString(),
                 label: activityEventLabel(row.eventKey).label,
                 actorId: row.executorId!,
                 actorName: row.executorName,
                 targetName: row.userName,
                 summary: row.summary,
-            });
-        }
-        timeline.sort((x, y) => y.at.localeCompare(x.at));
-
-        const counts = { voiceMinutes: Math.round(voiceMs / 60_000), chatExchanges: chatRows.length, modActions: modRows.length };
-        const score = relationScore(counts);
-        return {
-            ...(a < b ? { a, b } : { a: b, b: a }),
-            ...counts,
-            score,
-            kind: relationKind(counts),
-            tier: relationTier(score),
-            timeline: timeline.slice(0, MAX_TIMELINE),
-            truncated: timeline.length > MAX_TIMELINE,
+            })),
         };
     }
 
