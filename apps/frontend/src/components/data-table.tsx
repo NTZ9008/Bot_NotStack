@@ -1,10 +1,16 @@
 import { tr } from '../lib/i18n';
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from '@/components/icons';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { Pagination, usePagedItems, type MorePages } from '@/components/pagination';
+
+export interface TableView {
+    sorting: SortingState;
+    page: number;
+    pageSize?: number;
+}
 
 /**
  * ตารางกลางของทั้งระบบ (TanStack Table + shadcn Table)
@@ -12,6 +18,7 @@ import { Pagination, usePagedItems, type MorePages } from '@/components/paginati
  * - globalFilter = ข้อความค้นหาที่กรองทุกคอลัมน์
  * - label = ชื่อตาราง (caption) — ทำให้กล่องเลื่อนแนวนอนกด Tab เข้าไปเลื่อนด้วยคีย์บอร์ดได้
  * - แบ่งหน้าเสมอ (pageSize แถว/หน้า, แถบเปลี่ยนหน้าซ่อนเองถ้ามีหน้าเดียว); more = useInfiniteQuery ที่โหลดหน้าต่อจาก API
+ * - view + onViewChange = ให้หน้าแม่จำการเรียงและเลขหน้าไว้ตอนตารางถูกถอดออก (view อ่านครั้งแรกครั้งเดียว, onViewChange ต้องคงที่)
  */
 export function DataTable<TData>({
     columns,
@@ -25,6 +32,8 @@ export function DataTable<TData>({
     pageSize,
     more,
     paginate = true,
+    view,
+    onViewChange,
 }: {
     columns: ColumnDef<TData, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
     data: TData[];
@@ -38,9 +47,11 @@ export function DataTable<TData>({
     more?: MorePages;
     // false = ข้อมูลแบ่งหน้ามาจาก API แล้ว (หน้าแม่วาง Pagination เอง)
     paginate?: boolean;
+    view?: TableView;
+    onViewChange?: (view: TableView) => void;
 }) {
     const captionId = useId();
-    const [sorting, setSorting] = useState<SortingState>([]);
+    const [sorting, setSorting] = useState<SortingState>(view?.sorting ?? []);
     const table = useReactTable({
         data,
         columns,
@@ -52,7 +63,14 @@ export function DataTable<TData>({
         enableSortingRemoval: true,
     });
     const allRows = table.getRowModel().rows;
-    const { pageItems, pagination } = usePagedItems(allRows, { pageSize, more, resetKey: globalFilter });
+    const { pageItems, pagination } = usePagedItems(allRows, {
+        pageSize: view?.pageSize ?? pageSize,
+        initialPage: view?.page,
+        more,
+        resetKey: globalFilter,
+    });
+    const { page, pageSize: size } = pagination;
+    useEffect(() => onViewChange?.({ sorting, page, pageSize: size }), [onViewChange, sorting, page, size]);
     const rows = paginate ? pageItems : allRows;
 
     return (

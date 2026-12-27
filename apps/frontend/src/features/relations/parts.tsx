@@ -1,10 +1,18 @@
-import type { RelationBoard, RelationLink, RelationPerson, RelationPresence, RelationPresenceStatus, RelationTier } from '@notstack/shared';
+import {
+    RELATION_STATUS_TEXT,
+    type RelationBoard,
+    type RelationLink,
+    type RelationPerson,
+    type RelationPresence,
+    type RelationPresenceStatus,
+    type RelationTier,
+} from '@notstack/shared';
 import { Link, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { ChevronLeft, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { fallbackAvatar, formatMinutes, formatNumber } from '@/lib/format';
-import { byLang, tr } from '@/lib/i18n';
+import { byLang, tr, trText } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { BoardGroup } from './circles';
 
@@ -46,6 +54,9 @@ export const STATUS_DOT: Record<RelationPresenceStatus, string> = {
     offline: 'bg-muted-foreground',
 };
 
+// จุดสีบนรูปอ่านด้วยโปรแกรมอ่านหน้าจอไม่ได้ ต่อท้ายไว้เพื่อให้ชื่อปุ่มยังขึ้นต้นด้วยข้อความที่เห็น
+export const withStatus = (label: string, presence?: RelationPresence) => (presence ? `${label}, ${trText(RELATION_STATUS_TEXT[presence.status])}` : label);
+
 export function Face({
     person,
     userId,
@@ -79,7 +90,7 @@ export function PersonChip({ data, userId, label, onClick }: { data: BoardData; 
     return (
         <button
             type="button"
-            aria-label={label}
+            aria-label={withStatus(label, data.presences[userId])}
             onClick={onClick}
             className="flex min-h-11 max-w-full items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
         >

@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { relationBoardQuery, relationPresenceQuery } from '@/api/relations';
 import { AlertTriangle, FileText, MessageCircle, ShieldAlert, UserX, type LucideIcon } from '@/components/icons';
+import type { TableView } from '@/components/data-table';
 import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -51,6 +52,8 @@ export function RelationBoardView({
     const [openGroup, setOpenGroup] = useState<string | null>(null);
     // อยู่ที่นี่เพราะหน้าคนถูกสร้างใหม่ตอนเปลี่ยนช่วงเวลา
     const [personTab, setPersonTab] = useState('near');
+    // ตารางคู่ถูกถอดออกตอนเปิดคู่ จึงจำการเรียงและเลขหน้าไว้ที่นี่
+    const [pairsView, setPairsView] = useState<TableView>();
     const { grouping, excludedRoles, allLines, showGone, includeBots } = options;
     const days = search.days ?? 30;
     const tab = search.tab ?? 'circles';
@@ -200,7 +203,11 @@ export function RelationBoardView({
             </Message>
         );
     } else if (tab === 'pairs') {
-        body = links.some((link) => allLines || link.tier > 1) ? <PairList data={data} nav={nav} allLines={allLines} range={RANGES()[range]!.long} /> : noPairs;
+        body = links.some((link) => allLines || link.tier > 1) ? (
+            <PairList data={data} nav={nav} allLines={allLines} range={RANGES()[range]!.long} view={pairsView} onView={setPairsView} />
+        ) : (
+            noPairs
+        );
     } else if (tab === 'mods') {
         body =
             data.board.mods.length > 0 ? (

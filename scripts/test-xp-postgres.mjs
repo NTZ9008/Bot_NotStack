@@ -12,7 +12,8 @@ await withTestPostgres(
             .sort((a, b) => a.localeCompare(b))
             .map((file) => `tests/${file}`);
 
-        const result = spawnSync(process.execPath, ['--test', ...dbTests], {
+        // ทุกไฟล์ใช้ฐานข้อมูลเดียวกันและล้าง activity_events รันพร้อมกันแล้วข้อมูลหายกลางเทสต์
+        const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...dbTests], {
             cwd: REPO_ROOT,
             env: {
                 ...process.env,

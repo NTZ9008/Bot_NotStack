@@ -1,12 +1,12 @@
-import type { RelationLink, RelationModPair, RelationTier } from '@notstack/shared';
+import { RELATION_STATUS_TEXT, type RelationLink, type RelationModPair, type RelationTier } from '@notstack/shared';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatNumber } from '@/lib/format';
-import { tr } from '@/lib/i18n';
+import { tr, trText } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { strongestLinks, type BoardGroup } from './circles';
 import { layoutMap, MAP_HEIGHT, MAP_WIDTH, type Point } from './map-layout';
-import { Face, groupName, linkText, personName, TIER_LABELS, TierWord, type BoardData, type BoardNav } from './parts';
+import { Face, groupName, linkText, personName, STATUS_DOT, TIER_LABELS, TierWord, withStatus, type BoardData, type BoardNav } from './parts';
 import './relations.css';
 
 interface MapLine {
@@ -56,7 +56,7 @@ export function CircleMap({
     onAllLines?(next: boolean): void;
 }) {
     const [pointed, setFocus] = useState<{ person?: string; line?: string } | null>(null);
-    const { byId, links, presences } = data;
+    const { byId, links, presences, presenceAvailable } = data;
 
     // ขึ้นกับข้อมูลกระดานเท่านั้น สถานะออนไลน์ที่ดึงซ้ำทุก 30 วินาทีต้องไม่ทำให้ใครขยับ
     const { map, lines, main, topTier, modPeople } = useMemo(() => {
@@ -133,7 +133,7 @@ export function CircleMap({
                                     <button
                                         key={id}
                                         type="button"
-                                        aria-label={tr('relations.personButton', { 0: personName(byId, id) })}
+                                        aria-label={withStatus(tr('relations.personButton', { 0: personName(byId, id) }), presences[id])}
                                         aria-describedby={focus?.person === id ? 'relation-tip' : undefined}
                                         onClick={() => nav.openPerson(id)}
                                         onMouseEnter={() => setFocus({ person: id })}
@@ -206,6 +206,16 @@ export function CircleMap({
                         <Button variant="link" className="h-11 px-2 text-[13px] text-ink" onClick={() => onAllLines?.(!allLines)}>
                             {allLines ? tr('relations.showMainLines') : tr('relations.showEveryLine')}
                         </Button>
+                    </span>
+                )}
+                {presenceAvailable && (
+                    <span className="flex flex-wrap gap-x-3.5 gap-y-1">
+                        {(['online', 'idle', 'dnd'] as const).map((status) => (
+                            <span key={status} className="inline-flex items-center gap-1.5">
+                                <span aria-hidden="true" className={cn('size-2.25 rounded-full', STATUS_DOT[status])} />
+                                {trText(RELATION_STATUS_TEXT[status])}
+                            </span>
+                        ))}
                     </span>
                 )}
             </div>

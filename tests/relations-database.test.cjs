@@ -102,11 +102,26 @@ test('board combines voice, chat and moderation and keeps people who left', asyn
     assert.deepEqual([friends.voiceMinutes, friends.chatExchanges, friends.tier], [60, 2, 2]);
     assert.ok(!board.links.some((link) => link.id === '10001:10003'));
     assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
+    assert.equal(board.totalLinks, board.links.length);
     assert.ok(!board.links.some((link) => link.a === '10009' || link.b === '10009'), 'bot links stay hidden unless requested');
 
     const withBots = await relations.board('g1', 30, true);
     assert.ok(withBots.people.some((person) => person.userId === '10009' && person.isBot));
     assert.ok(withBots.mods.some((pair) => pair.actorId === '10009'));
+});
+
+test('people known only from moderation still get a place on a full board', async () => {
+    const DAY = 60 * 24;
+    // 210 คน 105 คู่ คุยกันคู่ละครั้งในห้องของตัวเอง และมีเหตุการณ์มากกว่าคนที่ถูกลงมือ
+    const talkers = Array.from({ length: 210 }, (_, i) => chat(String(50000 + i), DAY - (i % 2), String(60000 + Math.floor(i / 2))));
+    await prisma.activityEvent.createMany({
+        data: [...talkers, ...talkers, row('memberKick', '10003', 50, { executorId: '10001', executorName: 'Boat' })],
+    });
+    const board = await relations.board('g1', 30, false);
+    assert.deepEqual([board.people.length, board.hiddenPeople], [200, 12]);
+    const ids = new Set(board.people.map((person) => person.userId));
+    assert.ok(ids.has('10001') && ids.has('10003'));
+    assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 1 }]);
 });
 
 test('board reports the days that really have data', async () => {

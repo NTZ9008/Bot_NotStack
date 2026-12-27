@@ -12,7 +12,7 @@ import { byLang, dateLocale, tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { mutualFriends } from './circles';
 import { pairBars } from './pair-series';
-import { Crumbs, Face, PersonChip, personName, TierWord, type BoardData, type BoardNav } from './parts';
+import { Crumbs, Face, PersonChip, personName, TierWord, withStatus, type BoardData, type BoardNav } from './parts';
 import './relations.css';
 
 const PairChart = lazy(() => import('./pair-chart'));
@@ -54,7 +54,7 @@ export function PairView({ guildId, a, b, days, data, nav }: { guildId: string; 
     const face = (id: string) => (
         <button
             type="button"
-            aria-label={tr('relations.personButton', { 0: personName(byId, id) })}
+            aria-label={withStatus(tr('relations.personButton', { 0: personName(byId, id) }), presences[id])}
             onClick={() => nav.openPerson(id)}
             className="rounded-full outline-none hover:ring-3 hover:ring-primary focus-visible:ring-4 focus-visible:ring-ring"
         >

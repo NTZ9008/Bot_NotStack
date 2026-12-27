@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-    RELATION_BOARD_MAX_LINKS,
     RELATION_CHAT_WINDOW_MINUTES,
     RELATION_LINK_MAX_ITEMS,
     relationScore,
@@ -29,6 +28,7 @@ import {
     groupChatExchanges,
     pairKey,
     resolveStatus,
+    selectBoardLinks,
     splitVoice,
     toRelationPresence,
     type MembershipEvent,
@@ -36,7 +36,7 @@ import {
 } from './relations.util';
 
 const DAY_MS = 86_400_000;
-const MAX_PEOPLE = 200; // มากกว่านี้กระดานอ่านไม่รู้เรื่องและลาก/ซูมไม่ลื่น
+const MAX_PEOPLE = 200; // ไม่เกิน RELATION_PRESENCE_MAX_IDS หน้าเว็บบอกจำนวนคนที่เหลือ
 const MAX_VOICE_ROWS = 100_000;
 const MAX_CHAT_ROWS = 20_000;
 const DISCORD_LOOKUPS = 5;
@@ -74,7 +74,7 @@ interface Tally {
 }
 
 // ==========================================
-// 🕵️ RELATIONS — รวม activity_events เป็นคนและเส้นความสัมพันธ์สำหรับหน้ากระดานนักสืบ
+// 🕵️ RELATIONS — รวม activity_events เป็นคนและเส้นความสัมพันธ์สำหรับหน้ากระดานความสัมพันธ์
 // ==========================================
 @Injectable()
 export class RelationsService {
@@ -298,6 +298,7 @@ export class RelationsService {
             .sort((a, b) => b.comparePositionTo(a))
             .map((role) => ({ id: role.id, name: role.name, color: role.hexColor === '#000000' ? null : role.hexColor }));
         const onBoard = new Set(people.map((person) => person.userId));
+        const boardLinks = links.filter((link) => onBoard.has(link.a) && onBoard.has(link.b));
 
         return {
             from: range.from.toISOString(),
@@ -306,10 +307,8 @@ export class RelationsService {
             mods: mods.filter((pair) => onBoard.has(pair.actorId) && onBoard.has(pair.targetId)).sort((x, y) => y.total - x.total),
             people,
             roles,
-            links: links
-                .filter((link) => onBoard.has(link.a) && onBoard.has(link.b))
-                .sort((x, y) => y.score - x.score)
-                .slice(0, RELATION_BOARD_MAX_LINKS),
+            links: selectBoardLinks(boardLinks),
+            totalLinks: boardLinks.length,
             hiddenPeople: Math.max(0, ranked.length - MAX_PEOPLE),
         };
     }

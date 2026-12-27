@@ -45,8 +45,10 @@ export const relationBoardQuerySchema = z.object({
 });
 export type RelationBoardQuery = z.output<typeof relationBoardQuerySchema>;
 
-// จำนวนเส้นสูงสุดบนกระดาน เก็บเส้นที่คะแนนมากที่สุดไว้
+// เส้นที่ส่งให้กระดาน: เส้นที่คะแนนมากที่สุดของทั้งกระดาน บวกเส้นที่แน่นที่สุดของแต่ละคน
+// ไม่งั้นคนเงียบจะเสียเส้นให้คนที่คุยเยอะจนดูเหมือนไม่ผูกกับใคร
 export const RELATION_BOARD_MAX_LINKS = 500;
+export const RELATION_BOARD_LINKS_PER_PERSON = 10;
 
 export const RELATION_PRESENCE_MAX_IDS = 200;
 
@@ -145,7 +147,10 @@ export interface RelationBoard {
     // เรียงจากมากไปน้อย
     mods: RelationModPair[];
     people: RelationPerson[];
+    // เรียงจากมากไปน้อย ตัดตาม RELATION_BOARD_MAX_LINKS และ RELATION_BOARD_LINKS_PER_PERSON
     links: RelationLink[];
+    // จำนวนเส้นทั้งหมดระหว่างคนบนกระดานก่อนตัด รวมเส้นเบาบาง
+    totalLinks: number;
     // role ของคนบนกระดาน เรียงจากสูงสุดลงมา
     roles: RelationRole[];
     // จำนวนคนที่ไม่ได้ขึ้นกระดาน (เกินจำนวนสูงสุด เลือกคนที่มีความสัมพันธ์มากสุดก่อน)

@@ -1,4 +1,6 @@
 import {
+    RELATION_BOARD_LINKS_PER_PERSON,
+    RELATION_BOARD_MAX_LINKS,
     relationScore,
     relationTier,
     type RelationActivityKind,
@@ -86,6 +88,18 @@ export function createLink(a: string, b: string, counts: RelationCounts, days: n
     const score = relationScore(counts);
     const [first, second] = a < b ? [a, b] : [b, a];
     return { id: `${first}:${second}`, a: first, b: second, ...counts, score, tier: relationTier(score, days) };
+}
+
+// คะแนนเท่ากันเรียงตาม id ให้ข้อมูลเดิมได้เส้นชุดเดิมเสมอ
+export function selectBoardLinks(links: readonly RelationLink[]): RelationLink[] {
+    const seen = new Map<string, number>();
+    return [...links]
+        .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1))
+        .filter(({ a, b }, index) => {
+            const [rankA, rankB] = [seen.get(a) ?? 0, seen.get(b) ?? 0];
+            seen.set(a, rankA + 1).set(b, rankB + 1);
+            return index < RELATION_BOARD_MAX_LINKS || Math.min(rankA, rankB) < RELATION_BOARD_LINKS_PER_PERSON;
+        });
 }
 
 export interface MembershipEvent {

@@ -9,19 +9,12 @@ const {
     forEachVoiceOverlap,
     groupChatExchanges,
     resolveStatus,
+    selectBoardLinks,
     splitVoice,
     toRelationPresence,
 } = require('../apps/backend/dist/relations/relations.util');
 const { relationPresenceQuerySchema, relationScore, relationTier } = require('../packages/shared/dist/index.js');
-const {
-    findCircles,
-    groupByCircle,
-    groupByRole,
-    linksOf,
-    mutualFriends,
-    pairsCut,
-    strongestLinks,
-} = require('../apps/frontend/src/features/relations/circles.ts');
+const { findCircles, groupByCircle, groupByRole, linksOf, mutualFriends, strongestLinks } = require('../apps/frontend/src/features/relations/circles.ts');
 const { layoutMap, layoutRings, MAP_HEIGHT, MAP_WIDTH, RING_BOXES, RINGS } = require('../apps/frontend/src/features/relations/map-layout.ts');
 const { parseRelationSearch, resolveLevel } = require('../apps/frontend/src/features/relations/selection.ts');
 const { pairBars } = require('../apps/frontend/src/features/relations/pair-series.ts');
@@ -87,6 +80,31 @@ test('closeness ignores moderation and scales with the days that really have dat
     );
     const link = createLink('9', '1', { voiceMinutes: 500, chatExchanges: 0 }, 30);
     assert.deepEqual([link.id, link.a, link.b, link.score, link.tier], ['1:9', '1', '9', 500, 4]);
+});
+
+test('quiet members keep their strongest links when a busy group fills the board', () => {
+    const make = (a, b, voiceMinutes) => createLink(a, b, { voiceMinutes, chatExchanges: 0 }, 30);
+    const name = (kind, i) => `${kind}${String(i).padStart(2, '0')}`;
+    // 40 คนที่อยู่ด้วยกันตลอดมี 780 คู่ คะแนนเท่ากันหมด ส่วน q มีคู่ระดับสนิท 14 คู่ที่คะแนนต่ำกว่าทุกคู่ในกลุ่ม
+    const busy = Array.from({ length: 40 }, (_, i) => Array.from({ length: i }, (_, j) => make(name('b', j), name('b', i), 5000))).flat();
+    const quiet = Array.from({ length: 14 }, (_, i) => make('q', name('r', i), 130 + i));
+    // r ทุกคนมีคู่ที่แน่นกว่า q อยู่แล้ว 10 คู่ คู่กับ q จึงรอดได้จากอันดับของ q เท่านั้น ส่วน z มีคู่เดียวคือ q
+    const rest = Array.from({ length: 140 }, (_, i) => make(name('r', i % 14), `s${i}`, 300));
+    const last = make('q', 'z', 125);
+    const all = [...busy, ...quiet, ...rest, last];
+    const kept = selectBoardLinks(all);
+
+    const quietKept = kept.filter((link) => link.a === 'q');
+    assert.ok(quietKept.every((link) => link.tier === 3));
+    assert.deepEqual(
+        quietKept.map((link) => link.b),
+        [...Array.from({ length: 10 }, (_, i) => name('r', 13 - i)), 'z'],
+    );
+    assert.ok(kept.filter((link) => link.a.startsWith('b')).length >= 500);
+    assert.ok(kept.length < all.length);
+    assert.ok(kept.every((link, i) => i === 0 || kept[i - 1].score >= link.score));
+    assert.deepEqual(selectBoardLinks([...all].reverse()), kept);
+    assert.deepEqual(new Set(selectBoardLinks([...quiet, ...rest])), new Set([...quiet, ...rest]), 'a small board is never cut');
 });
 
 test('departure keeps the harshest reason since the latest join and clears on rejoin or unban', () => {
@@ -328,14 +346,6 @@ test('faint links do not decide who gets a seat on the map', () => {
     const map = layoutMap([{ id: 'c', kind: 'circle', name: null, color: null, members: [...ids, 'z'] }], links);
     assert.equal(map.at.size, 28);
     assert.ok(!map.at.has('z'));
-});
-
-test('the pair count gets a plus only when counted pairs may be cut off', () => {
-    const links = (length, tier) => Array.from({ length }, () => ({ tier }));
-    assert.equal(pairsCut(links(500, 2), false), true);
-    assert.equal(pairsCut(links(500, 1), false), false);
-    assert.equal(pairsCut(links(500, 1), true), true);
-    assert.equal(pairsCut(links(499, 2), true), false);
 });
 
 test('leftover people are on the map only on small servers', () => {

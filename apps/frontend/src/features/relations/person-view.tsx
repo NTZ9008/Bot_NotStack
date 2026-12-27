@@ -1,5 +1,6 @@
 import {
     RELATION_ACTIVITY_LABELS,
+    RELATION_BOARD_LINKS_PER_PERSON,
     RELATION_STATUS_LABELS,
     RELATION_STATUS_TEXT,
     type RelationLink,
@@ -22,7 +23,7 @@ import { tr, trText } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { linksOf } from './circles';
 import { layoutRings, RINGS } from './map-layout';
-import { Crumbs, Face, linkText, PersonChip, personName, STATUS_DOT, TIER_LABELS, TierWord, type BoardData, type BoardNav } from './parts';
+import { Crumbs, Face, linkText, PersonChip, personName, STATUS_DOT, TIER_LABELS, TierWord, withStatus, type BoardData, type BoardNav } from './parts';
 import './relations.css';
 
 // ขนาดรูปและชื่อบนวงแหวนต้องตรงกับ RING_BOXES ใน map-layout.ts
@@ -59,6 +60,9 @@ export function PersonView({
     }, [board, people, userId]);
     const near = links.filter((link) => link.tier > 1);
     const faint = links.filter((link) => link.tier === 1);
+    // นับก่อนซ่อนคนที่ออกไปแล้ว เพราะ API ตัดเส้นโดยนับคนเหล่านั้นด้วย
+    const sent = board.links.filter(({ a, b }) => a === userId || b === userId).length;
+    const mayMiss = board.totalLinks > board.links.length && sent >= RELATION_BOARD_LINKS_PER_PERSON;
     const otherOf = ({ a, b }: RelationLink) => (a === userId ? b : a);
     const linkOf = new Map(links.map((link) => [otherOf(link), link]));
 
@@ -121,7 +125,7 @@ export function PersonView({
                                 key={id}
                                 type="button"
                                 // ชื่อที่อ่านออกเสียงต้องมีข้อความเดียวกับที่เห็นบนปุ่ม
-                                aria-label={pairLabel(link, amount)}
+                                aria-label={withStatus(pairLabel(link, amount), presences[id])}
                                 onClick={() => nav.openPair(userId, id)}
                                 className="group absolute -translate-1/2 rounded-full outline-none focus-visible:z-10"
                                 style={at(x, y)}
@@ -218,6 +222,7 @@ export function PersonView({
                                                                 </Fragment>
                                                             ))}
                                                     </span>
+                                                    <span className="sr-only">{withStatus('', presences[id])}</span>
                                                 </span>
                                             </button>
                                         </li>
@@ -241,6 +246,7 @@ export function PersonView({
                                     </ul>
                                 </>
                             )}
+                            {mayMiss && <p className="px-1 pt-2.5 text-[13px] text-muted-foreground">{tr('relations.listMayMissPeople')}</p>}
                         </TabsContent>
                         <TabsContent value="history" tabIndex={-1} className="min-w-0">
                             <PersonHistory guildId={guildId} userId={userId} />

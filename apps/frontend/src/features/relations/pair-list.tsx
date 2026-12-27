@@ -1,19 +1,34 @@
 import type { RelationLink } from '@notstack/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo } from 'react';
-import { DataTable } from '@/components/data-table';
+import { DataTable, type TableView } from '@/components/data-table';
 import { Card } from '@/components/ui/card';
 import { formatMinutes, formatNumber } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { pairsCut } from './circles';
 import { Face, personName, TierWord, type BoardData, type BoardNav } from './parts';
 
-export function PairList({ data, nav, allLines, range }: { data: BoardData; nav: BoardNav; allLines: boolean; range: string }) {
+export function PairList({
+    data,
+    nav,
+    allLines,
+    range,
+    view,
+    onView,
+}: {
+    data: BoardData;
+    nav: BoardNav;
+    allLines: boolean;
+    range: string;
+    view?: TableView;
+    onView(view: TableView): void;
+}) {
     const { board, byId, links } = data;
     // API เรียงคะแนนมากไปน้อยมาแล้ว
     const pairs = useMemo(() => links.filter((link) => allLines || link.tier > 1), [links, allLines]);
-    const count = `${formatNumber(pairs.length)}${pairsCut(board.links, allLines) ? '+' : ''}`;
+    const count = { 0: formatNumber(pairs.length), 1: range, 2: formatNumber(board.totalLinks) };
+    let heading = tr(allLines ? 'relations.allPairsCount' : 'relations.pairsCount', count);
+    if (board.totalLinks > board.links.length) heading = tr(allLines ? 'relations.allPairsCountOf' : 'relations.pairsCountOf', count);
     const most = (metric: 'voiceMinutes' | 'chatExchanges') => Math.max(1, ...pairs.map((pair) => pair[metric]));
     const [mostVoice, mostChat] = [most('voiceMinutes'), most('chatExchanges')];
 
@@ -68,11 +83,18 @@ export function PairList({ data, nav, allLines, range }: { data: BoardData; nav:
                     {tr('relations.closestPairs')}
                 </h2>
                 <p className="text-muted-foreground">
-                    {tr(allLines ? 'relations.allPairsCount' : 'relations.pairsCount', { 0: count, 1: range })} {tr('relations.closestFirst')}
+                    {heading} {tr('relations.closestFirst')}
                 </p>
             </div>
             <div className="[&_nav]:px-4 [&_nav]:pb-3 @min-[640px]:[&_nav]:px-5.5 @min-[640px]:[&_td:first-child]:pl-5.5 @min-[640px]:[&_th:first-child]:pl-5.5 pointer-coarse:[&_nav_button]:size-11 pointer-coarse:[&_select]:h-11! [&_td]:py-2 [&_th]:w-[22%] [&_th:first-child]:w-[34%] pointer-coarse:[&_th_button]:min-h-11">
-                <DataTable columns={columns} data={pairs} label={tr('relations.closestPairs')} className="rounded-none border-x-0" />
+                <DataTable
+                    columns={columns}
+                    data={pairs}
+                    label={tr('relations.closestPairs')}
+                    className="rounded-none border-x-0"
+                    view={view}
+                    onViewChange={onView}
+                />
             </div>
         </Card>
     );
