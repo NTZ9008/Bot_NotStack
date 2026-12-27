@@ -89,21 +89,6 @@ export interface RelationPresenceResponse {
     presences: Record<string, RelationPresence>;
 }
 
-export const RELATION_STATUS_TEXT: Record<RelationPresenceStatus, string> = {
-    online: 'ออนไลน์',
-    idle: 'ไม่อยู่',
-    dnd: 'ห้ามรบกวน',
-    offline: 'ออฟไลน์',
-};
-
-export const RELATION_ACTIVITY_LABELS: Record<RelationActivityKind, string> = {
-    playing: 'กำลังเล่น',
-    streaming: 'กำลังสตรีม',
-    listening: 'กำลังฟัง',
-    watching: 'กำลังดู',
-    competing: 'กำลังแข่ง',
-};
-
 export interface RelationRole {
     id: string;
     name: string;
@@ -188,3 +173,18 @@ export interface RelationLinkDetail extends RelationCounts {
 }
 
 export type RelationHistoryPage = ActivityPage;
+
+export const RELATION_STATUS_TEXT: Record<RelationPresenceStatus, string> = {
+    online: 'ออนไลน์',
+    idle: 'ไม่อยู่',
+    dnd: 'ห้ามรบกวน',
+    offline: 'ออฟไลน์',
+};
+
+export const RELATION_ACTIVITY_LABELS: Record<RelationActivityKind, string> = {
+    playing: 'กำลังเล่น',
+    streaming: 'กำลังสตรีม',
+    listening: 'กำลังฟัง',
+    watching: 'กำลังดู',
+    competing: 'กำลังแข่ง',
+};

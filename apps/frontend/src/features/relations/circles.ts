@@ -52,8 +52,11 @@ function louvain(count: number, edges: [number, number, number][]): number[][] {
     }
 }
 
+// เทียบตามรหัสอักขระ ไม่ใช้ localeCompare เพราะผลต้องเหมือนกันทุกภาษาของเบราว์เซอร์
+const byId = (x: string, y: string) => (x < y ? -1 : 1);
+
 export function findCircles(ids: readonly string[], links: readonly CircleLink[]): { circles: string[][]; loners: string[] } {
-    const people = [...new Set(ids)].sort();
+    const people = [...new Set(ids)].sort(byId);
     const index = new Map(people.map((id, i) => [id, i]));
     const strong = links.filter((link) => link.tier > 1 && index.has(link.a) && index.has(link.b)).sort(byPair);
     const groups = louvain(
@@ -83,7 +86,7 @@ export function groupByCircle(people: readonly RelationPerson[], links: readonly
         people.map((person) => person.userId),
         links,
     );
-    const groups: BoardGroup[] = circles.map((members) => ({ id: [...members].sort()[0]!, kind: 'circle', name: null, color: null, members }));
+    const groups: BoardGroup[] = circles.map((members) => ({ id: [...members].sort(byId)[0]!, kind: 'circle', name: null, color: null, members }));
     if (loners.length) groups.push({ id: 'loners', kind: 'loners', name: null, color: null, members: loners });
     return groups;
 }

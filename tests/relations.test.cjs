@@ -496,3 +496,97 @@ test('daily pair bars date the partial day before the first bar honestly', () =>
     // ไม่มีข้อมูลก่อนแท่งแรก วันที่ต้องไม่ขยับ
     assert.equal(pairBars(perDay.slice(1), 30, '2026-12-26')[0].from, '2026-11-27');
 });
+
+// ฐานข้อมูลปลอมที่คืนแถวตามคำถามแต่ละแบบ — SQL จริงตรวจใน relations-database.test.cjs
+const HOUR = 60 * MIN;
+const ago = (hours) => new Date(Date.now() - hours * HOUR);
+const relationsWith = ({ voice: voiceRows = [], people = [], chatPairs = [], mods = [], exchanges = [], modEvents = [], first = ago(24 * 60 - 1) }) => {
+    const prisma = {
+        activityEvent: {
+            findFirst: async () => first && { createdAt: first },
+            findMany: async ({ where }) => {
+                if (where.OR) return modEvents;
+                if (where.eventKey.in.includes('voiceJoin')) return voiceRows;
+                return [{ userId: '10003', eventKey: 'memberBan', createdAt: ago(5) }];
+            },
+        },
+        $queryRaw: async (sql) => {
+            const text = sql.join('?');
+            if (text.includes('bool_or')) return people;
+            if (text.includes('LEAST(')) return chatPairs;
+            if (text.includes('GROUP BY executor_id')) return mods;
+            return exchanges;
+        },
+    };
+    const role = { id: 'r1', name: 'Mod', hexColor: '#00ff00', comparePositionTo: () => 0 };
+    const member = (id, bot = false) => {
+        const displayAvatarURL = () => `https://cdn.example/${id}.png`;
+        return { user: { username: id, bot, displayAvatarURL }, displayName: `m${id}`, displayAvatarURL, roles: { cache: new Map([['r1', role]]) } };
+    };
+    const cache = new Map([
+        ['10001', member('10001')],
+        ['10002', member('10002')],
+        ['10009', member('10009', true)],
+    ]);
+    const guild = { members: { cache, fetch: async () => new Map() } };
+    return new RelationsService(prisma, { guild: () => guild, fetchUser: async () => null }, null);
+};
+const inLounge = (eventKey, userId, hours) => ({ eventKey, userId, channelId: 'v1', channelName: 'Lounge', createdAt: ago(hours) });
+const twoHoursTogether = () => [
+    inLounge('voiceJoin', '10001', 9),
+    inLounge('voiceJoin', '10002', 8),
+    inLounge('voiceLeave', '10002', 6),
+    inLounge('voiceLeave', '10001', 5),
+];
+
+test('the board joins voice and chat into closeness and keeps moderation apart', async () => {
+    const person = (id) => ({ user_id: id, user_name: `log${id}`, is_bot: false, events: 3, last_seen: ago(5) });
+    const service = relationsWith({
+        voice: twoHoursTogether(),
+        people: [person('10001'), person('10002'), person('10003')],
+        chatPairs: [{ a: '10001', b: '10002', total: 5 }],
+        mods: [
+            { executor_id: '10001', executor_name: 'Boss', user_id: '10003', total: 2 },
+            { executor_id: '10009', executor_name: 'Bot', user_id: '10002', total: 1 },
+        ],
+    });
+    const board = await service.board('g1', 90, false);
+    assert.deepEqual([board.days, board.totalLinks], [60, 1]);
+    // 120 นาที + 5 × 2 = 130 คะแนน เกณฑ์ของ 60 วันคือ 60 / 240 / 960
+    assert.deepEqual(
+        board.links.map((link) => [link.id, link.voiceMinutes, link.chatExchanges, link.score, link.tier]),
+        [['10001:10002', 120, 5, 130, 2]],
+    );
+    assert.deepEqual(board.mods, [{ actorId: '10001', targetId: '10003', total: 2 }]);
+    const banned = board.people.find((item) => item.userId === '10003');
+    assert.deepEqual([banned.name, banned.status], ['log10003', 'banned']);
+    assert.ok(!board.people.some((item) => item.isBot));
+    assert.deepEqual(board.roles, [{ id: 'r1', name: 'Mod', color: '#00ff00' }]);
+    assert.ok((await service.board('g1', 90, true)).mods.some((pair) => pair.actorId === '10009'));
+});
+
+test('a server with no activity yet gives an empty board for one day', async () => {
+    const board = await relationsWith({ first: null }).board('g1', 30, false);
+    assert.deepEqual([board.days, board.people, board.links, board.mods, board.hiddenPeople], [1, [], [], [], 0]);
+});
+
+test('pair detail adds up in every breakdown and lists moderation separately', async () => {
+    const detail = await relationsWith({
+        voice: twoHoursTogether(),
+        exchanges: [7, 24 * 4].map((hours) => ({ created_at: ago(hours), channel_id: 'c1', channel_name: 'general' })),
+        modEvents: [{ eventKey: 'memberTimeout', createdAt: ago(3), executorId: '10001', executorName: 'Boss', userName: 'Mint', summary: 'พัก' }],
+    }).linkDetail('g1', '10002', '10001', 30);
+    assert.deepEqual(
+        [detail.a, detail.b, detail.days, detail.voiceMinutes, detail.chatExchanges, detail.score, detail.tier],
+        ['10001', '10002', 30, 120, 2, 124, 3],
+    );
+    const sum = (list) => list.reduce((total, value) => total + value, 0);
+    // แต่ละช่องปัดเป็นนาทีเอง ผลรวมจึงคลาดได้ 1 นาทีเมื่อคร่อมช่วงเวลา
+    assert.ok(Math.abs(sum(detail.perDay.map((day) => day.voiceMinutes)) - 120) <= 1);
+    assert.ok(Math.abs(sum(detail.perSlot.flat()) - 120) <= 1);
+    assert.equal(sum(detail.perDay.map((day) => day.chatExchanges)), 2);
+    assert.deepEqual(detail.channels, [{ name: 'Lounge', voiceMinutes: 120 }]);
+    assert.equal(detail.truncated, false);
+    assert.deepEqual(new Set(detail.timeline.map((item) => item.type)), new Set(['voice', 'chat']));
+    assert.deepEqual([detail.mods.length, detail.mods[0].actorName, detail.mods[0].targetName], [1, 'Boss', 'Mint']);
+});

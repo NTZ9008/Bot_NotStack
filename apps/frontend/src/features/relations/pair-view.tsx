@@ -209,7 +209,7 @@ function DayCharts({ detail: { perDay, days, voiceMinutes } }: { detail: Relatio
         { metric: 'voiceMinutes', name: tr('relations.voiceSeries'), color: 'var(--info)', dot: 'bg-info', height: 'h-32.5', format: formatMinutes },
         { metric: 'chatExchanges', name: tr('relations.chattedInChannels'), color: 'var(--warning)', dot: 'bg-warning', height: 'h-16', format: times },
     ] as const;
-    const peakOf = (metric: (typeof series)[number]['metric']) => bars.reduce((best, bar) => (bar[metric] > best[metric] ? bar : best));
+    const peakOf = (metric: (typeof series)[number]['metric']) => bars.reduce((best, bar) => (bar[metric] > best[metric] ? bar : best), bars[0]!);
     const main = series[voiceMinutes > 0 ? 0 : 1];
     const peak = peakOf(main.metric);
     const middle = Math.floor(bars.length / 2);
