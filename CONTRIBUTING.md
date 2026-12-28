@@ -54,10 +54,10 @@ It needs `initdb`, `pg_ctl` and `createdb` on `PATH` (or an explicit `*_test` `X
 
 For full-stack, browser, and container verification:
 
-- `pnpm test:system` — boots the compiled NestJS API + SPA static bundle against a test PostgreSQL instance and verifies HTTP middlewares, security headers, auth cookies/rotation, RBAC, plugins, signed webhooks, SSE, audit logs and graceful shutdown.
-- `pnpm test:e2e` — drives headless Chromium (`puppeteer-core`) through public pages, login, session reload persistence, user management, server plugin installation, and logout.
-- `pnpm test:container` — validates `Dockerfile`/`.dockerignore`/Compose manifests, builds the multi-stage production image, verifies non-root execution and Linux native addons (`sharp`, `@napi-rs/canvas`), runs migrations over an isolated Docker network, checks native Docker `HEALTHCHECK` and tests graceful `SIGTERM` shutdown.
-- `pnpm test:all` — runs the entire build + unit + integration + system + E2E + container suite sequentially.
+- `pnpm test:system` boots the compiled NestJS API + SPA static bundle against a test PostgreSQL instance and verifies HTTP middlewares, security headers, auth cookies/rotation, RBAC, plugins, signed webhooks, SSE, audit logs and graceful shutdown.
+- `pnpm test:e2e` drives headless Chromium (`puppeteer-core`) through public pages, login, session reload persistence, user management, server plugin installation, and logout.
+- `pnpm test:container` validates `Dockerfile`/`.dockerignore`/Compose manifests, builds the multi-stage production image, verifies non-root execution and Linux native addons (`sharp`, `@napi-rs/canvas`), runs migrations over an isolated Docker network, checks native Docker `HEALTHCHECK` and tests graceful `SIGTERM` shutdown.
+- `pnpm test:all` runs the entire build + unit + integration + system + E2E + container suite sequentially.
 
 CI runs all of these stages automatically on every pull request and verifies that `schema.prisma` matches the migrations.
 
