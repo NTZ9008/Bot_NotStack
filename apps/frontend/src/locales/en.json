@@ -1041,7 +1041,7 @@
     "data.timeoutTimeoutRemoved": "Timeout / timeout removed",
     "data.todaysSunriseAndSunsetTimes": "Today’s sunrise and sunset times",
     "data.todaysWeatherForecast": "☀️ Today’s weather forecast",
-    "data.totalMemberCountWhichMemberNumber": "Total member count (= which member number they are)",
+    "data.totalMemberCountWhichMemberNumber": "Current member count (join cards = which member number they are, leave cards = how many are left)",
     "data.totalTarget": "Total target",
     "data.unknownConfigKey": "Unknown config key",
     "data.upTo300Channels": "Up to 300 channels",

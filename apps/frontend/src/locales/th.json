@@ -1041,7 +1041,7 @@
     "data.timeoutTimeoutRemoved": "จำกัดการสื่อสาร / ยกเลิก Timeout",
     "data.todaysSunriseAndSunsetTimes": "เวลาพระอาทิตย์ขึ้นและตกของวันนี้",
     "data.todaysWeatherForecast": "☀️ พยากรณ์อากาศวันนี้",
-    "data.totalMemberCountWhichMemberNumber": "จำนวนสมาชิกทั้งหมด (= สมาชิกคนที่เท่าไร)",
+    "data.totalMemberCountWhichMemberNumber": "จำนวนสมาชิกตอนนี้ (การ์ดเข้า = คนที่เท่าไร, การ์ดออก = เหลือกี่คน)",
     "data.totalTarget": "ยอดเป้าหมายรวม",
     "data.unknownConfigKey": "ไม่รู้จัก config key นี้",
     "data.upTo300Channels": "เลือกห้องได้สูงสุด 300 ห้อง",
