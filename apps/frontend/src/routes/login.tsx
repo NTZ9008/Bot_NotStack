@@ -22,7 +22,9 @@ import { NewYearSky, newYearTheme } from '@/features/landing/festival/new-year';
 import { LanguageToggle } from '@/features/landing/language-toggle';
 import '@/features/landing/landing.css';
 import headWhite from '@/features/landing/mascot/head-white.webp';
+import mascotLaptopSmall from '@/features/landing/mascot/laptop-sm.webp';
 import mascotLaptop from '@/features/landing/mascot/laptop.webp';
+import { LOGIN_MASCOT_SIZES } from '@/lib/seo';
 
 export const Route = createFileRoute('/login')({
     validateSearch: (search: Record<string, unknown>) => stringSearch(search, ['error', 'redirect']),
@@ -87,10 +89,9 @@ function LoginPage() {
                     <div aria-hidden className="landing-stage-floor absolute -inset-x-1/2 bottom-0 -z-10 h-[40%]" />
                     <p
                         aria-hidden
+                        data-text="Login"
                         className="landing-watermark absolute inset-x-0 top-[14%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none"
-                    >
-                        Login
-                    </p>
+                    />
                 </>
             )}
 
@@ -127,8 +128,13 @@ function LoginPage() {
                 <div className="flex items-end gap-3 sm:gap-6">
                     <img
                         src={mascotLaptop}
+                        srcSet={`${mascotLaptopSmall} 252w, ${mascotLaptop} 505w`}
+                        sizes={LOGIN_MASCOT_SIZES}
                         alt=""
                         aria-hidden
+                        width={505}
+                        height={1088}
+                        fetchPriority="high"
                         draggable={false}
                         className="landing-mascot landing-mascot-bob h-36 w-auto shrink-0 sm:h-48 lg:h-80"
                     />

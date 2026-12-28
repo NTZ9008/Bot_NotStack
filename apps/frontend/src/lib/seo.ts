@@ -11,6 +11,9 @@ export interface PageSeo {
     description: MessageKey;
 }
 
+// รูปมาสคอตหน้า login: login.html กับ React ต้องเลือกไฟล์เดียวกัน จะได้ไม่โหลดซ้ำ (สูง 9rem / 12rem / 20rem)
+export const LOGIN_MASCOT_SIZES = '(min-width: 64rem) 149px, (min-width: 40rem) 89px, 67px';
+
 export type PublicPath = '/' | '/privacy' | '/terms' | '/login';
 
 export const PAGES: Record<PublicPath, PageSeo> = {
