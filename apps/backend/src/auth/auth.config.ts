@@ -73,10 +73,10 @@ export class AuthConfig {
         if (secret && secret.length >= 32) return secret;
         if (this.isProduction) {
             throw new Error(
-                "ยังไม่ได้ตั้ง JWT_SECRET (หรือสั้นกว่า 32 ตัวอักษร) ใน .env — สร้างด้วย: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\"",
+                "ยังไม่ได้ตั้ง JWT_SECRET (หรือสั้นกว่า 32 ตัวอักษร) ใน .env สร้างด้วย: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\"",
             );
         }
-        this.logger.warn('⚠️ ยังไม่ได้ตั้ง JWT_SECRET (หรือสั้นกว่า 32 ตัวอักษร) — ใช้ secret สุ่มชั่วคราว ทุกคนจะต้อง login ใหม่เมื่อรีสตาร์ท');
+        this.logger.warn('⚠️ ยังไม่ได้ตั้ง JWT_SECRET (หรือสั้นกว่า 32 ตัวอักษร) จึงใช้ secret สุ่มชั่วคราว ทุกคนจะต้อง login ใหม่เมื่อรีสตาร์ท');
         return crypto.randomBytes(48).toString('base64url');
     }
 }

@@ -114,7 +114,7 @@ export class PrBotService {
         // ไม่งั้นถือว่าเป็นชื่อ Role แล้วค้นหาใน guild ของ channel นี้
         const role = guild?.roles.cache.find((r) => r.name === mention);
         if (role) return `<@&${role.id}>`;
-        this.logger.error(`ไม่พบ role ชื่อ "${mention}" ใน guild — ส่งเป็นข้อความเฉยๆ แทนการ mention จริง`);
+        this.logger.error(`ไม่พบ role ชื่อ "${mention}" ใน guild จึงส่งเป็นข้อความเฉยๆ แทนการ mention จริง`);
         return `@${mention}`;
     }
 

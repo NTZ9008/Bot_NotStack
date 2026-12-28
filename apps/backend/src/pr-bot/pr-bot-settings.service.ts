@@ -22,9 +22,9 @@ const LEGACY_PEGASUS_TCG_WEB_REPO = `${LEGACY_PEGASUS_ORG}/pegasus-tcg-web`;
 const DESCRIPTIONS = {
     [PR_CONFIG_KEYS.enabled]: 'เปิด/ปิดระบบแจ้งเตือน GitHub Pull Request ทั้งหมดของเซิร์ฟเวอร์',
     [PR_CONFIG_KEYS.events]: 'JSON กำหนดสวิตช์เปิด/ปิดเหตุการณ์ย่อยของ GitHub PR Bot (opened, draft, readyForReview, reopened, reviews, checks, comments, merged, closed)',
-    [PR_CONFIG_KEYS.defaultChannel]: 'ห้องสำหรับแจ้งเตือน Pull Request (GitHub PR Bot) — ค่า default สำหรับ org/repo ที่ไม่ได้กำหนดไว้ใน PR_ORG_CHANNEL_MAP',
-    [PR_CONFIG_KEYS.orgChannelMap]: `JSON กำหนด channel เฉพาะราย GitHub organization เช่น {"${LEGACY_PEGASUS_ORG}":"1234567890123456789"} — org ไหนไม่ได้ระบุในนี้จะใช้ PR_CHANNEL_ID (default) แทน`,
-    [PR_CONFIG_KEYS.repoMentionMap]: `JSON กำหนด mention (ชื่อ Role หรือ mention tag) เฉพาะราย GitHub repo (owner/repo) เช่น {"${LEGACY_PEGASUS_ORG}/pegasus-tcg-api":"frontman-pegasus"} — repo ไหนไม่ได้ระบุในนี้จะไม่ mention เลย`,
+    [PR_CONFIG_KEYS.defaultChannel]: 'ห้องสำหรับแจ้งเตือน Pull Request (GitHub PR Bot) เป็นค่า default สำหรับ org/repo ที่ไม่ได้กำหนดไว้ใน PR_ORG_CHANNEL_MAP',
+    [PR_CONFIG_KEYS.orgChannelMap]: `JSON กำหนด channel เฉพาะราย GitHub organization เช่น {"${LEGACY_PEGASUS_ORG}":"1234567890123456789"} org ไหนไม่ได้ระบุในนี้จะใช้ PR_CHANNEL_ID (default) แทน`,
+    [PR_CONFIG_KEYS.repoMentionMap]: `JSON กำหนด mention (ชื่อ Role หรือ mention tag) เฉพาะราย GitHub repo (owner/repo) เช่น {"${LEGACY_PEGASUS_ORG}/pegasus-tcg-api":"frontman-pegasus"} repo ไหนไม่ได้ระบุในนี้จะไม่ mention เลย`,
     [PR_CONFIG_KEYS.webhookSecret]: 'secret ของ GitHub webhook ของเซิร์ฟเวอร์นี้ (ใส่ในช่อง Secret ตอนสร้าง webhook ที่ GitHub)',
 };
 

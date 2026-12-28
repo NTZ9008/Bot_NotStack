@@ -186,7 +186,7 @@ export class MessageListener {
                     .catch(() => {});
             }
             const reason = timedOut
-                ? `Anti-Spam (ส่งข้อความถี่เกินกำหนด — Timeout ${settings.timeoutMinutes} นาที)`
+                ? `Anti-Spam (ส่งข้อความถี่เกินกำหนด, Timeout ${settings.timeoutMinutes} นาที)`
                 : 'Anti-Spam (ส่งข้อความถี่เกินกำหนด)';
             this.logs.logFilterAction(msg.guild, { user: msg.author, channelId: msg.channel.id, reason, content: msg.content });
             await this.send(

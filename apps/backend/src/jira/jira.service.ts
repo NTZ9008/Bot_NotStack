@@ -140,7 +140,7 @@ export class JiraService implements OnApplicationShutdown {
     missingSetup(settings: StoredJiraSettings): string | null {
         if (!settings.siteUrl || !settings.email || !settings.apiToken || !settings.projectKey)
             return 'ยังเชื่อมต่อ Jira ไม่ครบ (site URL / อีเมล / API token / project key)';
-        if (!this.cipher.decrypt(settings.apiToken)) return 'อ่าน API token ที่บันทึกไว้ไม่ได้ (JWT_SECRET อาจถูกเปลี่ยน) — กรอก API token ใหม่';
+        if (!this.cipher.decrypt(settings.apiToken)) return 'อ่าน API token ที่บันทึกไว้ไม่ได้ (JWT_SECRET อาจถูกเปลี่ยน) กรอก API token ใหม่';
         if (!settings.options.issueTypes.length) return 'ยังไม่ได้เลือกประเภท card ที่ให้เปิดได้';
         if (!settings.panelChannelId) return 'ยังไม่ได้เลือกห้องแผง (ห้องที่มีปุ่มเปิด card)';
         return null;
@@ -200,7 +200,7 @@ export class JiraService implements OnApplicationShutdown {
         const scope = settings.categoryId ? guild.channels.cache.get(settings.categoryId) : null;
         const perms = scope ? me.permissionsIn(scope) : me.permissions;
         const missing = PERMISSION_LABELS.filter(([flag]) => !perms.has(flag)).map(([, label]) => label);
-        if (missing.length) problems.push(`บอทขาดสิทธิ์${scope ? `ในหมวดหมู่ ${scope.name}` : ''}: ${missing.join(', ')} — สร้างห้องส่วนตัวไม่ได้`);
+        if (missing.length) problems.push(`บอทขาดสิทธิ์${scope ? `ในหมวดหมู่ ${scope.name}` : ''}: ${missing.join(', ')} จึงสร้างห้องส่วนตัวไม่ได้`);
         if (settings.logChannelId) {
             const log = guild.channels.cache.get(settings.logChannelId);
             if (log && !me.permissionsIn(log).has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
@@ -262,7 +262,7 @@ export class JiraService implements OnApplicationShutdown {
             return { channelName: name, edited: false };
         } catch (err) {
             this.logger.warn(`ส่งแผง Jira (${guildId}) ไม่สำเร็จ: ${(err as Error).message}`);
-            throw badRequest(`ส่งข้อความเข้า #${name} ไม่ได้ — ตรวจสิทธิ์ ส่งข้อความ / ฝังลิงก์ ของบอทในห้องนี้`);
+            throw badRequest(`ส่งข้อความเข้า #${name} ไม่ได้ ตรวจสิทธิ์ ส่งข้อความ / ฝังลิงก์ ของบอทในห้องนี้`);
         }
     }
 
@@ -318,7 +318,7 @@ export class JiraService implements OnApplicationShutdown {
                     await channel.delete(reason);
                 } catch (err) {
                     if ((err as { code?: number }).code !== 10003) {
-                        throw badRequest(`ลบห้องไม่ได้ — ตรวจสิทธิ์ จัดการห้อง ของบอท (${(err as Error).message})`);
+                        throw badRequest(`ลบห้องไม่ได้ ตรวจสิทธิ์ จัดการห้อง ของบอท (${(err as Error).message})`);
                     }
                 }
             }

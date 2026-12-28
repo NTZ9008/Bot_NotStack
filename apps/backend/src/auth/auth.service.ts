@@ -126,7 +126,7 @@ export class AuthService {
     // เปลี่ยนรหัสผ่านตัวเอง — อุปกรณ์อื่นที่ login ค้างไว้จะถูกออกจากระบบ ส่วนเครื่องนี้ได้ session ใหม่
     async changePassword(user: User, body: { currentPassword: unknown; newPassword: unknown }, req: AppRequest, res: Response): Promise<SuccessResponse> {
         if (!user.passwordHash) {
-            throw badRequest('บัญชีนี้ไม่มีรหัสผ่าน (เข้าสู่ระบบด้วย Discord) — ให้ผู้ดูแลระบบตั้งให้');
+            throw badRequest('บัญชีนี้ไม่มีรหัสผ่าน (เข้าสู่ระบบด้วย Discord) ให้ผู้ดูแลระบบตั้งให้');
         }
         if (typeof body.currentPassword !== 'string' || !(await this.users.comparePassword(body.currentPassword, user.passwordHash))) {
             await this.audit.audit(req, { action: 'auth.password_change', success: false, metadata: { reason: 'wrong_current_password' } });

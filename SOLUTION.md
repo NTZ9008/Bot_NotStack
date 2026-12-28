@@ -19,17 +19,17 @@
 
 ส่วนพื้นฐานที่เอกสารฉบับแรกเสนอไว้ ทำเสร็จแล้วใน monorepo ปัจจุบัน:
 
-* **ฐานข้อมูลกลาง:** Level / XP ย้ายจาก `levels.json` ไป **PostgreSQL** (Prisma) แล้ว — ตาราง `levels` แยกตามเซิร์ฟเวอร์ (`guild_id`, `user_id`)
+* **ฐานข้อมูลกลาง:** Level / XP ย้ายจาก `levels.json` ไป **PostgreSQL** (Prisma) แล้ว ตาราง `levels` แยกตามเซิร์ฟเวอร์ (`guild_id`, `user_id`)
   พร้อมประวัติ `xp_history` และ advisory lock กันการเขียนทับกันเมื่อบอทกับหน้าเว็บแก้ยอดพร้อมกัน (ดู `docs/xp-system.md`)
-* **API:** backend NestJS (`apps/backend`) เปิด `/api/*` ให้หน้า Dashboard อยู่แล้ว — เพิ่ม endpoint ของระบบ Token ในโปรเซสเดียวกันได้เลย
-* **Login ด้วย Discord OAuth2:** มีแล้ว (`/api/auth/discord`) — ผู้ใช้ Dashboard ผูกกับ Discord ID ได้ จึงจับคู่กับยอด XP ของตัวเองได้ทันที
+* **API:** backend NestJS (`apps/backend`) เปิด `/api/*` ให้หน้า Dashboard อยู่แล้ว เพิ่ม endpoint ของระบบ Token ในโปรเซสเดียวกันได้เลย
+* **Login ด้วย Discord OAuth2:** มีแล้ว (`/api/auth/discord`) ผู้ใช้ Dashboard ผูกกับ Discord ID ได้ จึงจับคู่กับยอด XP ของตัวเองได้ทันที
 
 ---
 
 ## 🛠 แนวทางทำระบบ Token ต่อจากของเดิม
 
 1. **ตารางใหม่ (migration แบบเพิ่มอย่างเดียว):** เช่น `token_balances (guild_id, user_id, balance)` และ `token_ledger` เก็บทุกการได้/ใช้ Token
-   — อย่าเก็บเป็นยอดคงเหลืออย่างเดียว ให้มีประวัติไว้ตรวจสอบเหมือน `xp_history`
+   อย่าเก็บเป็นยอดคงเหลืออย่างเดียว ให้มีประวัติไว้ตรวจสอบเหมือน `xp_history`
 2. **ได้ Token:** ให้ตอนเลเวลอัปใน `LevelsService.award()` (อยู่ใน transaction เดียวกับการให้ XP อยู่แล้ว) หรือทำคำสั่งแลกเลเวลเป็น Token
 3. **ใช้ Token:** endpoint ฝั่ง API หักยอดใน transaction + lock ต่อสมาชิก (`pg_advisory_xact_lock`) แบบเดียวกับการแก้ XP เพื่อกันกดแลกซ้ำพร้อมกัน
-4. **หน้าเว็บ:** หน้า "ร้านค้า" ใน Dashboard สำหรับสมาชิก (สิทธิ์ระดับ `view` ของเซิร์ฟเวอร์) — ใช้ระบบ login และการตรวจสิทธิ์ต่อเซิร์ฟเวอร์ที่มีอยู่
+4. **หน้าเว็บ:** หน้า "ร้านค้า" ใน Dashboard สำหรับสมาชิก (สิทธิ์ระดับ `view` ของเซิร์ฟเวอร์) ใช้ระบบ login และการตรวจสิทธิ์ต่อเซิร์ฟเวอร์ที่มีอยู่

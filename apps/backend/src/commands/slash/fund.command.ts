@@ -26,7 +26,7 @@ export class FundCommand implements SlashCommandHandler {
             sub
                 .setName('status')
                 .setDescription('ดูรายละเอียดยอดกองทุนและสถานะการจ่ายของคุณ')
-                .addIntegerOption((opt) => opt.setName('topic').setDescription('รหัสหัวข้อ (#ID) — เว้นว่างเพื่อดูหัวข้อล่าสุดที่เปิดอยู่').setMinValue(1))
+                .addIntegerOption((opt) => opt.setName('topic').setDescription('รหัสหัวข้อ (#ID) เว้นว่างเพื่อดูหัวข้อล่าสุดที่เปิดอยู่').setMinValue(1))
                 .addBooleanOption((opt) => opt.setName('card').setDescription('แนบรูปการ์ดรายงานสรุปกองทุน')),
         )
         .addSubcommand((sub) =>

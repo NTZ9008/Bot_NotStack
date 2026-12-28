@@ -293,7 +293,7 @@ XP สะสมขั้นต่ำของเลเวล L = ceil(curveBase 
 `searchLimited: true` หมายถึงได้สมาชิกจาก Discord ครบ 100 คนและผลอาจถูกจำกัด ไม่ได้ยืนยันว่ามีมากกว่า 100 คนแน่นอน
 ใช้ชื่อให้เฉพาะเจาะจงขึ้น หรือใช้ ID เพื่อผลรายคน
 
-คำสั่ง Discord: `/rank`, `/rank target:<สมาชิก>`, `/rank leaderboard:true` (Top 10)
+คำสั่ง Discord: `/rank`, `/rank target:<สมาชิก>`, `/leaderboard` (หน้าละ 10 คน)
 Dashboard และ `/rank` ใช้ XP และสูตรชุดเดียวกัน
 
 <a id="recipes"></a>
@@ -550,16 +550,16 @@ index อันดับคือ `(guild_id, xp DESC, user_id)`; ประว�
 ### ความถูกต้องของการเขียน
 
 การ award, แก้ settings, แก้สมาชิก และ reset ใช้ Prisma transaction พร้อม PostgreSQL advisory transaction lock สองระดับ:
-- award และแก้สมาชิก: lock ของ guild แบบ shared + lock ของสมาชิกคนนั้นแบบ exclusive — สมาชิกต่างคนได้ XP พร้อมกันได้
+- award และแก้สมาชิก: lock ของ guild แบบ shared + lock ของสมาชิกคนนั้นแบบ exclusive สมาชิกต่างคนได้ XP พร้อมกันได้
   ส่วนการแก้ยอดของคนเดียวกัน (กิจกรรม/แอดมิน) ยังเรียงกันทีละรายการ จึงไม่มียอดเก่าทับยอดใหม่
-- แก้ settings และ reset ทั้ง guild: lock ของ guild แบบ exclusive — รอรายการที่ค้างอยู่เสร็จก่อน และกันรายการใหม่ระหว่างคำนวณเลเวลใหม่
+- แก้ settings และ reset ทั้ง guild: lock ของ guild แบบ exclusive โดยรอรายการที่ค้างอยู่เสร็จก่อน และกันรายการใหม่ระหว่างคำนวณเลเวลใหม่
 
 ลำดับการขอ lock เป็น guild → สมาชิก เสมอ จึงไม่เกิด deadlock
 XP, progress, daily และประวัติที่เกี่ยวข้อง rollback พร้อมกันหากเกิด error
 ไม่มี buffer ยอดใน memory ที่รอ flush; transaction มี timeout 15 วินาที
 
 ก่อนเปิด transaction จะเช็คจาก memory ก่อน: settings ของ guild (cache 5 นาที และอัปเดตทันทีเมื่อบันทึกจาก Dashboard)
-และเวลาที่ลองครั้งล่าสุดของแต่ละกฎ (บันทึกหลัง transaction commit เท่านั้น) — ถ้าปิด XP / ไม่มีกฎที่ตรง / ทุกกฎยังติด cooldown จะไม่เปิด transaction เลย
+และเวลาที่ลองครั้งล่าสุดของแต่ละกฎ (บันทึกหลัง transaction commit เท่านั้น) ถ้าปิด XP / ไม่มีกฎที่ตรง / ทุกกฎยังติด cooldown จะไม่เปิด transaction เลย
 ค่าใน memory ใช้แค่ข้ามงานที่ไม่มีทางได้ XP แน่นอน การตัดสินจริงยังอ่านจากฐานข้อมูลใน transaction เสมอ
 
 การเปลี่ยนสูตร recalculate level โดยอ่านเป็นชุดละ 500 แถวและใช้ฟังก์ชัน shared เดียวกับการแสดงผลใน transaction นั้น
@@ -572,8 +572,8 @@ Lock ช่วยป้องกันการเขียนทับ ไม�
 ### เมื่อเลเวลเปลี่ยน
 
 หลัง transaction commit แล้ว `LevelsService.levelChanges` (RxJS Subject) ส่งเหตุการณ์ `{ guildId, userId, previousLevel, level, xp, source, channelId }`
-เมื่อเลเวลที่คำนวณจาก XP ก่อน/หลังต่างกัน — จากการได้ XP (`message` / `voice` / `command`) และจากแอดมินแก้สมาชิก (`admin.*`)
-รีเซ็ตทั้งเซิร์ฟเวอร์และการเปลี่ยนสูตรเลเวลไม่ส่งเหตุการณ์ (คนละจำนวนมากพร้อมกัน) — transaction ที่ rollback ไม่ส่งเหตุการณ์
+เมื่อเลเวลที่คำนวณจาก XP ก่อน/หลังต่างกัน ทั้งจากการได้ XP (`message` / `voice` / `command`) และจากแอดมินแก้สมาชิก (`admin.*`)
+รีเซ็ตทั้งเซิร์ฟเวอร์และการเปลี่ยนสูตรเลเวลไม่ส่งเหตุการณ์ (คนละจำนวนมากพร้อมกัน) และ transaction ที่ rollback ก็ไม่ส่งเหตุการณ์
 `LevelUpService` (โมดูล rank) ฟังเหตุการณ์นี้เพื่อปรับยศรางวัลและประกาศเลเวลอัป ดูรายละเอียดที่ README หัวข้อการ์ด /rank
 
 ### การล้างข้อมูล
@@ -602,7 +602,7 @@ Migration: `20260929000000_configurable_xp` เพิ่มสี่ตารา
 API list เปลี่ยนจาก array เป็น object ที่มี `items` และ pagination จึงไม่เข้ากันกับ frontend เก่าที่คาดว่าเป็น array
 โควตาและ cooldown ก่อนมีตารางใหม่นี้ไม่ได้ถูกสร้างย้อนหลัง และไม่มีการสร้างประวัติย้อนหลังจากยอดเก่า
 
-การนำเข้า `levels.json` แบบเดิมตอนเริ่ม module ถูกถอดออกแล้ว (ข้อมูลย้ายเข้า PostgreSQL ไปตั้งแต่รุ่นก่อน — ไฟล์บนเซิร์ฟเวอร์ถูก rename เป็น `levels_migrated.json` แล้ว)
+การนำเข้า `levels.json` แบบเดิมตอนเริ่ม module ถูกถอดออกแล้ว (ข้อมูลย้ายเข้า PostgreSQL ไปตั้งแต่รุ่นก่อน ไฟล์บนเซิร์ฟเวอร์ถูก rename เป็น `levels_migrated.json` แล้ว)
 
 ### คำสั่งตรวจสอบ
 
@@ -643,7 +643,7 @@ CI workflow ใช้ PostgreSQL 18 service แยกเพื่อรัน mi
 | ประวัติไม่มีเหตุผลที่ได้ 0 | automatic history เก็บเฉพาะรางวัลที่มากกว่า 0; ดู settings/progress/log เพิ่ม |
 
 ขอบเขตปัจจุบันยังไม่มี auto XP สำหรับ reaction, invite, streak, quest, การชนะเกม หรือกิจกรรมกำหนดเองจาก UI
-ยังไม่มี level role reward, แลก XP, season archive/undo, scheduled multiplier, export/import settings ผ่านปุ่ม,
+ยังไม่มีการแลก XP, season archive/undo, scheduled multiplier, export/import settings ผ่านปุ่ม,
 timezone แยก guild, exclusion รายกฎ, สถิติพูดจริงใน voice, event replay หรือ public webhook แจก XP
 การระบุรายการนี้เป็นคำอธิบายความสามารถปัจจุบัน ไม่ใช่การตั้งค่าที่ซ่อนอยู่
 

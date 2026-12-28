@@ -85,7 +85,7 @@ export class JiraClient {
             });
         } catch (err) {
             const timeout = err instanceof Error && err.name === 'TimeoutError';
-            throw new JiraApiError(timeout ? 'Jira ไม่ตอบกลับภายในเวลาที่กำหนด' : 'เชื่อมต่อ Jira ไม่ได้ — ตรวจ site URL อีกครั้ง', 502);
+            throw new JiraApiError(timeout ? 'Jira ไม่ตอบกลับภายในเวลาที่กำหนด' : 'เชื่อมต่อ Jira ไม่ได้ ตรวจ site URL อีกครั้ง', 502);
         }
 
         const body: unknown = await res.json().catch(() => null);

@@ -106,7 +106,7 @@ export class WeatherReportTask implements OnApplicationBootstrap, OnApplicationS
                 } catch (err) {
                     const retryable = !(err instanceof WeatherException) || err.retryable;
                     const retry = retryable && attempt < RETRY_DELAYS_MS.length;
-                    this.logger.error(`ส่งรายงานไม่สำเร็จ (${guildId} ครั้งที่ ${attempt + 1})${retry ? ' — จะลองใหม่' : ''}: ${(err as Error).message}`);
+                    this.logger.error(`ส่งรายงานไม่สำเร็จ (${guildId} ครั้งที่ ${attempt + 1})${retry ? ' จะลองใหม่' : ''}: ${(err as Error).message}`);
                     if (!retry) {
                         await this.weather.recordRun(guildId, (err as Error).message || String(err));
                         return;

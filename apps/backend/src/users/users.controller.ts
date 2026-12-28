@@ -145,7 +145,7 @@ export class UsersController {
             if (invalid) throw badRequest(invalid);
             // บัญชีที่มาจาก Discord ต้องมี username ด้วย ถึงจะ login ด้วยรหัสผ่านได้
             if (!target.username && !data.username) {
-                throw badRequest('บัญชีนี้ยังไม่มี username — กรุณากำหนด username พร้อมรหัสผ่าน');
+                throw badRequest('บัญชีนี้ยังไม่มี username กรุณากำหนด username พร้อมรหัสผ่าน');
             }
             data.passwordHash = await this.users.hashPassword(input.password);
             data.failedLogins = 0;

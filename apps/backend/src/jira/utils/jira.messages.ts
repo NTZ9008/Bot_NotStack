@@ -89,7 +89,7 @@ export function ticketWelcomeMessage(ticketId: number, userId: string, maxImages
                         '3. บอทจะสร้าง card ใน Jira แล้วส่งลิงก์ให้ในห้องนี้',
                     ].join('\n'),
                 )
-                .setFooter({ text: 'ห้องนี้เห็นเฉพาะคุณและทีมงาน — กด "ปิดห้อง" เมื่อเสร็จแล้ว' }),
+                .setFooter({ text: 'ห้องนี้เห็นเฉพาะคุณและทีมงาน กด "ปิดห้อง" เมื่อเสร็จแล้ว' }),
         ],
         components: [
             new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -155,7 +155,7 @@ export function issueModal(ticketId: number, issueTypes: JiraIssueTypeOption[], 
         modal.addLabelComponents(
             new LabelBuilder()
                 .setLabel('รูปภาพ (ไม่บังคับ)')
-                .setDescription(`แนบได้สูงสุด ${max} รูป · รูปละไม่เกิน ${Math.round(JIRA_LIMITS.maxImageBytes / 1024 / 1024)}MB — แนบเข้า card ใน Jira`)
+                .setDescription(`แนบได้สูงสุด ${max} รูป · รูปละไม่เกิน ${Math.round(JIRA_LIMITS.maxImageBytes / 1024 / 1024)}MB · แนบเข้า card ใน Jira`)
                 .setFileUploadComponent(
                     // file_types ยังไม่มี setter ใน builder — ใส่ผ่าน constructor (Discord ให้เลือกได้เฉพาะรูป บอทตรวจซ้ำอีกชั้น)
                     new FileUploadBuilder({ file_types: ['image'] }).setCustomId(JIRA_IDS.imagesField).setRequired(false).setMinValues(0).setMaxValues(max),
@@ -216,7 +216,7 @@ export function cardCreatedMessage(
     }
     return {
         // <t:…:R> = Discord แสดงเวลานับถอยหลังเองฝั่งผู้ใช้ ("in 15 seconds")
-        content: autoCloseAt ? `🔒 ห้องนี้จะปิดอัตโนมัติ <t:${Math.ceil(autoCloseAt.getTime() / 1000)}:R> — เปิดลิงก์ card เก็บไว้ก่อนห้องปิด` : '',
+        content: autoCloseAt ? `🔒 ห้องนี้จะปิดอัตโนมัติ <t:${Math.ceil(autoCloseAt.getTime() / 1000)}:R> เปิดลิงก์ card เก็บไว้ก่อนห้องปิด` : '',
         embeds: [embed],
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(linkButton(card.issueUrl))],
         files: images.files.map((file) => new AttachmentBuilder(file.data, { name: file.name })),

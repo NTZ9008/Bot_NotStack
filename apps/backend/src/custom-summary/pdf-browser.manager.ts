@@ -306,7 +306,7 @@ async function ensureBrowserExecutable(): Promise<string> {
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         throw new Error(
-            `ไม่พบเบราว์เซอร์ Chromium/Chrome สำหรับสร้างไฟล์ PDF และไม่สามารถดาวน์โหลดอัตโนมัติได้ (${msg}) — กรุณาติดตั้ง Chromium บนเครื่อง (เช่น sudo apt-get update && sudo apt-get install -y chromium) หรือกำหนดตัวแปร PUPPETEER_EXECUTABLE_PATH`,
+            `ไม่พบเบราว์เซอร์ Chromium/Chrome สำหรับสร้างไฟล์ PDF และไม่สามารถดาวน์โหลดอัตโนมัติได้ (${msg}) กรุณาติดตั้ง Chromium บนเครื่อง (เช่น sudo apt-get update && sudo apt-get install -y chromium) หรือกำหนดตัวแปร PUPPETEER_EXECUTABLE_PATH`,
         );
     }
 }
@@ -315,7 +315,7 @@ function formatBrowserLaunchError(executablePath: string, err: unknown): Error {
     const rawMsg = err instanceof Error ? err.message : String(err);
     if (/shared libraries|cannot open shared object file|libnss3|libgbm|libatk/i.test(rawMsg)) {
         return new Error(
-            `ไม่สามารถเปิด Chromium (${executablePath}) เพื่อสร้างไฟล์ PDF เนื่องจากขาดไลบรารีระบบ (${rawMsg}) — บน Ubuntu/Debian ให้รัน: sudo apt-get update && sudo apt-get install -y chromium หรือติดตั้ง shared libs ของ Chromium`,
+            `ไม่สามารถเปิด Chromium (${executablePath}) เพื่อสร้างไฟล์ PDF เนื่องจากขาดไลบรารีระบบ (${rawMsg}) บน Ubuntu/Debian ให้รัน: sudo apt-get update && sudo apt-get install -y chromium หรือติดตั้ง shared libs ของ Chromium`,
         );
     }
     return new Error(`ไม่สามารถเปิดเบราว์เซอร์ (${executablePath}) สำหรับสร้างไฟล์ PDF: ${rawMsg}`);

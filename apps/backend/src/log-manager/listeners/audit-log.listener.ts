@@ -74,7 +74,7 @@ export class AuditLogListener {
                 const actionLabel = entry.action === AuditLogEvent.WebhookCreate ? 'สร้าง' : entry.action === AuditLogEvent.WebhookDelete ? 'ลบ' : 'แก้ไข';
                 void this.logs.sendLog(guild, 'webhookUpdate', {
                     title: `🪝 ${actionLabel} Webhook`,
-                    description: `มีการ${actionLabel} webhook ในเซิร์ฟเวอร์ — ควรตรวจสอบว่าเป็นการกระทำที่ตั้งใจ`,
+                    description: `มีการ${actionLabel} webhook ในเซิร์ฟเวอร์ ควรตรวจสอบว่าเป็นการกระทำที่ตั้งใจ`,
                     fields: [
                         field('🛡️ ผู้ดำเนินการ', executor),
                         field('🆔 Webhook ID', entry.targetId || 'ไม่ทราบ'),

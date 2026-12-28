@@ -79,7 +79,7 @@ export const defaultJiraOptions = (): JiraOptions => ({
     autoCloseSeconds: 15,
     panel: {
         title: '🎫 เปิด Jira card',
-        description: 'กดปุ่มด้านล่างเพื่อเปิด card ใหม่ — บอทจะสร้างห้องส่วนตัวให้ เลือกประเภท แล้วกรอกหัวข้อและรายละเอียด',
+        description: 'กดปุ่มด้านล่างเพื่อเปิด card ใหม่ บอทจะสร้างห้องส่วนตัวให้เลือกประเภท แล้วกรอกหัวข้อและรายละเอียด',
         buttonLabel: 'เปิด Jira card',
         color: '#2684FF',
     },

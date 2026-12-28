@@ -174,7 +174,7 @@ async function fetchWithRetry(url: string, retries = MAX_RETRIES): Promise<Buffe
             if (attempt >= retries || !isRetryable(err)) throw err;
             // exponential backoff + jitter เล็กน้อย กันหลาย request ยิงพร้อมกัน
             const delay = RETRY_BASE_MS * 2 ** attempt + Math.random() * 200;
-            logger.warn(`fetch "${url}" ล้มเหลว (${(err as Error).name}) — retry ${attempt + 1}/${retries} ใน ${Math.round(delay)}ms`);
+            logger.warn(`fetch "${url}" ล้มเหลว (${(err as Error).name}) retry ${attempt + 1}/${retries} ใน ${Math.round(delay)}ms`);
             await new Promise((resolve) => setTimeout(resolve, delay));
         }
     }

@@ -104,7 +104,7 @@ export async function renderWeatherRadarWithFallback(
         renderRadarMap(location, radar, timezone).catch((err: Error) => {
             if (radar.source === 'rainviewer') throw err;
             logger.warn(`สร้างแผนที่เรดาร์กรมอุตุฯ ไม่สำเร็จ ใช้ RainViewer แทน: ${err.message}`);
-            warnings.push(`แผนที่เรดาร์: ${err.message} — ใช้ภาพจาก RainViewer แทน`);
+            warnings.push(`แผนที่เรดาร์: ${err.message} จึงใช้ภาพจาก RainViewer แทน`);
             return renderRadarMap(location, { ...radar, source: 'rainviewer' }, timezone);
         });
     const file = await timeOperation('radar', () =>

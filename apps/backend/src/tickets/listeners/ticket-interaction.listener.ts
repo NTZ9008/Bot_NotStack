@@ -127,7 +127,7 @@ export class TicketInteractionListener {
                 : null;
             if (!category || category.type !== ChannelType.GuildCategory) {
                 await interaction.reply({
-                    content: '⚠️ ระบบ Ticket ยังไม่ได้ตั้งค่าหมวดหมู่ (Category) สำหรับสร้างห้อง — กรุณาแจ้งแอดมิน',
+                    content: '⚠️ ระบบ Ticket ยังไม่ได้ตั้งค่าหมวดหมู่ (Category) สำหรับสร้างห้อง กรุณาแจ้งแอดมิน',
                     flags: ephemeral,
                 });
                 return;
@@ -168,7 +168,7 @@ export class TicketInteractionListener {
             } catch (err) {
                 await this.prisma.ticket.delete({ where: { id: ticket.id } }).catch(() => {});
                 this.logger.warn(`สร้างห้อง Ticket (${guild.id}) ไม่สำเร็จ: ${(err as Error).message}`);
-                await interaction.editReply('❌ บอทไม่สามารถสร้างห้องได้ — กรุณาแจ้งแอดมินให้ตรวจสิทธิ์ จัดการห้อง / จัดการยศ ของบอท');
+                await interaction.editReply('❌ บอทไม่สามารถสร้างห้องได้ กรุณาแจ้งแอดมินให้ตรวจสิทธิ์ จัดการห้อง / จัดการยศ ของบอท');
                 return;
             }
 

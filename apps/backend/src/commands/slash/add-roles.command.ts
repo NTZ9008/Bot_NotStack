@@ -49,7 +49,7 @@ export class AddRolesCommand implements SlashCommandHandler {
     ) {
         const vipPassword = config.get('VIP_ROLE_PASSWORD', { infer: true });
         if (vipPassword) this.specialRoles.set(VIP_ROLE, vipPassword);
-        else this.logger.warn('ยังไม่ได้ตั้ง VIP_ROLE_PASSWORD — /addroles จะยังใช้ไม่ได้');
+        else this.logger.warn('ยังไม่ได้ตั้ง VIP_ROLE_PASSWORD จึงยังใช้ /addroles ไม่ได้');
     }
 
     private logAttempt(interaction: ComponentInteraction, roleName: string, status: 'SUCCESS' | 'FAIL'): void {

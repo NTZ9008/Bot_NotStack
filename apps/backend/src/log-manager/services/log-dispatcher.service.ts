@@ -332,7 +332,7 @@ export class LogDispatcher implements OnApplicationShutdown {
         void this.sendLog(msg.guild, 'invitePosted', {
             title: '📨 มีคนโพสต์ลิงก์เชิญ',
             context: { userId: msg.author.id, isBot: msg.author.bot, channelId: msg.channel.id, parentId, member: msg.member },
-            description: `${userLine(msg.author)} โพสต์ลิงก์เชิญใน <#${msg.channel.id}> — [ไปที่ข้อความ](${msg.url})`,
+            description: `${userLine(msg.author)} โพสต์ลิงก์เชิญใน <#${msg.channel.id}> [ไปที่ข้อความ](${msg.url})`,
             fields: [
                 field('👤 ผู้โพสต์', `<@${msg.author.id}>`),
                 field('📺 ช่อง', `<#${msg.channel.id}>`),

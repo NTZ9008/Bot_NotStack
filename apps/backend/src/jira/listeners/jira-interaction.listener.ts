@@ -144,7 +144,7 @@ export class JiraInteractionListener {
         }
         const missing = this.jira.missingSetup(settings);
         if (missing) {
-            await interaction.reply({ content: `⚠️ ระบบยังตั้งค่าไม่ครบ — แจ้งแอดมิน (${missing})`, flags: ephemeral });
+            await interaction.reply({ content: `⚠️ ระบบยังตั้งค่าไม่ครบ แจ้งแอดมิน (${missing})`, flags: ephemeral });
             return;
         }
 
@@ -158,7 +158,7 @@ export class JiraInteractionListener {
             await interaction.deferReply({ flags: ephemeral });
             const existing = await this.jira.findOpenTicket(guild.id, user.id);
             if (existing) {
-                await interaction.editReply(`📌 คุณมีห้องที่เปิดอยู่แล้ว: <#${existing.channel.id}> — ปิดห้องเดิมก่อนถ้าต้องการเปิดใหม่`);
+                await interaction.editReply(`📌 คุณมีห้องที่เปิดอยู่แล้ว: <#${existing.channel.id}> ปิดห้องเดิมก่อนถ้าต้องการเปิดใหม่`);
                 return;
             }
 
@@ -189,7 +189,7 @@ export class JiraInteractionListener {
             } catch (err) {
                 await this.prisma.jiraTicket.delete({ where: { id: ticket.id } });
                 this.logger.warn(`สร้างห้อง Jira (${guild.id}) ไม่สำเร็จ: ${(err as Error).message}`);
-                await interaction.editReply('❌ บอทสร้างห้องไม่ได้ — แจ้งแอดมินให้ตรวจสิทธิ์ จัดการห้อง / จัดการยศ ของบอท');
+                await interaction.editReply('❌ บอทสร้างห้องไม่ได้ แจ้งแอดมินให้ตรวจสิทธิ์ จัดการห้อง / จัดการยศ ของบอท');
                 return;
             }
 
@@ -211,7 +211,7 @@ export class JiraInteractionListener {
         }
         const { issueTypes, maxImages } = loaded.settings.options;
         if (!loaded.settings.enabled || !issueTypes.length) {
-            await interaction.reply({ content: '⏸️ ระบบเปิด Jira card ปิดอยู่ หรือยังไม่มีประเภท card ให้เลือก — แจ้งแอดมิน', flags: ephemeral });
+            await interaction.reply({ content: '⏸️ ระบบเปิด Jira card ปิดอยู่ หรือยังไม่มีประเภท card ให้เลือก แจ้งแอดมิน', flags: ephemeral });
             return;
         }
         await interaction.showModal(issueModal(ticketId, issueTypes, maxImages));
@@ -240,7 +240,7 @@ export class JiraInteractionListener {
         const creds = this.jira.credentials(settings);
         if (!type || !creds || !settings.enabled) {
             await interaction.reply({
-                content: '❌ ระบบหรือประเภท card นี้ถูกปิด/เปลี่ยนไปแล้ว — กด "กรอก card" แล้วเลือกประเภทใหม่อีกครั้ง',
+                content: '❌ ระบบหรือประเภท card นี้ถูกปิด/เปลี่ยนไปแล้ว กด "กรอก card" แล้วเลือกประเภทใหม่อีกครั้ง',
                 flags: ephemeral,
             });
             return;
@@ -367,7 +367,7 @@ export class JiraInteractionListener {
         await interaction.reply({
             content: loaded.ticket.issueKey
                 ? `ปิดห้องนี้? ห้องจะถูกลบ แต่ card ${loaded.ticket.issueKey} ใน Jira ยังอยู่`
-                : 'ปิดห้องนี้? ยังไม่ได้สร้าง card — ห้องจะถูกลบ',
+                : 'ปิดห้องนี้? ยังไม่ได้สร้าง card และห้องจะถูกลบ',
             components: [
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder().setCustomId(JIRA_IDS.closeConfirm(ticketId)).setStyle(ButtonStyle.Danger).setEmoji('🔒').setLabel('ยืนยันปิดห้อง'),

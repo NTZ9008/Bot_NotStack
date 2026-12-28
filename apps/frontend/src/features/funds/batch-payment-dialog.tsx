@@ -117,7 +117,7 @@ export function BatchPaymentDialog({
                 <DialogHeader>
                     <DialogTitle>{tr('funds.recordPaymentsForAPeriodMultiple')}</DialogTitle>
                     <DialogDescription>
-                        {topic.name} {tr('funds.recordDailyOrPerPeriodAmounts')}
+                        {topic.name}: {tr('funds.recordDailyOrPerPeriodAmounts')}
                     </DialogDescription>
                 </DialogHeader>
                 <form

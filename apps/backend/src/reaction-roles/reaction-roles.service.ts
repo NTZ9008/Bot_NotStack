@@ -109,9 +109,9 @@ export class ReactionRolesService {
                 if (!role) {
                     warnings.push(`ไม่พบยศ ID ${item.roleId} ในเซิร์ฟเวอร์แล้ว (แผง "${panel.title}")`);
                 } else if (role.managed) {
-                    warnings.push(`ยศ "@${role.name}" เป็นยศของบอท/integration — บอทไม่สามารถแจกหรือถอนยศนี้ได้`);
+                    warnings.push(`ยศ "@${role.name}" เป็นยศของบอท/integration บอทจึงไม่สามารถแจกหรือถอนยศนี้ได้`);
                 } else if (role.position >= me.roles.highest.position) {
-                    warnings.push(`ยศ "@${role.name}" อยู่สูงกว่าหรือเท่ากับยศของบอท — กรุณาลากยศของบอทขึ้นไปไว้เหนือยศนี้ใน Server Settings → Roles`);
+                    warnings.push(`ยศ "@${role.name}" อยู่สูงกว่าหรือเท่ากับยศของบอท กรุณาลากยศของบอทขึ้นไปไว้เหนือยศนี้ใน Server Settings → Roles`);
                 }
             }
         }
@@ -338,7 +338,7 @@ export class ReactionRolesService {
             };
         } catch (err) {
             this.logger.warn(`ส่งแผง Reaction Roles #${panel.id} (${guildId}) ไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
-            throw badRequest(`ส่งข้อความเข้า #${channelName} ไม่ได้ — ตรวจสิทธิ์ ส่งข้อความ / ฝังลิงก์ และ Emoji ที่ใช้ในห้องนี้`);
+            throw badRequest(`ส่งข้อความเข้า #${channelName} ไม่ได้ ตรวจสิทธิ์ ส่งข้อความ / ฝังลิงก์ และ Emoji ที่ใช้ในห้องนี้`);
         }
     }
 }
