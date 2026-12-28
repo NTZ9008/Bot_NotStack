@@ -24,11 +24,12 @@ interface LoginMascot {
     full: string;
     small: string;
 }
+const NO_MASCOT: LoginMascot = { full: '', small: '' };
 
 // ฉากหน้า login (class ต้องตรงกับ routes/login.tsx) แทน splash: เห็นหน้าจริงได้ก่อน JavaScript โหลดเสร็จ — main.tsx คงฉากนี้ไว้จน route พร้อม
 // ข้อความไทยซ่อนเมื่อผู้ใช้เลือก English (theme-boot.js ตั้ง lang ให้ก่อนวาดหน้า)
 const TH_ONLY = '[&:lang(en)]:invisible';
-const loginScene = (mascot: LoginMascot = { full: '', small: '' }) =>
+const loginScene = (mascot = NO_MASCOT) =>
     `<div class="landing dark relative isolate flex min-h-svh flex-col overflow-hidden bg-[var(--ld-bg)] text-foreground">` +
     `<div aria-hidden="true" class="landing-stage-light absolute inset-0 -z-10"></div><div class="h-16"></div>` +
     `<main class="mx-auto grid w-full max-w-5xl flex-1 content-center items-center gap-8 px-4 py-10 lg:grid-cols-[1fr_26rem] lg:gap-14">` +
@@ -79,7 +80,10 @@ export function renderPageHtml(html: string, path: PublicPath, mascot?: LoginMas
     }
     out = out.replace(/(<link rel="canonical" href=")[^"]*(")/, (_, a: string, b: string) => a + url + b);
     // หน้า login มีฉากของตัวเอง ไม่ต้องมี splash บัง
-    if (path === '/login') return out.replace(/<div id="root">[\s\S]*?(?=\s*<\/body>)/, `<div id="root">${BODIES[path](mascot)}</div>`);
+    if (path === '/login') {
+        const root = '<div id="root">';
+        return `${out.slice(0, out.indexOf(root))}${root}${BODIES[path](mascot)}</div>\n  ${out.slice(out.lastIndexOf('</body>'))}`;
+    }
     return out.replace('<div id="root">', `<div id="root">${BODIES[path]()}`);
 }
 
