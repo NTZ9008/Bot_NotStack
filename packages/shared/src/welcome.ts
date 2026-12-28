@@ -57,7 +57,7 @@ const WEIGHT_VALUES = new Set<number>(WELCOME_WEIGHTS.map((weight) => weight.val
 export const PLACEHOLDERS = [
     { key: 'user', label: 'ชื่อที่แสดงของสมาชิก (ชื่อเล่นในเซิร์ฟเวอร์ ถ้ามี)' },
     { key: 'username', label: 'username ของสมาชิก' },
-    { key: 'mention', label: 'แท็กสมาชิก — ในข้อความจะแท็กจริง ส่วนบนรูปจะเป็น @ชื่อ (การ์ดออก แนะนำ {user})' },
+    { key: 'mention', label: 'แท็กสมาชิก ในข้อความจะแท็กจริง ส่วนบนรูปจะเป็น @ชื่อ (การ์ดออก แนะนำ {user})' },
     { key: 'server', label: 'ชื่อเซิร์ฟเวอร์' },
     { key: 'memberCount', label: 'จำนวนสมาชิกตอนนี้ (การ์ดเข้า = คนที่เท่าไร, การ์ดออก = เหลือกี่คน)' },
     { key: 'id', label: 'User ID ของสมาชิก' },

@@ -232,7 +232,7 @@ export class VoiceListenService implements OnApplicationShutdown {
             if (humans > 0) session.emptySince = null;
             else if (session.emptySince === null) session.emptySince = now;
             else if (now - session.emptySince >= EMPTY_LEAVE_MS) {
-                this.logger.log(`[${session.guildId}] ไม่มีใครอยู่ในห้องแล้ว — ออกจากห้องเสียง`);
+                this.logger.log(`[${session.guildId}] ไม่มีใครอยู่ในห้องแล้ว บอทออกจากห้องเสียง`);
                 this.destroy(session.connection);
             }
         }

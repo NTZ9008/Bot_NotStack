@@ -188,7 +188,7 @@ export class FundService {
     async updateMember(guildId: string, topicId: number, memberId: number, body: UpdateFundMemberData, recordedBy = 'Dashboard'): Promise<void> {
         const topic = await this.requireTopic(guildId, topicId);
         await this.requireMember(topicId, memberId);
-        if (body.paidAmount !== undefined && topic.closed) throw badRequest('หัวข้อนี้ปิดการเก็บเงินแล้ว — เปิดอีกครั้งก่อนแก้ไขยอดเงิน');
+        if (body.paidAmount !== undefined && topic.closed) throw badRequest('หัวข้อนี้ปิดการเก็บเงินแล้ว เปิดอีกครั้งก่อนแก้ไขยอดเงิน');
 
         await this.prisma.$transaction(async (tx) => {
             if (body.targetAmount !== undefined) {
@@ -391,7 +391,7 @@ export class FundService {
 
     private async requireOpenTopic(guildId: string, topicId: number, action: string) {
         const topic = await this.requireTopic(guildId, topicId);
-        if (topic.closed) throw badRequest(`หัวข้อนี้ปิดการเก็บเงินแล้ว — เปิดอีกครั้งก่อน${action}`);
+        if (topic.closed) throw badRequest(`หัวข้อนี้ปิดการเก็บเงินแล้ว เปิดอีกครั้งก่อน${action}`);
         return topic;
     }
 

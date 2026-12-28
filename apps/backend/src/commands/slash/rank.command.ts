@@ -29,7 +29,7 @@ export class RankCommand implements SlashCommandHandler {
         try {
             const member = interaction.options.getMember('target') ?? (target.id === interaction.user.id ? interaction.member : null);
             const { image, data } = await this.cards.renderRank(interaction.guildId, target, member);
-            const content = data.rank ? undefined : `🤷 **${data.displayName}** ยังไม่มี XP ในเซิร์ฟเวอร์นี้ — พิมพ์แชทหรือเข้าห้องเสียงเพื่อเริ่มสะสม!`;
+            const content = data.rank ? undefined : `🤷 **${data.displayName}** ยังไม่มี XP ในเซิร์ฟเวอร์นี้ พิมพ์แชทหรือเข้าห้องเสียงเพื่อเริ่มสะสม!`;
             return interaction.editReply({ content, files: [new AttachmentBuilder(image, { name: 'rank.png' })], allowedMentions: { parse: [] } });
         } catch (err) {
             this.logger.error(`/rank ${target.id}: ${err instanceof Error ? err.stack : String(err)}`);

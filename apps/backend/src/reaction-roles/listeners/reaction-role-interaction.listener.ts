@@ -128,7 +128,7 @@ export class ReactionRoleInteractionListener {
         if (role.position >= me.roles.highest.position) {
             return {
                 ok: false,
-                message: `❌ ลำดับยศของบอทอยู่ต่ำกว่าหรือเท่ากับยศ **${role.name}** — กรุณาแจ้งผู้ดูแลเซิร์ฟเวอร์ให้ลากยศของบอทขึ้นไปไว้เหนือยศนี้`,
+                message: `❌ ลำดับยศของบอทอยู่ต่ำกว่าหรือเท่ากับยศ **${role.name}** กรุณาแจ้งผู้ดูแลเซิร์ฟเวอร์ให้ลากยศของบอทขึ้นไปไว้เหนือยศนี้`,
             };
         }
         return { ok: true, role };

@@ -1,6 +1,6 @@
 # Bot_NotStack
 
-> บอท Discord ภาษาไทย ใช้ฟรี ตั้งค่าทุกอย่างผ่านเว็บ Dashboard ไม่ต้องจำคำสั่ง — บอทประจำเซิร์ฟ NotStackOverflow ที่เปิดให้เซิร์ฟอื่นใช้ได้ (Thai-language Discord bot with a web dashboard, free to use)
+> บอท Discord ภาษาไทย ใช้ฟรี ตั้งค่าทุกอย่างผ่านเว็บ Dashboard ไม่ต้องจำคำสั่ง เป็นบอทประจำเซิร์ฟ NotStackOverflow ที่เปิดให้เซิร์ฟอื่นใช้ได้ (Thai-language Discord bot with a web dashboard, free to use)
 
 ความสามารถหลัก:
 

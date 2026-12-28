@@ -128,7 +128,7 @@ export class RankCardCommand implements SlashCommandHandler {
         rows.push(buttons);
 
         return {
-            content: '🎨 **แต่งการ์ด /rank ของคุณ** — เลือกจากเมนูด้านล่าง เปลี่ยนแล้วบันทึกทันที (แต่งละเอียดกว่านี้ได้ที่หน้า Levels → การ์ดของฉัน ใน Dashboard)',
+            content: '🎨 **แต่งการ์ด /rank ของคุณ** เลือกจากเมนูด้านล่าง เปลี่ยนแล้วบันทึกทันที (แต่งละเอียดกว่านี้ได้ที่หน้า Levels → การ์ดของฉัน ใน Dashboard)',
             files: [new AttachmentBuilder(image, { name: 'rank-preview.png' })],
             attachments: [],
             components: rows,
@@ -157,14 +157,14 @@ export class RankCardCommand implements SlashCommandHandler {
                 input('accent', 'สีหลัก (หลอด XP / เลเวล / ขอบรูป)', style.accentColor, '#818CF8'),
                 input('text', 'สีตัวอักษร', style.textColor, '#FFFFFF'),
                 input('bg1', 'สีพื้นหลัง (เว้นว่าง = ใช้ของเซิร์ฟเวอร์)', '', style.background.color.toUpperCase()),
-                input('bg2', 'สีพื้นหลังที่สอง (ไล่สี — ไม่บังคับ)', '', style.background.color2.toUpperCase()),
+                input('bg2', 'สีพื้นหลังที่สอง (ไล่สี, ไม่บังคับ)', '', style.background.color2.toUpperCase()),
             );
     }
 
     async execute(interaction: ChatInputCommandInteraction) {
         if (!interaction.inCachedGuild()) return interaction.reply({ content: 'ใช้คำสั่งนี้ได้ในเซิร์ฟเวอร์เท่านั้น', flags: ephemeral });
         const theme = await this.store.theme(interaction.guildId);
-        if (!theme.members.enabled) return interaction.reply({ content: '🔒 แอดมินของเซิร์ฟเวอร์นี้ปิดการแต่งการ์ดเอง — ทุกคนใช้ธีมของเซิร์ฟเวอร์', flags: ephemeral });
+        if (!theme.members.enabled) return interaction.reply({ content: '🔒 แอดมินของเซิร์ฟเวอร์นี้ปิดการแต่งการ์ดเอง ทุกคนใช้ธีมของเซิร์ฟเวอร์', flags: ephemeral });
         await interaction.deferReply({ flags: ephemeral });
         try {
             return interaction.editReply(await this.panel(interaction.guildId, interaction.user, interaction.member));

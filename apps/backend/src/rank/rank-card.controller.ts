@@ -172,7 +172,7 @@ export class RankCardController {
         const theme = await this.withExistingAssets(guildId, await this.store.theme(guildId));
         const { discordId, reason } = await this.myContext(guildId, user);
         const saved = discordId ? await this.store.memberStyle(guildId, discordId) : null;
-        const disabled = !theme.members.enabled ? 'แอดมินของเซิร์ฟเวอร์นี้ปิดการแต่งการ์ดเอง — ทุกคนใช้ธีมของเซิร์ฟเวอร์' : null;
+        const disabled = !theme.members.enabled ? 'แอดมินของเซิร์ฟเวอร์นี้ปิดการแต่งการ์ดเอง ทุกคนใช้ธีมของเซิร์ฟเวอร์' : null;
         return {
             available: Boolean(discordId) && theme.members.enabled,
             reason: reason ?? disabled,

@@ -76,7 +76,7 @@ export class DiscordService implements OnApplicationBootstrap, OnApplicationShut
     onApplicationBootstrap(): void {
         const token = this.config.get('TOKEN', { infer: true });
         if (!token) {
-            this.logger.warn('ยังไม่ได้ตั้ง TOKEN — เปิดแค่ API บอทจะไม่ login เข้า Discord');
+            this.logger.warn('ยังไม่ได้ตั้ง TOKEN จึงเปิดแค่ API บอทจะไม่ login เข้า Discord');
             return;
         }
         this.client.login(token).catch((err: Error) => this.logger.error(`login เข้า Discord ไม่สำเร็จ: ${err.message}`));

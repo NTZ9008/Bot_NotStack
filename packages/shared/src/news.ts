@@ -14,11 +14,11 @@ export const NEWS_MENTION_TYPES = ['none', 'role', 'here', 'everyone'] as const;
 export type NewsMentionType = (typeof NEWS_MENTION_TYPES)[number];
 
 export const NEWS_PRESETS: Record<NewsType, { color: string; prefix: string; label: string }> = {
-    general: { color: '#3B82F6', prefix: '📰', label: '📰 ข่าวทั่วไป — General News' },
-    urgent: { color: '#EF4444', prefix: '🚨', label: '📢 ข่าวด่วน — Urgent News' },
-    update: { color: '#10B981', prefix: '🚀', label: '🚀 อัปเดตระบบ — Patch / Update' },
-    event: { color: '#8B5CF6', prefix: '🎉', label: '🎉 กิจกรรม — Event' },
-    maintenance: { color: '#F59E0B', prefix: '🛠️', label: '🛠️ ปิดปรับปรุง — Maintenance' },
+    general: { color: '#3B82F6', prefix: '📰', label: '📰 ข่าวทั่วไป (General News)' },
+    urgent: { color: '#EF4444', prefix: '🚨', label: '📢 ข่าวด่วน (Urgent News)' },
+    update: { color: '#10B981', prefix: '🚀', label: '🚀 อัปเดตระบบ (Patch / Update)' },
+    event: { color: '#8B5CF6', prefix: '🎉', label: '🎉 กิจกรรม (Event)' },
+    maintenance: { color: '#F59E0B', prefix: '🛠️', label: '🛠️ ปิดปรับปรุง (Maintenance)' },
 };
 
 // ลิมิตเดียวกับฝั่ง Discord

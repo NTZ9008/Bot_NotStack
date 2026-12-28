@@ -35,7 +35,7 @@ export class MessageLogListener {
                 field('👤 ผู้เขียน', message.author ? `<@${message.author.id}>` : 'ไม่ทราบ'),
                 field('📺 ช่อง', `<#${message.channelId}>`),
                 field('🛡️ ผู้ลบ', info ? executorLine(info) : 'ผู้เขียนเอง / ไม่ทราบ'),
-                field('💬 เนื้อหา', message.content || '*(ไม่มีข้อความ — อาจเป็นรูปหรือ embed)*', false),
+                field('💬 เนื้อหา', message.content || '*(ไม่มีข้อความ อาจเป็นรูปหรือ embed)*', false),
                 message.attachments?.size ? field('📎 ไฟล์แนบ', message.attachments.map((a) => a.name).join(', '), false) : null,
             ],
         });
@@ -56,11 +56,11 @@ export class MessageLogListener {
                 parentId: parentIdOf(newMessage),
                 member: newMessage.member,
             },
-            description: `ข้อความใน <#${newMessage.channelId}> ถูกแก้ไข — [ไปที่ข้อความ](${newMessage.url})`,
+            description: `ข้อความใน <#${newMessage.channelId}> ถูกแก้ไข [ไปที่ข้อความ](${newMessage.url})`,
             fields: [
                 field('👤 ผู้เขียน', newMessage.author ? `<@${newMessage.author.id}>` : 'ไม่ทราบ'),
                 field('📺 ช่อง', `<#${newMessage.channelId}>`),
-                field('ก่อนแก้ไข', oldMessage.content || '*(ไม่ทราบ — ข้อความเก่าเกินแคช)*', false),
+                field('ก่อนแก้ไข', oldMessage.content || '*(ไม่ทราบ เพราะข้อความเก่าเกินแคช)*', false),
                 field('หลังแก้ไข', newMessage.content || '*(ว่าง)*', false),
             ],
         });

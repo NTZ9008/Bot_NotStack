@@ -138,12 +138,12 @@ export class LevelUpService implements OnModuleInit, OnModuleDestroy {
         for (const reward of settings.rewards) {
             const role = guild.roles.cache.get(reward.roleId);
             if (!role) warnings.push(`ยศรางวัลของเลเวล ${reward.level} ถูกลบไปแล้ว`);
-            else if (role.managed) warnings.push(`ยศ "${role.name}" เป็นยศของบอท/integration — บอทให้ยศนี้ไม่ได้`);
-            else if (me && role.position >= me.roles.highest.position) warnings.push(`ยศ "${role.name}" อยู่สูงกว่ายศของบอท — ลากยศของบอทให้อยู่เหนือยศนี้ใน Server Settings → Roles`);
+            else if (role.managed) warnings.push(`ยศ "${role.name}" เป็นยศของบอท/integration บอทจึงให้ยศนี้ไม่ได้`);
+            else if (me && role.position >= me.roles.highest.position) warnings.push(`ยศ "${role.name}" อยู่สูงกว่ายศของบอท ลากยศของบอทให้อยู่เหนือยศนี้ใน Server Settings → Roles`);
         }
         if (settings.announce && settings.destination === 'channel' && !settings.channelId) warnings.push('ยังไม่ได้เลือกห้องประกาศเลเวลอัป');
         if (settings.announce && settings.destination !== 'dm' && settings.channelId && !(await this.targetChannel(guild, { ...settings, destination: 'channel' }, null, settings.showCard))) {
-            warnings.push('บอทส่งข้อความ/แนบรูปในห้องประกาศที่เลือกไม่ได้ — เช็คสิทธิ์ของบอทในห้องนั้น');
+            warnings.push('บอทส่งข้อความ/แนบรูปในห้องประกาศที่เลือกไม่ได้ เช็คสิทธิ์ของบอทในห้องนั้น');
         }
         return warnings;
     }

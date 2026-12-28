@@ -76,7 +76,7 @@ export class WeatherController {
 
     private assertValid(settings: { enabled: boolean; channelId: string; options: StoredWeatherSettings['options'] }): void {
         if (!hasWeatherEmbedBody(settings.options)) {
-            throw badRequest('รายงานว่างเปล่า — ต้องมีหัวข้อ รายละเอียด ช่องข้อมูล กราฟ หรือเรดาร์ อย่างน้อย 1 อย่าง');
+            throw badRequest('รายงานว่างเปล่า ต้องมีหัวข้อ รายละเอียด ช่องข้อมูล กราฟ หรือเรดาร์ อย่างน้อย 1 อย่าง');
         }
         if (!settings.enabled) return;
         if (!settings.channelId) throw badRequest('ต้องเลือกห้องที่จะส่งก่อนเปิดใช้งาน');
@@ -221,7 +221,7 @@ export class WeatherController {
         const map = await withServerTiming(res, () =>
             timeOperation('radarCache', async () => (/^[0-9a-f]{16}$/.test(key) ? await getRenderedRadar(key) : null)),
         );
-        if (!map) throw notFound('ไม่พบภาพเรดาร์นี้ (หมดอายุแล้ว) — แก้ค่าใดๆ เพื่อสร้างตัวอย่างใหม่');
+        if (!map) throw notFound('ไม่พบภาพเรดาร์นี้ (หมดอายุแล้ว) แก้ค่าใดๆ เพื่อสร้างตัวอย่างใหม่');
         res.set('Cache-Control', 'private, max-age=600').type(map.contentType).send(map.buffer);
     }
 

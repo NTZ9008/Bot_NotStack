@@ -225,7 +225,7 @@ export class TicketsService {
             };
         } catch (err) {
             this.logger.warn(`ส่งแผง Ticket (${guildId}) ไม่สำเร็จ: ${(err as Error).message}`);
-            throw badRequest(`ส่งข้อความเข้า #${channelName} ไม่ได้ — กรุณาตรวจสิทธิ์ ส่งข้อความ และ ฝังลิงก์ ของบอทในห้องนี้`);
+            throw badRequest(`ส่งข้อความเข้า #${channelName} ไม่ได้ กรุณาตรวจสิทธิ์ ส่งข้อความ และ ฝังลิงก์ ของบอทในห้องนี้`);
         }
     }
 

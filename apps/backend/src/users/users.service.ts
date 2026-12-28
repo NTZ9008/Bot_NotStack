@@ -175,21 +175,21 @@ export class UsersService {
         const username = normalizeUsername(this.cfg.adminSeed.username);
         const secret = this.cfg.adminSeed.password;
         if (!username || !secret) {
-            this.logger.warn('⚠️ ยังไม่มีผู้ดูแลระบบ — ตั้ง ADMIN_USERNAME / ADMIN_PASSWORD ใน .env หรือ ADMIN_DISCORD_IDS แล้วรีสตาร์ท');
+            this.logger.warn('⚠️ ยังไม่มีผู้ดูแลระบบ ให้ตั้ง ADMIN_USERNAME / ADMIN_PASSWORD ใน .env หรือ ADMIN_DISCORD_IDS แล้วรีสตาร์ท');
             return;
         }
         if (!isValidUsername(username)) {
-            this.logger.warn('⚠️ ADMIN_USERNAME ต้องเป็น a-z 0-9 _ . - ยาว 3-32 ตัว — ข้ามการสร้างผู้ดูแลระบบ');
+            this.logger.warn('⚠️ ADMIN_USERNAME ต้องเป็น a-z 0-9 _ . - ยาว 3-32 ตัว จึงข้ามการสร้างผู้ดูแลระบบ');
             return;
         }
         if (await this.prisma.user.findUnique({ where: { username } })) {
-            this.logger.warn(`⚠️ มีผู้ใช้ชื่อ ${username} อยู่แล้วแต่ไม่ใช่ ADMIN — ข้ามการสร้างผู้ดูแลระบบ`);
+            this.logger.warn(`⚠️ มีผู้ใช้ชื่อ ${username} อยู่แล้วแต่ไม่ใช่ ADMIN จึงข้ามการสร้างผู้ดูแลระบบ`);
             return;
         }
 
         let passwordHash = secret;
         if (!BCRYPT_HASH_RE.test(secret)) {
-            this.logger.warn('⚠️ ADMIN_PASSWORD ไม่ใช่ bcrypt hash — ระบบ hash ให้แล้ว แนะนำให้ลบรหัสผ่านตัวจริงออกจาก .env');
+            this.logger.warn('⚠️ ADMIN_PASSWORD ไม่ใช่ bcrypt hash ระบบจึง hash ให้แล้ว แนะนำให้ลบรหัสผ่านตัวจริงออกจาก .env');
             passwordHash = await this.hashPassword(secret);
         }
         await this.prisma.user.create({ data: { username, passwordHash, role: 'ADMIN', displayName: username } });

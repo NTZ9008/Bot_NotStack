@@ -44,7 +44,7 @@ export class VerifyCommand implements SlashCommandHandler {
 
     constructor(config: ConfigService<Env, true>) {
         this.password = config.get('VERIFY_PASSWORD', { infer: true });
-        if (!this.password) this.logger.warn('ยังไม่ได้ตั้ง VERIFY_PASSWORD — /verify จะยังใช้ไม่ได้');
+        if (!this.password) this.logger.warn('ยังไม่ได้ตั้ง VERIFY_PASSWORD จึงยังใช้ /verify ไม่ได้');
     }
 
     async execute(interaction: ChatInputCommandInteraction) {

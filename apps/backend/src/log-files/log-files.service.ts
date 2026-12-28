@@ -106,7 +106,7 @@ export class LogFilesService implements OnApplicationBootstrap {
         const firstLine = buffer.indexOf(0x0a);
         const tail = buffer.subarray(firstLine + 1).toString('utf8');
         const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
-        return `… ไฟล์ใหญ่ ${mb(size)} MB — แสดงเฉพาะ ${mb(LOG_READ_MAX_BYTES)} MB สุดท้าย …\n${tail}`;
+        return `… ไฟล์ใหญ่ ${mb(size)} MB แสดงเฉพาะ ${mb(LOG_READ_MAX_BYTES)} MB สุดท้าย …\n${tail}`;
     }
 
     // ลบไฟล์ที่วันที่ในชื่อเก่ากว่ากำหนด (ทั้งในโฟลเดอร์หลักและ special/)

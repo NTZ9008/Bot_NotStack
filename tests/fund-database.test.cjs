@@ -90,7 +90,7 @@ test('editing the paid amount rewrites payments atomically and respects closed t
     await fund.update('g1', topic.id, { closed: true });
     await assert.rejects(
         fund.updateMember('g1', topic.id, member.id, { paidAmount: 50, targetAmount: 999 }),
-        /ปิดการเก็บเงินแล้ว — เปิดอีกครั้งก่อนแก้ไขยอดเงิน/,
+        /ปิดการเก็บเงินแล้ว เปิดอีกครั้งก่อนแก้ไขยอดเงิน/,
     );
     await assert.rejects(fund.addPayment('g1', topic.id, { memberId: member.id, amount: 10 }, 'x'), /เปิดอีกครั้งก่อนบันทึกรายการ/);
     detail = await fund.detail('g1', topic.id);
