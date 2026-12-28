@@ -106,7 +106,7 @@ export function EventsTab({ data, channels }: { data: LogSettingsResponse; chann
                 if (!events.length) return null;
                 return (
                     <section key={group} className="space-y-3">
-                        <h3 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{trText(group)}</h3>
+                        <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{trText(group)}</h2>
                         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {events.map((event) => (
                                 <EventCard key={event.key} event={event} channels={channels} />

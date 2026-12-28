@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Spinner } from '@/components/ui/spinner';
 import { tr } from '@/lib/i18n';
 import { RotateCcw, Save } from '@/components/icons';
@@ -29,8 +29,10 @@ export function FeatureSwitch({
     label?: string;
     title?: string;
 }) {
+    const id = useId();
     return (
         <Label
+            htmlFor={id}
             className={cn(
                 'flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3.5 text-sm font-medium transition-colors',
                 checked ? 'border-success/40 bg-success/8 text-foreground' : 'border-border bg-card text-muted-foreground',
@@ -43,7 +45,7 @@ export function FeatureSwitch({
                 className={cn('size-2 rounded-full transition-colors', checked ? 'bg-success' : 'bg-muted-foreground/40')}
             />
             {label}
-            <Switch checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+            <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
         </Label>
     );
 }

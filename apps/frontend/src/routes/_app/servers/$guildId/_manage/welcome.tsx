@@ -270,45 +270,49 @@ function WelcomePage() {
                                 {tr('welcome.onLeave')} ({cardList.filter((c) => c.event === 'leave').length})
                             </TabsTrigger>
                         </TabsList>
-                    </Tabs>
-                    {visibleCards.length === 0 ? (
-                        <EmptyState>{event === 'leave' ? tr('welcome.noLeaveCardsYetPressCreate') : tr('welcome.noWelcomeCardsYetPressCreate')}</EmptyState>
-                    ) : (
-                        <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                            {visibleCards.map((card) => (
-                                <div
-                                    key={card.id}
-                                    className={cn(
-                                        'flex items-center gap-3 rounded-lg border p-3 transition-colors hover:border-primary/60',
-                                        card.id === draft?.id && 'border-primary bg-primary/10',
-                                    )}
-                                >
-                                    <button
-                                        type="button"
-                                        aria-pressed={card.id === draft?.id}
-                                        onClick={() => void select(card.id)}
-                                        className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    >
-                                        <span className="block truncate font-medium">{card.name}</span>
-                                        <span className="block truncate text-xs">
-                                            {card.channelId ? (
-                                                <span className="text-muted-foreground">{channelLabel(allChannels, card.channelId)}</span>
-                                            ) : (
-                                                <span className="text-warning">{tr('common.noChannelSelected')}</span>
+                        <TabsContent value={event}>
+                            {visibleCards.length === 0 ? (
+                                <EmptyState>
+                                    {event === 'leave' ? tr('welcome.noLeaveCardsYetPressCreate') : tr('welcome.noWelcomeCardsYetPressCreate')}
+                                </EmptyState>
+                            ) : (
+                                <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {visibleCards.map((card) => (
+                                        <div
+                                            key={card.id}
+                                            className={cn(
+                                                'flex items-center gap-3 rounded-lg border p-3 transition-colors hover:border-primary/60',
+                                                card.id === draft?.id && 'border-primary bg-primary/10',
                                             )}
-                                        </span>
-                                    </button>
-                                    <Badge variant={card.enabled ? 'success' : 'secondary'}>{card.enabled ? tr('common.on') : tr('common.off')}</Badge>
-                                    <Switch
-                                        checked={card.enabled}
-                                        onCheckedChange={(checked) => void toggle(card, checked)}
-                                        aria-label={`${tr('common.enabled')}: ${card.name}`}
-                                        title={tr('welcome.turnThisCardOnOffSaved')}
-                                    />
+                                        >
+                                            <button
+                                                type="button"
+                                                aria-pressed={card.id === draft?.id}
+                                                onClick={() => void select(card.id)}
+                                                className="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                            >
+                                                <span className="block truncate font-medium">{card.name}</span>
+                                                <span className="block truncate text-xs">
+                                                    {card.channelId ? (
+                                                        <span className="text-muted-foreground">{channelLabel(allChannels, card.channelId)}</span>
+                                                    ) : (
+                                                        <span className="text-warning">{tr('common.noChannelSelected')}</span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                            <Badge variant={card.enabled ? 'success' : 'secondary'}>{card.enabled ? tr('common.on') : tr('common.off')}</Badge>
+                                            <Switch
+                                                checked={card.enabled}
+                                                onCheckedChange={(checked) => void toggle(card, checked)}
+                                                aria-label={`${tr('common.enabled')}: ${card.name}`}
+                                                title={tr('welcome.turnThisCardOnOffSaved')}
+                                            />
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
-                    )}
+                            )}
+                        </TabsContent>
+                    </Tabs>
                 </CardContent>
             </Card>
 

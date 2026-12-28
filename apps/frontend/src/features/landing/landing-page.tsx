@@ -73,6 +73,20 @@ const STEP_MS = 4500;
 // ท่ามาสคอตของแต่ละขั้น (เรียงตาม STEPS): ชี้ชวนเชิญ → เปิดโน้ตบุ๊ก login → ตั้งค่า
 const STEP_MASCOTS = [mascotPoint, mascotLaptop, mascotLaptop2];
 
+// ขนาดจริงของรูป (กว้าง, สูง): จองที่ไว้ก่อนรูปโหลดเสร็จ หน้าจะได้ไม่ขยับ
+const MASCOT_SIZES: Record<string, [number, number]> = {
+    [mascotKneel]: [456, 876],
+    [mascotLaptop]: [505, 1088],
+    [mascotLaptop2]: [533, 1091],
+    [mascotPockets]: [449, 1082],
+    [mascotPoint]: [412, 1092],
+    [mascotPresent]: [611, 1101],
+    [mascotSit]: [476, 689],
+    [mascotThumbs]: [450, 942],
+    [mascotThumbs2]: [504, 937],
+    [mascotThumbs3]: [464, 914],
+};
+
 // มาสคอต (ภาพตกแต่ง) — motion = ท่าเคลื่อนไหวตอนอยู่เฉยๆ, ชี้เมาส์แล้วเด้ง
 function Mascot({
     src,
@@ -87,11 +101,14 @@ function Mascot({
     eager?: boolean;
     className?: string;
 }) {
+    const [width, height] = MASCOT_SIZES[src] ?? [];
     return (
         <img
             src={src}
             alt=""
             aria-hidden
+            width={width}
+            height={height}
             draggable={false}
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
@@ -154,10 +171,9 @@ function SectionHead({
         <div className={`relative isolate mb-12 flex items-end gap-3 sm:mb-16 sm:gap-8 ${flip ? 'flex-row-reverse text-right' : ''}`}>
             <p
                 aria-hidden
+                data-text={eyebrow}
                 className="landing-watermark absolute inset-x-0 top-0 -z-10 text-center text-[clamp(3.5rem,13vw,10rem)] leading-none font-black tracking-[-0.04em] whitespace-nowrap uppercase select-none"
-            >
-                {eyebrow}
-            </p>
+            />
             <Reveal from={flip ? 'right' : 'left'} className="shrink-0">
                 <Mascot src={host} className="h-36 w-auto sm:h-48 lg:h-60" />
             </Reveal>
@@ -448,9 +464,10 @@ function Hero({ inviteUrl }: { inviteUrl?: string | null }) {
             <div className="relative mx-auto mt-2 flex min-h-[18rem] w-full max-w-6xl flex-1 items-end justify-center px-4 md:min-h-[30rem]">
                 <p
                     aria-hidden
+                    data-text="NotStack"
                     className={`${newYearTheme() ? 'ny-year' : 'landing-watermark'} absolute inset-x-0 top-[6%] -z-10 text-center text-[clamp(5rem,19vw,17rem)] leading-none font-black tracking-[-0.06em] whitespace-nowrap uppercase select-none`}
                 >
-                    {newYearTheme() ? '2027' : 'NotStack'}
+                    {newYearTheme() && '2027'}
                 </p>
                 {/* วงไฟใต้เท้า */}
                 <div
@@ -469,7 +486,7 @@ function Hero({ inviteUrl }: { inviteUrl?: string | null }) {
                                         src={festivalCrew?.[index] ?? crew.src}
                                         motion="none"
                                         eager
-                                        className={`w-auto [aspect-ratio:auto_0.345] ${crew.mirror ? '-scale-x-100' : ''} ${
+                                        className={`w-auto object-contain object-bottom [aspect-ratio:auto_0.345] ${crew.mirror ? '-scale-x-100' : ''} ${
                                             crew.center ? 'h-[clamp(16rem,56svh,40rem)]' : 'h-[clamp(14.5rem,51svh,36rem)]'
                                         }`}
                                     />
@@ -529,10 +546,9 @@ function FeatureBand({ names }: { names: string[] }) {
         >
             <p
                 aria-hidden
+                data-text="All-in-one"
                 className="landing-watermark absolute inset-x-0 top-1/2 -z-10 -translate-y-1/2 text-center text-[clamp(4rem,17vw,15rem)] leading-none font-black tracking-[-0.05em] whitespace-nowrap uppercase [-webkit-text-stroke-color:rgb(255_255_255/0.18)]"
-            >
-                All-in-one
-            </p>
+            />
             <div className="space-y-4 text-[clamp(1.4rem,3.5vw,2.6rem)] font-black tracking-tight">
                 <Marquee items={names.slice(0, half)} />
                 <Marquee items={names.slice(half)} reverse className="text-white/55" />
@@ -553,7 +569,7 @@ function Manifesto() {
                         <span
                             key={word}
                             className={`transition-colors duration-300 motion-reduce:transition-none ${
-                                index === lit - 1 ? 'text-[var(--ld-blue-ink)]' : index < lit ? 'text-white' : 'text-white/12'
+                                index === lit - 1 ? 'text-[var(--ld-blue-ink)]' : index < lit ? 'text-white' : 'text-white/40'
                             }`}
                         >
                             {word}{' '}
@@ -702,10 +718,9 @@ function Steps({ botName, botAvatar }: { botName: string; botAvatar: string }) {
                 />
                 <p
                     aria-hidden
+                    data-text={pad2(active + 1)}
                     className="landing-watermark absolute -right-4 -bottom-10 -z-10 text-[14rem] leading-none font-black [--outline-fill:var(--ld-blue-deep)] [-webkit-text-stroke-color:rgb(255_255_255/0.25)]"
-                >
-                    {pad2(active + 1)}
-                </p>
+                />
                 <div key={active} className="flex w-full justify-center animate-in fade-in slide-in-from-bottom-3 duration-500">
                     <StepMock step={active} botName={botName} botAvatar={botAvatar} />
                 </div>
@@ -841,6 +856,8 @@ export function LandingPage() {
                                     <img
                                         src={`https://github.com/${member.github}.png?size=160`}
                                         alt={member.name}
+                                        width={80}
+                                        height={80}
                                         loading="lazy"
                                         className="size-20 shrink-0 rounded-2xl bg-muted object-cover grayscale transition-[filter,scale] duration-500 group-hover:scale-105 group-hover:grayscale-0"
                                     />

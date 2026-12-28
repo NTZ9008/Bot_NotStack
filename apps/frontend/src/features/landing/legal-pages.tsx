@@ -36,7 +36,7 @@ function LegalLayout({
             <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
                 <div className="mx-auto flex h-14 max-w-4xl items-center gap-4 px-4">
                     <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold">
-                        <img src={bot.avatar} alt={bot.name} className="size-7 rounded-full" />
+                        <img src={bot.avatar} alt="" className="size-7 rounded-full" />
                         <span className="truncate">{bot.name}</span>
                     </Link>
                     <nav className="ml-auto flex items-center gap-4 text-sm">

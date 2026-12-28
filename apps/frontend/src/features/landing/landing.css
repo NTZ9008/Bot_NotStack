@@ -42,9 +42,12 @@
     -webkit-text-stroke: 3px rgb(255 255 255 / 0.8);
 }
 
-/* ตัวหนังสือลายน้ำตัวโตหลังหัวข้อ section */
+/* ตัวหนังสือลายน้ำตัวโตหลังหัวข้อ section — วาดจาก data-text เพราะเป็นลาย ไม่ใช่ข้อความให้อ่าน */
 .landing-watermark {
     -webkit-text-stroke: 2px rgb(255 255 255 / 0.1);
+}
+.landing-watermark::before {
+    content: attr(data-text);
 }
 
 @media (min-width: 768px) {

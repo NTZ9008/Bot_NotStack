@@ -118,7 +118,7 @@
     --muted-foreground: oklch(0.704 0.04 256.788); /* slate-400 */
     --accent: oklch(0.32 0.045 262);
     --accent-foreground: oklch(0.984 0.003 247.858);
-    --destructive: oklch(0.71 0.17 22); /* แดงอ่อนให้อ่านออกบนพื้นเข้ม */
+    --destructive: oklch(0.73 0.165 22); /* แดงอ่อนให้อ่านออกบนพื้นเข้ม */
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 14%);
     --ring: oklch(0.585 0.233 277.117);

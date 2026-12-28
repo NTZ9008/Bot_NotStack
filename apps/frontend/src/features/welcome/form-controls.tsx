@@ -107,7 +107,7 @@ export function PlaceholderChips({ meta, onInsert }: { meta: { placeholders: rea
             {meta.placeholders.map((p) => (
                 <Tooltip key={p.key}>
                     <TooltipTrigger asChild>
-                        <Badge asChild variant="outline" className="cursor-pointer font-mono hover:bg-muted">
+                        <Badge asChild variant="outline" className="h-6 cursor-pointer font-mono hover:bg-muted">
                             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onInsert(`{${p.key}}`)}>
                                 {`{${p.key}}`}
                             </button>
