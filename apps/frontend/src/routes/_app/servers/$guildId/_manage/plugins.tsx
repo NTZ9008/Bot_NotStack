@@ -83,7 +83,7 @@ function PluginCard({
                         </div>
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="truncate text-sm font-semibold text-foreground">{copy.name}</h3>
+                                <h2 className="truncate text-sm font-semibold text-foreground">{copy.name}</h2>
                                 <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-mono text-muted-foreground">
                                     {t('plugins.versionLabel', { 0: plugin.version })}
                                 </Badge>

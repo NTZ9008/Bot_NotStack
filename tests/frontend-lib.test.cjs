@@ -751,13 +751,34 @@ test('SEO build plugin rewrites index.html and emits one HTML file per public pa
     const plugin = seoPagesPlugin();
     assert.equal(plugin.enforce, 'post');
     const html = fs.readFileSync(require.resolve('../apps/frontend/index.html'), 'utf8');
-    const index = { type: 'asset', source: html };
+    const index = { type: 'asset', source: html, names: ['index.html'] };
+    const chunk = (fileName, imports, moduleIds = [], isEntry = false) => ({ type: 'chunk', fileName, imports, moduleIds, isEntry });
+    const bundle = {
+        'index.html': index,
+        full: { type: 'asset', fileName: 'assets/laptop-1.webp', names: ['laptop.webp'] },
+        small: { type: 'asset', fileName: 'assets/laptop-sm-1.webp', names: ['laptop-sm.webp'] },
+        entry: chunk('assets/index-1.js', [], [], true),
+        login: chunk('assets/login-1.js', ['assets/index-1.js', 'assets/form-1.js'], ['/src/routes/login.tsx?tsr-split=component']),
+        form: chunk('assets/form-1.js', ['assets/login-1.js']),
+        other: chunk('assets/other-1.js', []),
+    };
     const emitted = {};
-    plugin.generateBundle.call({ emitFile: (file) => (emitted[file.fileName] = file.source) }, {}, { 'index.html': index });
+    plugin.generateBundle.call({ emitFile: (file) => (emitted[file.fileName] = file.source) }, {}, bundle);
     assert.deepEqual(Object.keys(emitted).sort(), ['login.html', 'privacy.html', 'terms.html']);
     assert.match(index.source, /<link rel="canonical" href="https:\/\/bntdash\.arlifzs\.com\/"/);
     assert.match(emitted['terms.html'], /<link rel="canonical" href="https:\/\/bntdash\.arlifzs\.com\/terms"/);
-    assert.match(emitted['login.html'], /<h1>เข้าสู่ระบบ Dashboard<\/h1>/);
+    // login: real first screen instead of the splash, with its image and route chunks known up front
+    const login = emitted['login.html'];
+    assert.match(login, /<div id="root"><div class="landing /);
+    assert.doesNotMatch(login, /class="app-splash"/);
+    assert.match(login, /srcset="\/assets\/laptop-sm-1\.webp 252w, \/assets\/laptop-1\.webp 505w"/);
+    assert.match(login, /<a href="\/privacy">/);
+    assert.deepEqual(
+        [...login.matchAll(/rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]),
+        ['/assets/login-1.js', '/assets/form-1.js'],
+    );
+    assert.doesNotMatch(emitted['privacy.html'], /modulepreload/);
+    assert.match(emitted['privacy.html'], /class="app-splash"/);
     // no index.html in the bundle (e.g. library build) → nothing to do
     const none = {};
     plugin.generateBundle.call({ emitFile: () => assert.fail('should not emit') }, {}, none);

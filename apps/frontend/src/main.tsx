@@ -1,3 +1,4 @@
+import './lib/zod-config'; // ต้องมาก่อน module ที่สร้าง schema
 import './index.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
@@ -30,6 +31,8 @@ if (isNewYearSeason()) document.documentElement.classList.add('new-year');
 // โหลดไม่สำเร็จก็ render ต่อ (ข้อความที่ไม่มีคำแปลแสดงภาษาไทย)
 void loadLang(document.documentElement.lang === 'en' ? 'en' : 'th')
     .catch(() => undefined)
+    // login.html มีฉากหน้า login อยู่แล้ว: คงไว้จน route พร้อม ไม่ให้ splash แทรก
+    .then(() => (window.location.pathname === '/login' ? router.load().catch(() => undefined) : undefined))
     .then(() => {
         createRoot(document.getElementById('root')!).render(
             <StrictMode>

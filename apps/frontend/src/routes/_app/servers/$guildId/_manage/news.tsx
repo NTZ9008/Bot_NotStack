@@ -25,7 +25,7 @@ import { PageHeader } from '@/components/page-header';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -389,6 +389,7 @@ function NewsWorkspace({ guildId, guildName }: { guildId: string; guildName: str
                 <TabsContent value="compose">
                     <div className="grid items-start gap-6 xl:grid-cols-2">
                         <Card>
+                            <CardTitle className="sr-only">{t('news.tabCompose')}</CardTitle>
                             <CardContent className="space-y-4">
                                 {editingPost && (
                                     <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/30 bg-primary/8 px-3.5 py-2.5 text-sm">
@@ -417,7 +418,7 @@ function NewsWorkspace({ guildId, guildName }: { guildId: string; guildName: str
                                                 }}
                                                 disabled={templates.length === 0}
                                             >
-                                                <SelectTrigger className="h-8 w-full max-w-xs text-xs">
+                                                <SelectTrigger aria-label={t('news.loadTemplatePlaceholder')} className="h-8 w-full max-w-xs text-xs">
                                                     <SelectValue
                                                         placeholder={
                                                             templates.length > 0 ? t('news.loadTemplatePlaceholder') : t('news.noTemplatesQuick')
